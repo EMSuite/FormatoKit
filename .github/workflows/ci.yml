@@ -81,6 +81,24 @@ jobs:
           swift package resolve
           swift build -c release --product FormatoHDF5
 
+  ios:
+    name: iOS build (after merge)
+    # The readers under the iPadOS app (FormatoKit#195). Not on pull requests, and on GitHub's runner: the Mac is for the gate.
+    # One scheme per library that needs no libhdf5; the HDF5 targets follow with FormatoKit#196.
+    if: github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the libhdf5-free libraries for iOS (Simulator, not run)
+        run: |
+          set -euo pipefail
+          for scheme in FormatoCore FormatoDM FormatoTIFF FormatoMRC FormatoMSA FormatoTIA FormatoEMPAD FormatoMIB FormatoEDS; do
+            echo "::group::$scheme"
+            xcodebuild -scheme "$scheme" -destination 'generic/platform=iOS Simulator' -quiet build
+            echo "::endgroup::"
+          done
+
   version:
     name: CHANGELOG version matches the tag
     runs-on: ubuntu-latest

@@ -34,7 +34,10 @@ let binaryTargets: [Target] = xcframeworks.map { framework in
 
 let package = Package(
     name: "FormatoKit",
-    platforms: [.macOS(.v15)],
+    // iOS (FormatoKit#195): the readers that need no libhdf5 build for it (FormatoCore, DM, TIFF, MRC, MSA, TIA, EMPAD, MIB, EDS);
+    // the HDF5 targets and what stands on them (EMD, HSPY, EBSD, Formato, FormatoPeek) are macOS only until the XCFrameworks
+    // carry iOS slices (FormatoKit#196).
+    platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
         .library(name: "FormatoCore", targets: ["FormatoCore"]),
         .library(name: "FormatoDM", targets: ["FormatoDM"]),
