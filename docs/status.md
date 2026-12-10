@@ -1,4 +1,4 @@
-# Status: FormatoKit 0.24.0 <!-- x-release-please-version -->
+# Status: FormatoKit 0.25.0 <!-- x-release-please-version -->
 
 Platforms: macOS 15 and iOS 18. On iOS the readers that need no libhdf5 build (FormatoCore, FormatoDM, FormatoTIFF, FormatoMRC, FormatoMSA, FormatoTIA, FormatoEMPAD, FormatoMIB, FormatoEDS; built for the iOS Simulator in CI after each merge, not run there); Velox EMD, hspy, EBSD and the `Formato` loader are macOS only until libhdf5 has iOS slices (FormatoKit#196).
 

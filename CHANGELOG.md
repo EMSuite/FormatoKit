@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.25.0](https://github.com/EMSuite/FormatoKit/compare/0.24.0...0.25.0) (2026-12-10)
+
+
+### Features
+
+* the libhdf5-free readers build for iOS (FormatoCore, DM, TIFF, MRC, MSA, TIA, EMPAD, MIB, EDS) ([#199](https://github.com/EMSuite/FormatoKit/issues/199)) ([119476b](https://github.com/EMSuite/FormatoKit/commit/119476b4d4621316e593c6af08a0a46ff9d016ca))
+* the readers parse XML with a SAX-built tree (GuardedXML.tree), not the macOS-only XMLDocument ([#197](https://github.com/EMSuite/FormatoKit/issues/197)) ([b97910e](https://github.com/EMSuite/FormatoKit/commit/b97910e7819d000f12e295d0c253cdaf622f2341))
+
 ## [0.24.0](https://github.com/EMSuite/FormatoKit/compare/0.23.1...0.24.0) (2026-11-27)
 
 
