@@ -231,17 +231,17 @@ nonisolated extension AcquisitionMetadata {
     private static func velox(_ xml: String, convention: AcquisitionMetadataConvention) -> AcquisitionMetadata {
         var out = AcquisitionMetadata()
         // GuardedXML refuses a document that nests deeper, runs on longer or declares any entity (a refused tag reads as
-        // no tag) and never opens an external one: with XMLDocument's default options a DOCTYPE that names a local file
+        // no tag) and never opens an external one: with `XMLDocument`'s default options a DOCTYPE that names a local file
         // puts that file's text into the element (measured: <!ENTITY x SYSTEM "file://…"> read back as the file).
-        guard let document = GuardedXML.document(xml) else { return out }
+        guard let root = GuardedXML.tree(xml) else { return out }
 
         // The trimmed text of the first element at a fixed path under <Metadata> (rule a), absent when over 256
-        // characters. The XPath is always one of this function's own literals, never built from file text.
+        // characters. The path is always one of this function's own literals, never built from file text.
         func stored(_ path: String) -> String? {
-            GuardedXML.bounded(text((try? document.nodes(forXPath: "/Metadata/" + path))?.first?.stringValue))
+            GuardedXML.bounded(text(root.elements(atPath: "/Metadata/" + path).first?.stringValue))
         }
-        func child(_ element: XMLElement, _ name: String) -> String? {
-            GuardedXML.bounded(text(element.elements(forName: name).first?.stringValue))
+        func child(_ element: GuardedXML.Element, _ name: String) -> String? {
+            GuardedXML.bounded(text(element.elements(named: name).first?.stringValue))
         }
         // A reading with the notes that apply: its own, then the no-published-reader note unless a published reader maps its path.
         let readByReference: Set<String> = ["Optics/AccelerationVoltage", "Optics/CameraLength", "Instrument/InstrumentClass", "Stage/AlphaTilt",
@@ -282,8 +282,7 @@ nonisolated extension AcquisitionMetadata {
         let detector = stored("BinaryResult/Detector")
         if let detector {
             out.detector = reading(detector, "BinaryResult/Detector")
-            let listed = (try? document.nodes(forXPath: "/Metadata/Detectors/*")) ?? []
-            for case let element as XMLElement in listed {
+            for element in root.elements(atPath: "/Metadata/Detectors/*") {
                 guard child(element, "DetectorName") == detector, let seconds = positive(number(child(element, "ExposureTime")))
                 else { continue }
                 out.exposureS = reading(seconds, "Detectors/*/ExposureTime")

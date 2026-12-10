@@ -56,6 +56,62 @@ import FormatoCore
         #expect(GuardedXML.bounded("ok") == "ok")
     }
 
+    /// The SAX-built tree the readers use on every platform (FormatoKit#195): names, attributes, paths, and text as `XMLDocument` gave it.
+    @Test func testGuardedXMLTree() throws {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <Metadata>
+          <BinaryResult>
+            <PixelSize><X unit="m"> 1.5e-10 </X><Y unit="m">1.5e-10</Y></PixelSize>
+            <Detector>Ceta &amp; more</Detector>
+          </BinaryResult>
+          <Detectors>
+            <Detector-0><DetectorName>Ceta</DetectorName><ExposureTime>0.5</ExposureTime></Detector-0>
+            <Detector-1><DetectorName>HAADF</DetectorName></Detector-1>
+          </Detectors>
+          <Mixed>lead<b>in</b>tail</Mixed>
+          <Data><![CDATA[a<b]]></Data>
+        </Metadata>
+        """
+        let root = try #require(GuardedXML.tree(xml))
+        #expect(root.name == "Metadata")
+        #expect(root.elements.map(\.name) == ["BinaryResult", "Detectors", "Mixed", "Data"])
+        let x = try #require(root.elements(atPath: "/Metadata/BinaryResult/PixelSize/X").first)
+        #expect(x.stringValue == " 1.5e-10 ")
+        #expect(x.attribute("unit") == "m")
+        #expect(x.attribute("none") == nil)
+        #expect(root.elements(atPath: "/Metadata/BinaryResult/Detector").first?.stringValue == "Ceta & more")
+        #expect(root.elements(atPath: "/Metadata/Detectors/*").map(\.name) == ["Detector-0", "Detector-1"])
+        #expect(root.elements(atPath: "/Other/Detectors").isEmpty)
+        #expect(root.elements(atPath: "/Metadata/Detectors/*/DetectorName").map(\.stringValue) == ["Ceta", "HAADF"])
+        let mixed = try #require(root.elements(named: "Mixed").first)
+        #expect(mixed.leadingText == "lead")
+        #expect(mixed.stringValue == "leadintail")
+        // Whitespace between elements is no text: a parent of elements has no leading text.
+        #expect(root.leadingText == nil)
+        #expect(root.elements(named: "Detectors").first?.leadingText == nil)
+        #expect(root.elements(named: "Data").first?.stringValue == "a<b")
+
+        #expect(GuardedXML.tree("<a>") == nil)
+        #expect(GuardedXML.tree("<!DOCTYPE a [<!ENTITY e \"x\">]><a>&e;</a>") == nil)
+        #expect(GuardedXML.tree("<!DOCTYPE a [<!ENTITY e SYSTEM \"file:///etc/hosts\">]><a>&e;</a>") == nil)
+        let deep = String(repeating: "<a>", count: 65) + String(repeating: "</a>", count: 65)
+        #expect(GuardedXML.tree(deep) == nil)
+
+        #if os(macOS)
+        // The same document through XMLDocument, which the readers used before: every element's text agrees.
+        let document = try #require(GuardedXML.document(xml))
+        func walk(_ old: XMLElement, _ new: GuardedXML.Element) {
+            #expect(old.name == new.name)
+            #expect((old.stringValue ?? "") == new.stringValue, "\(new.name)")
+            let olds = (old.children ?? []).compactMap { $0 as? XMLElement }
+            #expect(olds.count == new.elements.count, "\(new.name)")
+            for (o, n) in zip(olds, new.elements) { walk(o, n) }
+        }
+        walk(try #require(document.rootElement()), root)
+        #endif
+    }
+
     @Test func testSafeWriteCreatesReplacesAndRefusesAFolder() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("formato-write-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
