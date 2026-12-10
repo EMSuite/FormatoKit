@@ -37,20 +37,20 @@ public nonisolated enum BrukerEDSReader {
     // MARK: - XML helpers
 
     /// The direct children of `el` named `name`, optionally with `@Type` (and `@Name`) equal to the given values.
-    static func children(_ el: XMLElement, _ name: String, type: String? = nil, named: String? = nil) -> [XMLElement] {
-        (el.children ?? []).compactMap { $0 as? XMLElement }.filter {
-            $0.name == name && (type == nil || $0.attribute(forName: "Type")?.stringValue == type)
-                && (named == nil || $0.attribute(forName: "Name")?.stringValue == named)
+    static func children(_ el: GuardedXML.Element, _ name: String, type: String? = nil, named: String? = nil) -> [GuardedXML.Element] {
+        el.elements.filter {
+            $0.name == name && (type == nil || $0.attribute("Type") == type)
+                && (named == nil || $0.attribute("Name") == named)
         }
     }
 
-    static func child(_ el: XMLElement?, _ name: String, type: String? = nil) -> XMLElement? {
+    static func child(_ el: GuardedXML.Element?, _ name: String, type: String? = nil) -> GuardedXML.Element? {
         guard let el else { return nil }
         return children(el, name, type: type).first
     }
 
     /// ElementTree's `find` along a path of steps: the first element, in document order, that ends the path.
-    static func find(_ el: XMLElement, _ steps: [(name: String, type: String?, named: String?)]) -> XMLElement? {
+    static func find(_ el: GuardedXML.Element, _ steps: [(name: String, type: String?, named: String?)]) -> GuardedXML.Element? {
         guard let first = steps.first else { return el }
         for c in children(el, first.name, type: first.type, named: first.named) {
             if let hit = find(c, Array(steps.dropFirst())) { return hit }
@@ -58,24 +58,24 @@ public nonisolated enum BrukerEDSReader {
         return nil
     }
 
-    static func findAll(_ el: XMLElement, _ steps: [(name: String, type: String?, named: String?)]) -> [XMLElement] {
+    static func findAll(_ el: GuardedXML.Element, _ steps: [(name: String, type: String?, named: String?)]) -> [GuardedXML.Element] {
         guard let first = steps.first else { return [el] }
         return children(el, first.name, type: first.type, named: first.named).flatMap { findAll($0, Array(steps.dropFirst())) }
     }
 
-    static func text(_ el: XMLElement?) -> String? { el?.stringValue }
+    static func text(_ el: GuardedXML.Element?) -> String? { el?.stringValue }
 
     /// The leaf fields of a node as rsciio's `XmlToDict(tags_to_flatten="ClassInstance")` places them: a leaf child's text under its
     /// tag, the children of a `ClassInstance` child one level up. The first value of a repeated tag is kept.
-    static func fields(_ el: XMLElement?) -> [String: String] {
+    static func fields(_ el: GuardedXML.Element?) -> [String: String] {
         guard let el else { return [:] }
         var out: [String: String] = [:]
-        for case let c as XMLElement in el.children ?? [] {
-            guard let name = c.name else { continue }
+        for c in el.elements {
+            let name = c.name
             if name == "ClassInstance" {
                 for (k, v) in fields(c) where out[k] == nil { out[k] = v }
-            } else if (c.children ?? []).allSatisfy({ !($0 is XMLElement) }), out[name] == nil {
-                out[name] = (c.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            } else if c.elements.isEmpty, out[name] == nil {
+                out[name] = c.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
         return out
@@ -104,14 +104,11 @@ public nonisolated enum BrukerEDSReader {
         return fixed.data(using: .isoLatin1) ?? Data(xml)
     }
 
-    static func document(_ xml: [UInt8], name: String) throws -> XMLElement {
-        do {
-            let doc = try XMLDocument(data: sanitized(xml), options: [])
-            guard let root = doc.rootElement() else { throw EDSReadError(.missing, "\(name) holds no XML header.") }
-            return root
-        } catch let e as EDSReadError { throw e } catch {
-            throw EDSReadError(.damaged, "\(name)'s XML header could not be parsed (\(error.localizedDescription)).")
+    static func document(_ xml: [UInt8], name: String) throws -> GuardedXML.Element {
+        guard let root = GuardedXML.Element.parse(sanitized(xml)) else {
+            throw EDSReadError(.damaged, "\(name)'s XML header could not be parsed.")
         }
+        return root
     }
 
     // MARK: - The EDS spectrum (rsciio `EDXSpectrum`)
@@ -128,7 +125,7 @@ public nonisolated enum BrukerEDSReader {
         var scale: Double
         var channels: [UInt64]
 
-        init(_ node: XMLElement, name: String) throws {
+        init(_ node: GuardedXML.Element, name: String) throws {
             let trt = BrukerEDSReader.child(node, "TRTHeaderedClass")
             hardware = BrukerEDSReader.fields(BrukerEDSReader.child(trt, "ClassInstance", type: "TRTSpectrumHardwareHeader"))
             detector = BrukerEDSReader.fields(BrukerEDSReader.child(trt, "ClassInstance", type: "TRTDetectorHeader"))
@@ -188,20 +185,20 @@ public nonisolated enum BrukerEDSReader {
         var xRes: Double
         var yRes: Double
         var mode: String
-        var imageNode: XMLElement
+        var imageNode: GuardedXML.Element
         var imageWidth: Int
         var imageHeight: Int
-        var overviewNode: XMLElement?
+        var overviewNode: GuardedXML.Element?
         var elements: [(name: String, line: String)]
         var lineCounter: [Double]
         var spectra: [Int: Spectrum]
     }
 
-    static func header(_ root: XMLElement, indexes: [Int], name: String) throws -> Header {
+    static func header(_ root: GuardedXML.Element, indexes: [Int], name: String) throws -> Header {
         guard let db = child(root, "ClassInstance", type: "TRTSpectrumDatabase") else {
             throw EDSReadError(.missing, "\(name) holds no spectrum database in its header.")
         }
-        let dbName = db.attribute(forName: "Name")?.stringValue ?? "Undefined"
+        let dbName = db.attribute("Name") ?? "Undefined"
         let hd = child(db, "Header")
         var date: (String, String)?
         if let d = text(child(hd, "Date")), let t = text(child(hd, "Time")) { date = EDSText.brukerDateTime(date: d, time: t) }
@@ -213,13 +210,13 @@ public nonisolated enum BrukerEDSReader {
         let dsp = fields(child(db, "ClassInstance", type: "TRTDSPConfiguration"))
         // The image node is the last TRTImageData without a Name.
         guard let imageNode = children(db, "ClassInstance", type: "TRTImageData").last(where: {
-            ($0.attribute(forName: "Name")?.stringValue ?? "").isEmpty
+            ($0.attribute("Name") ?? "").isEmpty
         }) else { throw EDSReadError(.missing, "\(name) holds no image node in its header.") }
         guard let width = whole(text(child(imageNode, "Width"))), let height = whole(text(child(imageNode, "Height"))),
               width > 0, height > 0 else {
             throw EDSReadError(.number, "\(name) states no map size.")
         }
-        var overview: XMLElement?
+        var overview: GuardedXML.Element?
         if version == 2 {
             overview = findAll(db, [("ClassInstance", "TRTContainerClass", nil), ("ChildClassInstances", nil, nil),
                                     ("ClassInstance", nil, "OverviewImages"), ("ChildClassInstances", nil, nil),
@@ -230,7 +227,7 @@ public nonisolated enum BrukerEDSReader {
                                    ("ClassInstance", "TRTElementInformationList", nil), ("ClassInstance", "TRTSpectrumRegionList", nil),
                                    ("ChildClassInstances", nil, nil)]) {
             for region in children(regions, "ClassInstance", type: "TRTSpectrumRegion") {
-                guard let n = region.attribute(forName: "Name")?.stringValue else { continue }
+                guard let n = region.attribute("Name") else { continue }
                 let line = fields(region)["Line"] ?? "Ka"
                 if let i = elements.firstIndex(where: { $0.0 == n }) { elements[i].1 = line } else { elements.append((n, line)) }
             }
@@ -258,7 +255,7 @@ public nonisolated enum BrukerEDSReader {
     }
 
     /// The images of one image node, empty planes skipped (rsciio `_parse_image`).
-    static func images(_ node: XMLElement, header h: Header, fileName: String) throws -> [FormatoLazySignal] {
+    static func images(_ node: GuardedXML.Element, header h: Header, fileName: String) throws -> [FormatoLazySignal] {
         guard let width = whole(text(child(node, "Width"))), let height = whole(text(child(node, "Height"))),
               let itemSize = whole(text(child(node, "ItemSize"))), let planes = whole(text(child(node, "PlaneCount"))) else {
             throw EDSReadError(.missing, "\(fileName) has an image node without its size.")
@@ -287,7 +284,7 @@ public nonisolated enum BrukerEDSReader {
             md.magnification = number(h.sem["Mag"])
             md.sampleName = h.name
             md.originalFilename = fileName
-            if let desc = child(plane, "Description") { md.title = desc.stringValue ?? "None" }
+            if let desc = child(plane, "Description") { md.title = desc.stringValue }
             out.append(try EDSSignals.image(axes: [EDSAxis(name: "height", size: height, scale: h.yRes, offset: 0, units: h.units),
                                                    EDSAxis(name: "width", size: width, scale: h.xRes, offset: 0, units: h.units)],
                                             dataType: itemSize == 1 ? FormatoDataType.uint8 : itemSize == 2 ? .uint16 : .uint32, width: width,
@@ -537,11 +534,11 @@ public nonisolated enum BrukerEDSReader {
         md.title = "EDX"
         md.date = spectrum.date?.date
         md.time = spectrum.date?.time
-        md.sampleName = node.attribute(forName: "Name")?.stringValue ?? "Undefinded"
+        md.sampleName = node.attribute("Name") ?? "Undefinded"
         md.signalType = "EDS_" + mode
         if let list = child(node, "ClassInstance", type: "TRTPSEElementList"),
            let kids = child(list, "ChildClassInstances") {
-            md.elements = children(kids, "ClassInstance").compactMap { $0.attribute(forName: "Name")?.stringValue }
+            md.elements = children(kids, "ClassInstance").compactMap { $0.attribute("Name") }
         }
         let axis = EDSAxis(name: "Energy", size: spectrum.channels.count, scale: spectrum.scale, offset: spectrum.offset, units: "keV")
         return EDSFile(url: url, signals: [try EDSSignals.spectrum(axis: axis, dataType: .uint64, bytes: EDSSignals.bytes(spectrum.channels),

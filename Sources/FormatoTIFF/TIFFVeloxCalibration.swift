@@ -33,13 +33,13 @@ public nonisolated enum TIFFVeloxCalibration: Sendable, Equatable {
     /// through to the other conventions). A refused XML (`GuardedXML`) is no pixel size.
     public static func read(_ page: TIFFDirectory) -> TIFFVeloxCalibration? {
         guard let tag = page[34683], tag.type == 2 || tag.type == 7,
-              let document = GuardedXML.document(String(decoding: tag.raw.reversed().drop(while: { $0 == 0 }).reversed(), as: UTF8.self)),
-              let xNode = (try? document.nodes(forXPath: "/Metadata/BinaryResult/PixelSize/X"))?.first as? XMLElement,
-              let yNode = (try? document.nodes(forXPath: "/Metadata/BinaryResult/PixelSize/Y"))?.first as? XMLElement,
-              let xScale = Double(xNode.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""),
-              let yScale = Double(yNode.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""),
-              let xUnit = xNode.attribute(forName: "unit")?.stringValue,
-              let yUnit = yNode.attribute(forName: "unit")?.stringValue else { return nil }
+              let root = GuardedXML.tree(String(decoding: tag.raw.reversed().drop(while: { $0 == 0 }).reversed(), as: UTF8.self)),
+              let xNode = root.elements(atPath: "/Metadata/BinaryResult/PixelSize/X").first,
+              let yNode = root.elements(atPath: "/Metadata/BinaryResult/PixelSize/Y").first,
+              let xScale = Double(xNode.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let yScale = Double(yNode.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let xUnit = xNode.attribute("unit"),
+              let yUnit = yNode.attribute("unit") else { return nil }
         if page[65452]?.integer == 3, xUnit == "m", yUnit == "m" {
             func agree(_ scale: Double, _ perCm: Double?) -> Bool {
                 guard let perCm else { return true }

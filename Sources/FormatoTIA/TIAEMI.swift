@@ -152,13 +152,13 @@ nonisolated struct EMIObjectInfo {
 
     init(_ bytes: Data) throws {
         guard let xml = String(data: bytes, encoding: .utf8) else { throw TIAError.emi("an <ObjectInfo> document that is not UTF-8") }
-        guard let document = GuardedXML.document(xml), let root = document.rootElement() else {
+        guard let root = GuardedXML.tree(xml) else {
             throw TIAError.emi("an <ObjectInfo> document that is not well formed or breaks a bound")
         }
         var date: String?
         var description: [String: FormatoValue] = [:]
         var info: [String: String]?
-        for child in root.children?.compactMap({ $0 as? XMLElement }) ?? [] {
+        for child in root.elements {
             switch child.name {
             case "ExperimentalDescription":
                 // `et.find("Root").findall("Data")`: the first Root child, its Data children in order.
@@ -188,8 +188,8 @@ nonisolated struct EMIObjectInfo {
                     continue
                 }
                 var values = info ?? [:]
-                for field in child.children?.compactMap({ $0 as? XMLElement }) ?? [] {
-                    if let name = field.name, let text = Self.text(field) { values[Self.slug(name)] = text }
+                for field in child.elements {
+                    if let text = Self.text(field) { values[Self.slug(field.name)] = text }
                 }
                 info = values
             default:
@@ -275,23 +275,14 @@ nonisolated struct EMIObjectInfo {
         return out
     }
 
-    // MARK: ElementTree's view of a Foundation tree
+    // MARK: ElementTree's view of the parsed tree
 
-    static func children(_ e: XMLElement, _ name: String) -> [XMLElement] {
-        e.children?.compactMap { $0 as? XMLElement }.filter { $0.name == name } ?? []
-    }
+    static func children(_ e: GuardedXML.Element, _ name: String) -> [GuardedXML.Element] { e.elements(named: name) }
 
-    static func firstChild(_ e: XMLElement, _ name: String) -> XMLElement? { children(e, name).first }
+    static func firstChild(_ e: GuardedXML.Element, _ name: String) -> GuardedXML.Element? { children(e, name).first }
 
     /// ElementTree's `.text`: the text before the first child element, nil when empty.
-    static func text(_ e: XMLElement) -> String? {
-        var out = ""
-        for node in e.children ?? [] {
-            if node is XMLElement { break }
-            if node.kind == .text, let s = node.stringValue { out += s }
-        }
-        return out.isEmpty ? nil : out
-    }
+    static func text(_ e: GuardedXML.Element) -> String? { e.leadingText }
 
     /// HyperSpy's `slugify(value, valid_variable_name=True)`: NFKD to ASCII, every character of codes 0 to 255 that is not a
     /// letter, a digit, "_" or a space removed, trimmed, spaces to "_", "Number_" before a name that is not an identifier.
