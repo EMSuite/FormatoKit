@@ -1,0 +1,10 @@
+(MLX::
+(MLX::width : 3)
+(MLX::height : 2)
+(MLX::depth : 8)
+(MLX::offset : 0)
+(MLX::data-length : 2)
+(MLX::data-type : unsigned)
+(MLX::byte-order : little-endian)
+(MLX::ev-per-chan : 10)
+(MLX::record-by : vector)

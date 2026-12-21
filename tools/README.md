@@ -58,6 +58,7 @@ names it. A regenerated fixture that changes is its own commit, with the reason 
 | `hdf5-write` | `generate.py` | HDF5 root-attribute fixtures and h5py pins |
 | `mib` | `generate.py`, `app-scaffold.swift` | Quantum Detectors MIB frames and refusals |
 | `msa` | `pins.py` | RosettaSciIO's MSA reading of its public test files |
+| `ripple` | `make_fixtures.py` | the planted Ripple `.rpl`/`.raw` pairs and RosettaSciIO 0.16.0's reading of each (`ripple-truth.json`; `pip install rosettasciio==0.16.0`) |
 | `tia` | `pins.py`, `emi-pins.py` | RosettaSciIO's reading of its public TIA .ser test files (`pins.py` copies them and the .emi files; `RSCIIO_CLONE` names another clone); HyperSpy 2.5.0 loading the .emi files (`emi-pins.py`, run with `References/hspy-venv`) |
 | `png` | `generate.py`, `check.py`, `oracle.sh` | the PNG input, the check of the Swift-written PNGs, the first consumer's text-chunk insertion |
 | `shaped-tiff` | `pins.py` | tifffile-written TIFFs with the shaped description and RosettaSciIO's reading |

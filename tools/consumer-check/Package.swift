@@ -30,6 +30,7 @@ let package = Package(
             .product(name: "FormatoPeek", package: formatoKit),
             .product(name: "FormatoEBSD", package: formatoKit),
             .product(name: "FormatoEDS", package: formatoKit),
+            .product(name: "FormatoRipple", package: formatoKit),
         ]),
     ],
     swiftLanguageModes: [.v6]

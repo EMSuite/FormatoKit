@@ -1,0 +1,25 @@
+; EELS spectrum image, big-endian float32
+key	value
+width	3
+height	2
+depth	10
+offset	64
+data-length	4
+data-type	float
+byte-order	big-endian
+record-by	vector
+signal	EELS
+title	EELS SI
+depth-scale	0.5
+depth-origin	280.25
+depth-units	eV
+depth-name	Energy loss
+width-scale	0.125
+width-origin	0
+width-units	nm
+height-scale	0.125
+height-units	nm
+beam-energy	200
+collection-angle	25.5
+convergence-angle	21.75
+tilt-stage	-5

@@ -15,6 +15,7 @@ import FormatoMRC
 import FormatoMSA
 import FormatoTIA
 import FormatoPeek
+import FormatoRipple
 import FormatoTIFF
 
 func need<T>(_ value: T?) throws -> T {
@@ -303,6 +304,31 @@ do {
         check(error.reason == .notThisFormat && !error.text.isEmpty, "EDSReadError")
     }
 } catch { check(false, "FormatoEDS: \(error)") }
+
+// The EDS group of an H5OINA (FormatoEBSD): the spectrum image at its stored type, the sum spectrum, the maps and the header.
+do {
+    let url = tests.appendingPathComponent("FormatoEBSDTests/Fixtures/h5oina-eds-spectrum.h5oina")
+    let slices: [H5OINASlice] = try H5OINAEDSReader.slices(url: url)
+    let eds: H5OINAEDSData = try H5OINAEDSReader.read(url: url, slice: nil, group: nil)
+    let cube: FormatoArray = try need(eds.spectrumImage)
+    let sum: [Int64] = try need(eds.sumSpectrum)
+    let map: H5OINAEDSMap = try need(eds.maps.first)
+    let header: H5OINAEDSHeader = eds.header
+    check(slices.first?.edsGroups == ["EDS"] && slices.first?.holdsEBSD == false, "H5OINAEDSReader.slices")
+    check(cube.dataType == .int32 && cube.shape == [3, 4, 32] && eds.scanShape == [3, 4] && sum.count == 32, "H5OINAEDSReader.read")
+    check(map.kind == .windowIntegral && map.unit == "counts per second" && map.atomicNumber == 26 && map.xrayLine == "Ka1", "H5OINAEDSMap")
+    check(header.channelWidth == 10 && header.startChannel == -20.5 && header.beamVoltage == 15 && eds.energy(ofChannel: 2) == -0.5
+          && eds.liveTime?.shape == [3, 4], "H5OINAEDSHeader")
+} catch { check(false, "H5OINAEDSReader: \(error)") }
+
+// FormatoRipple: a .rpl with its .raw as one lazy signal, the header as RosettaSciIO's original metadata.
+do {
+    let ripple: RippleFile = try RippleReader.read(url: tests.appendingPathComponent("FormatoRippleTests/Fixtures/ripple-eds-si.rpl"))
+    let header: RippleHeader = ripple.header
+    check(ripple.signal.array.shape == [3, 4, 16] && ripple.signal.array.dataType == .uint16 && header.recordBy == .vector
+          && header["width"] == .integer(4) && RippleReader.readableExtensions == ["rpl"], "RippleReader.read")
+    check(try ripple.signal.load().data.shape == [3, 4, 16] && ripple.signal.axes.last?.units == "keV", "RippleFile.signal")
+} catch { check(false, "FormatoRipple: \(error)") }
 
 print("consumer-check summary: \(checks) checks, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

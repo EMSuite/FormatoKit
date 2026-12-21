@@ -1,0 +1,13 @@
+;a stack of images
+;comment line
+width	5
+height	4	; trailing comment
+depth	3
+offset	0
+data-Length	4
+data-type	signed
+byte-order	little-endian
+record-by	image
+vendor-note	something not a ripple key
+date	2026-12-07
+time	08:00:00
