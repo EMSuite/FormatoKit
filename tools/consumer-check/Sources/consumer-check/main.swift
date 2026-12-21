@@ -109,6 +109,15 @@ do {
         let s = try titled.signal(a08).load()
         check(s.data.dataType == .uint64 && s.title == "DPC" && titled.title(of: a08) == "DPC", "stored type and title")
     } else { check(false, "the planted title file lists a08") }
+    // One frame at its stored type, and a complex (DPC) image as its parts.
+    let complexFile = try VeloxImageSignals(path: tests.appendingPathComponent("FormatoEMDTests/Fixtures/velox-complex/fei_example_dpc_titles.emd").path)
+    let dpc = try need(complexFile.images.first { $0.complexKind == .dpc })
+    let stored: VeloxStoredImageFrame = try complexFile.reader.readStoredImageFrame(id: dpc.id, frame: 0)
+    check(stored.values.shape == [2, 2, 2] && stored.elementType == .float32 && dpc.elementType == nil, "readStoredImageFrame: a complex frame")
+    let imaginary = try complexFile.signal(dpc, part: .imaginary).load()
+    check(imaginary.data == (try stored.part(.imaginary)) && imaginary.title == "DPC", "signal(_:part:)")
+    let plain = try need(complexFile.images.first { $0.elementType == .uint16 })
+    check(try complexFile.reader.readStoredImageFrame(id: plain.id, frame: 0).values.dataType == .uint16, "readStoredImageFrame: counts")
     // A Velox spectrum image through the public API, defaults and two options (planted file).
     let si = tests.appendingPathComponent("FormatoEMDTests/Fixtures/velox-spectrum-image/sk-1stream-3frames.emd").path
     let eds = try VeloxSpectrumImageSignals(path: si).signals

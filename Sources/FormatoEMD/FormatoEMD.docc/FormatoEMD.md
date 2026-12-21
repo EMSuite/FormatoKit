@@ -16,6 +16,9 @@ The article "Velox images and spectrum images" shows how to read each kind.
 - ``VeloxImageInfo``
 - ``VeloxImageArray``
 - ``VeloxImageElementType``
+- ``VeloxStoredImageFrame``
+- ``VeloxComplexImageKind``
+- ``VeloxComplexPart``
 
 ### Spectrum images
 

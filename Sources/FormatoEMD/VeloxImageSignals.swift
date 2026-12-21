@@ -4,7 +4,8 @@
 //        `select_type="images"`: shape
 //        `(frames, y, x)` or `(y, x)`, the STORED type (step 3; Float32 until then), RosettaSciIO's title (step 3,
 //        `VeloxTitles`), the Time, y and x axes with Pint's compact units, and the beam energy with its JSON path. Lazy: a
-//        slab reads only the frames it covers, one `readImageFrameBytes` each.
+//        slab reads only the frames it covers, one `readImageFrameBytes` each. A complex image (DPC, half FFT) is read as its
+//        two float32 parts (`signal(_:part:)`, FormatoKit#204).
 //        RosettaSciIO reads every frame of an image only in a file without `Data/SpectrumImage` (`im_type == "Image"`);
 //        in a spectrum-image file it reads the first frame (`load_SI_image_stack=False`, its default), and so does this.
 //
@@ -51,15 +52,27 @@ public nonisolated struct VeloxImageSignals: Sendable {
         self.titles = titles
     }
 
-    /// The lazy signal of `image`. Throws `FormatoReadError.unsupportedDataType` for a compound image (Velox's FFT and DPC),
-    /// and `.unsupported` for units this port does not convert or a stack with no frame time.
+    /// The lazy signal of `image`. Throws `FormatoReadError.unsupportedDataType` for a compound image (Velox's complex FFT and DPC:
+    /// `signal(_:part:)` reads them), and `.unsupported` for units this port does not convert or a stack with no frame time.
     public func signal(_ image: VeloxImageInfo) throws -> FormatoLazySignal {
         guard let stored = image.elementType, let dataType = FormatoDataType(rawValue: stored.rawValue) else {
             throw FormatoReadError.unsupportedDataType("Velox image \(image.id) (\(image.detectorName))")
         }
         let (shape, stacked, axes, md, title) = try describe(image)
         return FormatoLazySignal(title: title ?? "", signalType: "", axes: axes, metadata: md,
-                                 array: VeloxImageArray(reader: reader, id: image.id, shape: shape, stacked: stacked, dataType: dataType))
+                                 array: VeloxImageArray(reader: reader, id: image.id, shape: shape, stacked: stacked, dataType: dataType, part: nil))
+    }
+
+    /// One part of a complex image (`VeloxImageInfo.complexKind`: Velox's DPC and half FFT) as a lazy float32 signal: the real or
+    /// imaginary part of the complex64 array RosettaSciIO returns, with its shape, axes, title and metadata. The two parts carry the
+    /// same title. Throws `FormatoReadError.unsupported` for an image that is not complex, else as `signal(_:)`.
+    public func signal(_ image: VeloxImageInfo, part: VeloxComplexPart) throws -> FormatoLazySignal {
+        guard image.complexKind != nil else {
+            throw FormatoReadError.unsupported("Velox image \(image.id) (\(image.detectorName)) is not complex: it has no \(part) part.")
+        }
+        let (shape, stacked, axes, md, title) = try describe(image)
+        return FormatoLazySignal(title: title ?? "", signalType: "", axes: axes, metadata: md,
+                                 array: VeloxImageArray(reader: reader, id: image.id, shape: shape, stacked: stacked, dataType: .float32, part: part))
     }
 
     /// Everything of `image`'s signal but its data: what RosettaSciIO's `_read_image` computes and where it raises, whatever
@@ -162,13 +175,35 @@ func pythonFormat(_ value: Any) -> String? {
 }
 
 /// One Velox image as a lazy array in its stored type (step 3; Float32 until then): a slab reads the frames it covers, each
-/// with one `readImageFrameBytes`.
+/// with one `readImageFrameBytes`; of a complex image, one of its parts, with one `readStoredImageFrame`.
 public nonisolated struct VeloxImageArray: FormatoLazyArray {
     public let reader: VeloxEMDReader
     public let id: String
     public let shape: [Int]
     public let stacked: Bool
     public let dataType: FormatoDataType
+    /// The part of a complex image this array is; nil for an image of plain numbers.
+    public let part: VeloxComplexPart?
+
+    init(reader: VeloxEMDReader, id: String, shape: [Int], stacked: Bool, dataType: FormatoDataType, part: VeloxComplexPart?) {
+        self.reader = reader; self.id = id; self.shape = shape
+        self.stacked = stacked; self.dataType = dataType; self.part = part
+    }
+
+    /// Frame `f` whole, in `dataType`.
+    private func frame(_ f: Int, shape: [Int]) throws -> FormatoArray {
+        if let part {
+            guard let values = try reader.readStoredImageFrame(id: id, frame: f).part(part), values.shape == shape else {
+                throw FormatoReadError.unsupported("Velox image \(id) changed its stored type or size while being read.")
+            }
+            return values
+        }
+        let (stored, bytes) = try reader.readImageFrameBytes(id: id, frame: f)
+        guard stored.rawValue == dataType.rawValue else {
+            throw FormatoReadError.unsupported("Velox image \(id) changed its stored type while being read.")
+        }
+        return try FormatoArray(dataType: dataType, shape: shape, bytes: Data(bytes))
+    }
 
     public func read(start: [Int], count: [Int]) throws -> FormatoArray {
         try FormatoArray.validateSlab(start: start, count: count, shape: shape)
@@ -176,12 +211,7 @@ public nonisolated struct VeloxImageArray: FormatoLazyArray {
         let frames = stacked ? Array(start[0]..<(start[0] + count[0])) : [0]
         var out = Data()
         for f in frames {
-            let (stored, bytes) = try reader.readImageFrameBytes(id: id, frame: f)
-            guard stored.rawValue == dataType.rawValue else {
-                throw FormatoReadError.unsupported("Velox image \(id) changed its stored type while being read.")
-            }
-            let frame = try FormatoArray(dataType: dataType, shape: frameShape, bytes: Data(bytes))
-            out.append(try frame.slab(start: Array(start.suffix(2)), count: Array(count.suffix(2))).bytes)
+            out.append(try frame(f, shape: frameShape).slab(start: Array(start.suffix(2)), count: Array(count.suffix(2))).bytes)
         }
         return try FormatoArray(dataType: dataType, shape: count, bytes: out)
     }

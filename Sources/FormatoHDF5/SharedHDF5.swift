@@ -110,6 +110,9 @@ package nonisolated struct SharedHDF5: @unchecked Sendable {
     package typealias H5TgetOrder = @convention(c) (hid_t) -> Int32
     package let h5tgetSuper: H5TgetSuper, h5tgetNmembers: H5TgetNmembers, h5tgetMemberName: H5TgetMemberName
     package let h5tgetMemberValue: H5TgetMemberValue, h5tgetOrder: H5TgetOrder
+    // A compound's member type (FormatoKit#204: Velox's complex images are two float32 members).
+    package typealias H5TgetMemberType = @convention(c) (hid_t, UInt32) -> hid_t
+    package let h5tgetMemberType: H5TgetMemberType
     // A text attribute's character set and a dataset's filter count, read back (FormatoKit#142: the .hspy writer's tests check
     // that text is UTF-8 and that the data is not compressed).
     package typealias H5TgetCset = @convention(c) (hid_t) -> Int32
@@ -167,7 +170,7 @@ package nonisolated struct SharedHDF5: @unchecked Sendable {
         "H5T_NATIVE_DOUBLE_g", "H5T_NATIVE_FLOAT_g", "H5T_NATIVE_INT16_g", "H5T_NATIVE_INT32_g", "H5T_NATIVE_INT64_g",
         "H5T_NATIVE_INT8_g", "H5T_NATIVE_UINT16_g", "H5T_NATIVE_UINT32_g", "H5T_NATIVE_UINT64_g", "H5T_NATIVE_UINT8_g",
         "H5Tclose", "H5Tcopy", "H5Tcreate", "H5Tenum_create", "H5Tenum_insert", "H5Tget_class", "H5Tget_cset", "H5Tget_member_name",
-        "H5Tget_member_value", "H5Tget_nmembers", "H5Tget_order", "H5Tget_sign", "H5Tget_size", "H5Tget_super", "H5Tinsert",
+        "H5Tget_member_type", "H5Tget_member_value", "H5Tget_nmembers", "H5Tget_order", "H5Tget_sign", "H5Tget_size", "H5Tget_super", "H5Tinsert",
         "H5Tis_variable_str", "H5Tset_cset", "H5Tset_size", "H5Tset_strpad", "H5Tvlen_create", "H5free_memory",
         "H5open", "H5get_libversion"
     ]
@@ -269,6 +272,7 @@ package nonisolated struct SharedHDF5: @unchecked Sendable {
             h5tgetMemberName: try symbol("H5Tget_member_name", as: H5TgetMemberName.self),
             h5tgetMemberValue: try symbol("H5Tget_member_value", as: H5TgetMemberValue.self),
             h5tgetOrder: try symbol("H5Tget_order", as: H5TgetOrder.self),
+            h5tgetMemberType: try symbol("H5Tget_member_type", as: H5TgetMemberType.self),
             h5tgetCset: try symbol("H5Tget_cset", as: H5TgetCset.self),
             h5pgetNfilters: try symbol("H5Pget_nfilters", as: H5PgetNfilters.self))
     }

@@ -65,6 +65,7 @@ names it. A regenerated fixture that changes is its own commit, with the reason 
 | `tiff-pins` | `make_planted.py`, `pins.py`, `owner-check.sh` | the planted TIFFs and RosettaSciIO's and tifffile's reading of every public and planted TIFF (`tiff-pins.json`); see its README |
 | `units` | `pint_factors.py` | `Sources/FormatoCore/FormatoUnitsFactors.swift`, Pint's SI-prefix factors |
 | `velox-axis-order` | `pin_axis_order.py` | RosettaSciIO's energy axis for the planted axis-order stream file |
+| `velox-complex` | `make_fixtures.py` | the planted complex Velox images (DPC, half FFT) and RosettaSciIO 0.16.0's reading of them and of its four public files that hold one (`pip install rosettasciio==0.16.0`) |
 | `velox-eels` | `pins.py` | a planted Velox EELS spectrum image, read by RosettaSciIO and pyEELSMODEL |
 | `velox-elements` | `pins.py` | Velox `Sample.elements`, the file-level metadata groups and segment times |
 | `velox-flags` | `make_velox_flags.py` | `velox-flags-planted.emd`, the two public stream flags |

@@ -5,13 +5,13 @@ the index is rewritten in the same commit (CI runs `index.py --check`). A regene
 commit, with the reason and a CHANGELOG line.
 
 One row per tracked file under `Tests/*/Fixtures/`: its size, the script under `tools/` that writes it (or *copied*),
-and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1073 files.
+and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1080 files.
 
 The generators run in the one Python environment of `tools/requirements.txt` (`tools/README.md`). The tests never run
 Python: they read these committed files, so `swift test` needs none of it.
 
 Licence: every fixture is generated from this kit's own code and the pinned Python references and ships under the kit's
-licence, except the 107 rows marked *third party*: keep their licence line when the files move. Nothing here is the
+licence, except the 111 rows marked *third party*: keep their licence line when the files move. Nothing here is the
 owner's data: real datasets are read from `$MACEM_DATA` and never copied into the repository.
 
 The files copied from SpectroKit 0.3.0 (tag `14c6acf8`) are byte-identical to it (the moved test names and git blob ids
@@ -488,6 +488,13 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoEMDTests/Fixtures/times/si-times-differ.emd` | 30.4 KB | `tools/velox-times/pins.py` | planted; pins RosettaSciIO 049e7d70 |
 | `FormatoEMDTests/Fixtures/times/si-times-planted.emd` | 30.4 KB | `tools/velox-times/pins.py` | planted; pins RosettaSciIO 049e7d70 |
 | `FormatoEMDTests/Fixtures/times/velox-times-pins.json` | 3.6 KB | `tools/velox-times/pins.py` | planted; pins RosettaSciIO 049e7d70 |
+| `FormatoEMDTests/Fixtures/velox-complex/FFTComplexEven.emd` | 292.8 KB | *copied* | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (`emd/`); sha256 checked against its `registry.txt` by `tools/velox-complex/make_fixtures.py` |
+| `FormatoEMDTests/Fixtures/velox-complex/FFTComplexOdd.emd` | 271.0 KB | *copied* | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (`emd/`); sha256 checked against its `registry.txt` by `tools/velox-complex/make_fixtures.py` |
+| `FormatoEMDTests/Fixtures/velox-complex/fei_example_complex_fft.emd` | 140.9 KB | *copied* | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (`emd/`); sha256 checked against its `registry.txt` by `tools/velox-complex/make_fixtures.py` |
+| `FormatoEMDTests/Fixtures/velox-complex/fei_example_dpc_titles.emd` | 722.1 KB | *copied* | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (`emd/`); sha256 checked against its `registry.txt` by `tools/velox-complex/make_fixtures.py` |
+| `FormatoEMDTests/Fixtures/velox-complex/planted.emd` | 44.2 KB | `tools/velox-complex/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoEMDTests/Fixtures/velox-complex/refused.emd` | 38.7 KB | `tools/velox-complex/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoEMDTests/Fixtures/velox-complex/velox-complex-truth.json` | 13.0 KB | `tools/velox-complex/make_fixtures.py` | RosettaSciIO 0.16.0's reading of the public and planted files |
 | `FormatoEMDTests/Fixtures/velox-flags-planted.emd` | 66.6 KB | `tools/velox-flags/make_velox_flags.py` | planted |
 | `FormatoEMDTests/Fixtures/velox-metadata-planted.emd` | 52.7 KB | *copied* | SpectroKit 0.3.0 (tag 14c6acf8), byte-identical copy (its `tools/velox-metadata-parity/make_fixture.py`) |
 | `FormatoEMDTests/Fixtures/velox-metadata-planted.truth.json` | 3.6 KB | *copied* | SpectroKit 0.3.0 (tag 14c6acf8), byte-identical copy (its `tools/velox-metadata-parity/make_fixture.py`) |

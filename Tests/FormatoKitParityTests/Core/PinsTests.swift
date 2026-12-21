@@ -6,7 +6,7 @@
 //  bit, the signal type, the title (DM; Velox since step 3) and the mapped metadata with its source; a type RosettaSciIO reads and FormatoKit does not is refused by
 //  name (A1.1). And L1: for every signal read, seeded slabs of the lazy array equal the same slabs cut from the eager one.
 //  The public files are read from the pinned clone in References/ (tools/test.sh unzips the zips after checking their
-//  sha256); without References, only the committed copy of 3D/EELS_SI.dm4 runs.
+//  sha256); without References, the committed copies run: 3D/EELS_SI.dm4 and the four Velox files with a complex image.
 //  Mutations of §7 that this catches: 1-8 (DM axes, names, navigate, signal type, dtype, beam energy), 9, 10 (Velox), 13,
 //  14 (lazy), 15 (provenance).
 //
@@ -30,6 +30,8 @@ import FormatoEMD
             candidates = [TestPaths.rsciioData.appendingPathComponent(pinPath)]
                 + (pinPath == "digitalmicrograph/3D/EELS_SI.dm4"
                    ? [TestPaths.root.appendingPathComponent("Tests/FormatoDMTests/Fixtures/rsciio-EELS_SI.dm4")] : [])
+                + (parts.count == 2 && parts[0] == "emd"
+                   ? [TestPaths.root.appendingPathComponent("Tests/FormatoEMDTests/Fixtures/velox-complex/\(parts[1])")] : [])
         }
         return candidates.first { FileManager.default.fileExists(atPath: $0.path) }
     }
@@ -169,6 +171,29 @@ import FormatoEMD
         #expect(signals == 2)
     }
 
+    /// The two parts of a complex Velox image against RosettaSciIO's complex64 array: interleaved, its bytes; each with its axes,
+    /// title and metadata.
+    private func assertComplex(_ velox: VeloxImageSignals, _ image: VeloxImageInfo, _ p: [String: Any], _ what: String) throws {
+        var bytes = Data()
+        for frame in 0..<(velox.readsWholeStacks ? image.frameCount : 1) {
+            bytes.append(try velox.reader.readStoredImageFrame(id: image.id, frame: frame).values.bytes)
+        }
+        #expect(sha(bytes) == p["data_sha256"] as? String, "\(what): complex data")
+        for part in [VeloxComplexPart.real, .imaginary] {
+            let lazy = try velox.signal(image, part: part), eager = try lazy.load()
+            assertAxes(eager.axes, p["axes"] as! [[String: Any]], what)
+            #expect(eager.data.dataType == .float32, "\(what): \(part)")
+            #expect(eager.data.shape == p["shape"] as? [Int], "\(what): shape")
+            let offset = part == .real ? 0 : 4
+            var own = Data()
+            for k in stride(from: offset, to: bytes.count, by: 8) { own.append(bytes[k..<(k + 4)]) }
+            #expect(eager.data.bytes == own, "\(what): \(part) data")
+            #expect(eager.title == (p["title"] as? String ?? ""), "\(what): title")
+            assertMetadata(eager.metadata, p["metadata"] as! [[String: Any]], what)
+            try assertLazyEqualsEager(lazy, eager, what)
+        }
+    }
+
     private func compare(_ files: [[String: Any]], locate: (String) -> URL?, mustFind: Bool,
                          refusedOnPurpose: Set<String> = []) throws -> (Int, Int, Int) {
         var read = 0, signals = 0, refused = 0
@@ -223,7 +248,10 @@ import FormatoEMD
                     let image = try #require(velox.images.first { $0.id == id })
                     guard Self.supported.contains(p["dtype"] as! String) else {
                         #expect(throws: FormatoReadError.self, "\(what): \(p["dtype"]!) must be refused") { try velox.signal(image) }
-                        refused += 1; continue
+                        guard p["dtype"] as? String == "complex64" else { refused += 1; continue }
+                        // A complex image (DPC, half FFT) is read as its two float32 parts (FormatoKit#204).
+                        try assertComplex(velox, image, p, what)
+                        signals += 1; continue
                     }
                     let lazy = try velox.signal(image), eager = try lazy.load()
                     assertAxes(eager.axes, p["axes"] as! [[String: Any]], what)

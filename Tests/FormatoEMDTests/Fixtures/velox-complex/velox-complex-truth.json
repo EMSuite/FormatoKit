@@ -1,0 +1,627 @@
+{
+ "generator": "tools/velox-complex/make_fixtures.py",
+ "rosettasciio": "0.16.0",
+ "files": {
+  "FFTComplexEven.emd": [
+   {
+    "id": "734b684418e64dc7aa7d6f12404c90f8",
+    "dtype": "complex64",
+    "shape": [
+     70,
+     36
+    ],
+    "sha256": "4551e4229709cb56bc595e7f5da36b13ed4ed405bbca02278bb5b65e92f77e0d",
+    "stored_sha256": "4551e4229709cb56bc595e7f5da36b13ed4ed405bbca02278bb5b65e92f77e0d",
+    "title": "Half FFT",
+    "axes": [
+     {
+      "name": "y",
+      "size": 70,
+      "scale": "0.5268507664536564",
+      "offset": "-0.2634253832268282",
+      "units": "1 / μm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 36,
+      "scale": "0.5268507664536564",
+      "offset": "-0.2634253832268282",
+      "units": "1 / μm",
+      "navigate": false
+     }
+    ]
+   },
+   {
+    "id": "8874d5e77c3d40eab49d4325dc25f65d",
+    "dtype": "uint16",
+    "shape": [
+     128,
+     128
+    ],
+    "sha256": "c9fe61eef44f24d737ca5f69e227b9bc0a189760520731b0e240bac1680d11b3",
+    "stored_sha256": "c9fe61eef44f24d737ca5f69e227b9bc0a189760520731b0e240bac1680d11b3",
+    "title": "HAADF",
+    "axes": [
+     {
+      "name": "y",
+      "size": 128,
+      "scale": "0.027115295630818652",
+      "offset": "0.0",
+      "units": "μm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 128,
+      "scale": "0.027115295630818652",
+      "offset": "0.0",
+      "units": "μm",
+      "navigate": false
+     }
+    ]
+   }
+  ],
+  "FFTComplexOdd.emd": [
+   {
+    "id": "734b684418e64dc7aa7d6f12404c90f8",
+    "dtype": "complex64",
+    "shape": [
+     64,
+     32
+    ],
+    "sha256": "09224fa6d9182ca1defa4a0b0247b7fea2b4f31d0340307b8f4fbd88d6f756f8",
+    "stored_sha256": "09224fa6d9182ca1defa4a0b0247b7fea2b4f31d0340307b8f4fbd88d6f756f8",
+    "title": "Half FFT",
+    "axes": [
+     {
+      "name": "y",
+      "size": 64,
+      "scale": "0.5762430258086866",
+      "offset": "-0.2881215129043433",
+      "units": "1 / μm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 32,
+      "scale": "0.5853897405040626",
+      "offset": "-0.2926948702520313",
+      "units": "1 / μm",
+      "navigate": false
+     }
+    ]
+   },
+   {
+    "id": "8874d5e77c3d40eab49d4325dc25f65d",
+    "dtype": "uint16",
+    "shape": [
+     128,
+     128
+    ],
+    "sha256": "c9fe61eef44f24d737ca5f69e227b9bc0a189760520731b0e240bac1680d11b3",
+    "stored_sha256": "c9fe61eef44f24d737ca5f69e227b9bc0a189760520731b0e240bac1680d11b3",
+    "title": "HAADF",
+    "axes": [
+     {
+      "name": "y",
+      "size": 128,
+      "scale": "0.027115295630818652",
+      "offset": "0.0",
+      "units": "μm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 128,
+      "scale": "0.027115295630818652",
+      "offset": "0.0",
+      "units": "μm",
+      "navigate": false
+     }
+    ]
+   }
+  ],
+  "fei_example_complex_fft.emd": [
+   {
+    "id": "127c4de271cd4bbe93cf30a3ba2a9989",
+    "dtype": "complex64",
+    "shape": [
+     3,
+     4
+    ],
+    "sha256": "b2e026e7bdbb5a454de05ba7a23efe2406d3a90868b006429ba409320e06344e",
+    "stored_sha256": "b2e026e7bdbb5a454de05ba7a23efe2406d3a90868b006429ba409320e06344e",
+    "title": "Half FFT",
+    "axes": [
+     {
+      "name": "y",
+      "size": 3,
+      "scale": "98.01582906303135",
+      "offset": "-49.007914531515674",
+      "units": "1 / μm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 4,
+      "scale": "98.01582906303135",
+      "offset": "-49.007914531515674",
+      "units": "1 / μm",
+      "navigate": false
+     }
+    ]
+   }
+  ],
+  "fei_example_dpc_titles.emd": [
+   {
+    "id": "15c7bc815fc74329b0dbe36f041c17ed",
+    "dtype": "float32",
+    "shape": [
+     2,
+     2
+    ],
+    "sha256": "c3f7a5d4756a4f3113532df5c0e255bcebee714599343be312447e75043f7257",
+    "stored_sha256": "c3f7a5d4756a4f3113532df5c0e255bcebee714599343be312447e75043f7257",
+    "title": "B-D",
+    "axes": [
+     {
+      "name": "y",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     }
+    ]
+   },
+   {
+    "id": "48ec9761367a4318866a522029cbac29",
+    "dtype": "complex64",
+    "shape": [
+     2,
+     2
+    ],
+    "sha256": "71642035d9dd962ccfc064acdc8dd202520116f7cff650b74a06ef561a76958f",
+    "stored_sha256": "71642035d9dd962ccfc064acdc8dd202520116f7cff650b74a06ef561a76958f",
+    "title": "DPC",
+    "axes": [
+     {
+      "name": "y",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     }
+    ]
+   },
+   {
+    "id": "5ef23198fec041d89ced04067d22557c",
+    "dtype": "float32",
+    "shape": [
+     2,
+     2
+    ],
+    "sha256": "b318b1c4f72d9ca92bf2df98bf99ca28c13a08e524bbb40cd55f26442b7ed339",
+    "stored_sha256": "b318b1c4f72d9ca92bf2df98bf99ca28c13a08e524bbb40cd55f26442b7ed339",
+    "title": "iDPC",
+    "axes": [
+     {
+      "name": "y",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     }
+    ]
+   },
+   {
+    "id": "643dbd384d1a4ac99526e39d4c1768d4",
+    "dtype": "uint16",
+    "shape": [
+     2,
+     2
+    ],
+    "sha256": "0cd1520b72463e4acbdd59aa77f9a89e1008d0ffcdc96ffdb3e593fa87fcb020",
+    "stored_sha256": "0cd1520b72463e4acbdd59aa77f9a89e1008d0ffcdc96ffdb3e593fa87fcb020",
+    "title": "DF4-C",
+    "axes": [
+     {
+      "name": "y",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     }
+    ]
+   },
+   {
+    "id": "656a045d188a4c8c9db43247a11f83c3",
+    "dtype": "uint16",
+    "shape": [
+     2,
+     2
+    ],
+    "sha256": "74ce7318da48811c57018c0f0ae5406dd160894acf243f72b171e7255382f018",
+    "stored_sha256": "74ce7318da48811c57018c0f0ae5406dd160894acf243f72b171e7255382f018",
+    "title": "DF4-B",
+    "axes": [
+     {
+      "name": "y",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     }
+    ]
+   },
+   {
+    "id": "7427cc7f5c624649bc12e6d3690a6ec6",
+    "dtype": "uint16",
+    "shape": [
+     2,
+     2
+    ],
+    "sha256": "71acce6815892444310c92c44c59981fca388d82ce729bb06eda727172928384",
+    "stored_sha256": "71acce6815892444310c92c44c59981fca388d82ce729bb06eda727172928384",
+    "title": "DF4-A",
+    "axes": [
+     {
+      "name": "y",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     }
+    ]
+   },
+   {
+    "id": "b57bb12adc46416d8f2ba7dc61f4a10c",
+    "dtype": "float32",
+    "shape": [
+     2,
+     2
+    ],
+    "sha256": "274ea27d50ce8cf1c76ba28f2a3c8e121a05831e14e23c8b408b91bb3934892f",
+    "stored_sha256": "274ea27d50ce8cf1c76ba28f2a3c8e121a05831e14e23c8b408b91bb3934892f",
+    "title": "A-C",
+    "axes": [
+     {
+      "name": "y",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     }
+    ]
+   },
+   {
+    "id": "e17e3c84bcfb4d40a97907ab2f2f2ae0",
+    "dtype": "uint16",
+    "shape": [
+     2,
+     2
+    ],
+    "sha256": "da1494bc2f7fb8741806f82a1a0190f3220faef33ac601ee48e57ba9553aa699",
+    "stored_sha256": "da1494bc2f7fb8741806f82a1a0190f3220faef33ac601ee48e57ba9553aa699",
+    "title": "DF4-D",
+    "axes": [
+     {
+      "name": "y",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     }
+    ]
+   },
+   {
+    "id": "e2042966580049dcb76771ac66e50967",
+    "dtype": "float32",
+    "shape": [
+     2,
+     2
+    ],
+    "sha256": "c146c73983ef7e8f0a439f5b1625254f2ad898200cb6bf7496583606eb853d2b",
+    "stored_sha256": "c146c73983ef7e8f0a439f5b1625254f2ad898200cb6bf7496583606eb853d2b",
+    "title": "Filtered iDPC",
+    "axes": [
+     {
+      "name": "y",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 2,
+      "scale": "99.61991555830654",
+      "offset": "0.0",
+      "units": "pm",
+      "navigate": false
+     }
+    ]
+   }
+  ],
+  "planted.emd": [
+   {
+    "id": "a-dpc-stack",
+    "dtype": "complex64",
+    "shape": [
+     3,
+     3,
+     5
+    ],
+    "sha256": "8416b556d2e5643c2a3a1cfc27a88f6a144d334db50c1c111e599a49c025a5b9",
+    "stored_sha256": "8416b556d2e5643c2a3a1cfc27a88f6a144d334db50c1c111e599a49c025a5b9",
+    "title": "det-a-dpc-stack",
+    "axes": [
+     {
+      "name": "Time",
+      "size": 3,
+      "scale": "0.5",
+      "offset": "0.0",
+      "units": "s",
+      "navigate": true
+     },
+     {
+      "name": "y",
+      "size": 3,
+      "scale": "400.0",
+      "offset": "-300.0",
+      "units": "pm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 5,
+      "scale": "250.0",
+      "offset": "700.0",
+      "units": "pm",
+      "navigate": false
+     }
+    ]
+   },
+   {
+    "id": "b-fft-even",
+    "dtype": "complex64",
+    "shape": [
+     4,
+     3
+    ],
+    "sha256": "0a88c6edec49787d402f5906a8605948a18e444735906158a31870bd2c066645",
+    "stored_sha256": "0a88c6edec49787d402f5906a8605948a18e444735906158a31870bd2c066645",
+    "title": "det-b-fft-even",
+    "axes": [
+     {
+      "name": "y",
+      "size": 4,
+      "scale": "400.0",
+      "offset": "-300.0",
+      "units": "pm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 3,
+      "scale": "250.00000000000003",
+      "offset": "700.0",
+      "units": "pm",
+      "navigate": false
+     }
+    ]
+   },
+   {
+    "id": "c-fft-odd",
+    "dtype": "complex64",
+    "shape": [
+     2,
+     5,
+     2
+    ],
+    "sha256": "42e3b9d6951d17bed457f81c245d4df1eba47e89a2ff73baa68935abd68b3779",
+    "stored_sha256": "42e3b9d6951d17bed457f81c245d4df1eba47e89a2ff73baa68935abd68b3779",
+    "title": "det-c-fft-odd",
+    "axes": [
+     {
+      "name": "Time",
+      "size": 2,
+      "scale": "0.5",
+      "offset": "0.0",
+      "units": "s",
+      "navigate": true
+     },
+     {
+      "name": "y",
+      "size": 5,
+      "scale": "400.0",
+      "offset": "-300.0",
+      "units": "pm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 2,
+      "scale": "250.00000000000003",
+      "offset": "700.0",
+      "units": "pm",
+      "navigate": false
+     }
+    ]
+   },
+   {
+    "id": "d-special",
+    "dtype": "complex64",
+    "shape": [
+     2,
+     3
+    ],
+    "sha256": "11376a929a822d45adf8861a008d3836adf3d56d9176619e0d65b1b6b4f3d031",
+    "stored_sha256": "0c9e5d546e95935bd256c4623ad612896f1016bfe50460b99eb50a3dd1fc2800",
+    "title": "det-d-special",
+    "axes": [
+     {
+      "name": "y",
+      "size": 2,
+      "scale": "400.0",
+      "offset": "-300.0",
+      "units": "pm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 3,
+      "scale": "250.00000000000003",
+      "offset": "700.0",
+      "units": "pm",
+      "navigate": false
+     }
+    ]
+   },
+   {
+    "id": "e-counts",
+    "dtype": "uint16",
+    "shape": [
+     3,
+     4
+    ],
+    "sha256": "c739d9fffcc09a5df08652210e97a4a3b06f5e01d04706e3de0fadb3fbb3cb0b",
+    "stored_sha256": "c739d9fffcc09a5df08652210e97a4a3b06f5e01d04706e3de0fadb3fbb3cb0b",
+    "title": "det-e-counts",
+    "axes": [
+     {
+      "name": "y",
+      "size": 3,
+      "scale": "400.0",
+      "offset": "-300.0",
+      "units": "pm",
+      "navigate": false
+     },
+     {
+      "name": "x",
+      "size": 4,
+      "scale": "250.00000000000003",
+      "offset": "700.0",
+      "units": "pm",
+      "navigate": false
+     }
+    ]
+   }
+  ],
+  "refused.emd": [
+   {
+    "id": "a-names",
+    "dtype": "structured",
+    "shape": [
+     2,
+     3
+    ]
+   },
+   {
+    "id": "b-big-endian",
+    "dtype": "structured",
+    "shape": [
+     2,
+     3
+    ]
+   },
+   {
+    "id": "c-float64",
+    "dtype": "structured",
+    "shape": [
+     2,
+     3
+    ]
+   },
+   {
+    "id": "d-swapped",
+    "dtype": "structured",
+    "shape": [
+     2,
+     3
+    ]
+   },
+   {
+    "id": "e-three",
+    "dtype": "structured",
+    "shape": [
+     2,
+     3
+    ]
+   }
+  ]
+ }
+}
