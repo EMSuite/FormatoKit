@@ -1,0 +1,33 @@
+;File created by RosettaSciIO version 0.16.0
+key	value
+azimuth-angle	45.0
+beam-energy	15.0
+byte-order	dont-care
+data-length	2
+data-type	unsigned
+date	2026-12-07
+depth	16
+depth-name	Energy
+depth-origin	-0.125
+depth-scale	0.01
+depth-units	keV
+detector-peak-width-ev	130.0
+elevation-angle	35.0
+ev-per-chan	0
+height	3
+height-name	y
+height-origin	1.25
+height-scale	0.5
+height-units	µm
+live-time	12.5
+offset	0
+record-by	vector
+signal	EDS_SEM
+tilt-stage	2.5
+time	10:20:30
+title	EDS map
+width	4
+width-name	x
+width-origin	-0.5
+width-scale	0.25
+width-units	µm

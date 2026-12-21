@@ -1,0 +1,905 @@
+{
+ "rosettasciio": "0.16.0",
+ "files": {
+  "ripple-eds-si": {
+   "dtype": "uint16",
+   "shape": [
+    3,
+    4,
+    16
+   ],
+   "sha256": "9512e871ab137d5ca15ef1effb12a9cc1efe879ad8891beeb4c1090314334174",
+   "first": [
+    "0",
+    "5",
+    "10",
+    "15"
+   ],
+   "axes": [
+    {
+     "name": "y",
+     "size": 3,
+     "scale": "0.5",
+     "offset": "1.25",
+     "units": "µm",
+     "navigate": true
+    },
+    {
+     "name": "x",
+     "size": 4,
+     "scale": "0.25",
+     "offset": "-0.5",
+     "units": "µm",
+     "navigate": true
+    },
+    {
+     "name": "Energy",
+     "size": 16,
+     "scale": "0.01",
+     "offset": "-0.125",
+     "units": "keV",
+     "navigate": false
+    }
+   ],
+   "metadata": [
+    [
+     "General.original_filename",
+     "ripple-eds-si.rpl"
+    ],
+    [
+     "General.date",
+     "2026-12-07"
+    ],
+    [
+     "General.time",
+     "10:20:30"
+    ],
+    [
+     "General.title",
+     "EDS map"
+    ],
+    [
+     "Signal.signal_type",
+     "EDS_SEM"
+    ],
+    [
+     "Acquisition_instrument.TEM.Stage.tilt_alpha",
+     "2.5"
+    ],
+    [
+     "Acquisition_instrument.TEM.beam_energy",
+     "15.0"
+    ],
+    [
+     "Acquisition_instrument.TEM.Detector.EDS.elevation_angle",
+     "35.0"
+    ],
+    [
+     "Acquisition_instrument.TEM.Detector.EDS.azimuth_angle",
+     "45.0"
+    ],
+    [
+     "Acquisition_instrument.TEM.Detector.EDS.energy_resolution_MnKa",
+     "130.0"
+    ],
+    [
+     "Acquisition_instrument.TEM.Detector.EDS.live_time",
+     "12.5"
+    ]
+   ],
+   "original_metadata": [
+    [
+     "key",
+     "value"
+    ],
+    [
+     "azimuth-angle",
+     "45.0"
+    ],
+    [
+     "beam-energy",
+     "15.0"
+    ],
+    [
+     "byte-order",
+     "dont-care"
+    ],
+    [
+     "data-length",
+     "2"
+    ],
+    [
+     "data-type",
+     "unsigned"
+    ],
+    [
+     "date",
+     "2026-12-07"
+    ],
+    [
+     "depth",
+     "16"
+    ],
+    [
+     "depth-name",
+     "Energy"
+    ],
+    [
+     "depth-origin",
+     "-0.125"
+    ],
+    [
+     "depth-scale",
+     "0.01"
+    ],
+    [
+     "depth-units",
+     "keV"
+    ],
+    [
+     "detector-peak-width-ev",
+     "130.0"
+    ],
+    [
+     "elevation-angle",
+     "35.0"
+    ],
+    [
+     "ev-per-chan",
+     "0.0"
+    ],
+    [
+     "height",
+     "3"
+    ],
+    [
+     "height-name",
+     "y"
+    ],
+    [
+     "height-origin",
+     "1.25"
+    ],
+    [
+     "height-scale",
+     "0.5"
+    ],
+    [
+     "height-units",
+     "µm"
+    ],
+    [
+     "live-time",
+     "12.5"
+    ],
+    [
+     "offset",
+     "0"
+    ],
+    [
+     "record-by",
+     "vector"
+    ],
+    [
+     "signal",
+     "EDS_SEM"
+    ],
+    [
+     "tilt-stage",
+     "2.5"
+    ],
+    [
+     "time",
+     "10:20:30"
+    ],
+    [
+     "title",
+     "EDS map"
+    ],
+    [
+     "width",
+     "4"
+    ],
+    [
+     "width-name",
+     "x"
+    ],
+    [
+     "width-origin",
+     "-0.5"
+    ],
+    [
+     "width-scale",
+     "0.25"
+    ],
+    [
+     "width-units",
+     "µm"
+    ]
+   ]
+  },
+  "ripple-eels-be": {
+   "dtype": "float32",
+   "shape": [
+    2,
+    3,
+    10
+   ],
+   "sha256": "16c55a6b7079a8c723b5bc76d9a7570735edc3867e935bc1d402c4e271e56cd7",
+   "first": [
+    "-3.0",
+    "-2.75",
+    "-2.5",
+    "-2.25"
+   ],
+   "axes": [
+    {
+     "name": "height",
+     "size": 2,
+     "scale": "0.125",
+     "offset": "0",
+     "units": "nm",
+     "navigate": true
+    },
+    {
+     "name": "width",
+     "size": 3,
+     "scale": "0.125",
+     "offset": "0.0",
+     "units": "nm",
+     "navigate": true
+    },
+    {
+     "name": "Energy loss",
+     "size": 10,
+     "scale": "0.5",
+     "offset": "280.25",
+     "units": "eV",
+     "navigate": false
+    }
+   ],
+   "metadata": [
+    [
+     "General.original_filename",
+     "ripple-eels-be.rpl"
+    ],
+    [
+     "General.date",
+     ""
+    ],
+    [
+     "General.time",
+     ""
+    ],
+    [
+     "General.title",
+     "EELS SI"
+    ],
+    [
+     "Signal.signal_type",
+     "EELS"
+    ],
+    [
+     "Acquisition_instrument.TEM.convergence_angle",
+     "21.75"
+    ],
+    [
+     "Acquisition_instrument.TEM.Stage.tilt_alpha",
+     "-5.0"
+    ],
+    [
+     "Acquisition_instrument.TEM.Detector.EELS.collection_angle",
+     "25.5"
+    ],
+    [
+     "Acquisition_instrument.TEM.beam_energy",
+     "200.0"
+    ]
+   ],
+   "original_metadata": [
+    [
+     "key",
+     "value"
+    ],
+    [
+     "width",
+     "3"
+    ],
+    [
+     "height",
+     "2"
+    ],
+    [
+     "depth",
+     "10"
+    ],
+    [
+     "offset",
+     "64"
+    ],
+    [
+     "data-length",
+     "4"
+    ],
+    [
+     "data-type",
+     "float"
+    ],
+    [
+     "byte-order",
+     "big-endian"
+    ],
+    [
+     "record-by",
+     "vector"
+    ],
+    [
+     "signal",
+     "EELS"
+    ],
+    [
+     "title",
+     "EELS SI"
+    ],
+    [
+     "depth-scale",
+     "0.5"
+    ],
+    [
+     "depth-origin",
+     "280.25"
+    ],
+    [
+     "depth-units",
+     "eV"
+    ],
+    [
+     "depth-name",
+     "Energy loss"
+    ],
+    [
+     "width-scale",
+     "0.125"
+    ],
+    [
+     "width-origin",
+     "0.0"
+    ],
+    [
+     "width-units",
+     "nm"
+    ],
+    [
+     "height-scale",
+     "0.125"
+    ],
+    [
+     "height-units",
+     "nm"
+    ],
+    [
+     "beam-energy",
+     "200.0"
+    ],
+    [
+     "collection-angle",
+     "25.5"
+    ],
+    [
+     "convergence-angle",
+     "21.75"
+    ],
+    [
+     "tilt-stage",
+     "-5.0"
+    ],
+    [
+     "date",
+     ""
+    ],
+    [
+     "time",
+     ""
+    ]
+   ]
+  },
+  "ripple-stack": {
+   "dtype": "int32",
+   "shape": [
+    3,
+    4,
+    5
+   ],
+   "sha256": "70d1edfc56d4f84fb683be9ed95dbf8d6af50afff5d8e176ee7f6966aa7d4be1",
+   "first": [
+    "11",
+    "4",
+    "-3",
+    "-10"
+   ],
+   "axes": [
+    {
+     "name": "depth",
+     "size": 3,
+     "scale": "1",
+     "offset": "0",
+     "units": "",
+     "navigate": true
+    },
+    {
+     "name": "height",
+     "size": 4,
+     "scale": "1",
+     "offset": "0",
+     "units": "",
+     "navigate": false
+    },
+    {
+     "name": "width",
+     "size": 5,
+     "scale": "1",
+     "offset": "0",
+     "units": "",
+     "navigate": false
+    }
+   ],
+   "metadata": [
+    [
+     "General.original_filename",
+     "ripple-stack.rpl"
+    ],
+    [
+     "General.date",
+     "2026-12-07"
+    ],
+    [
+     "General.time",
+     "08:00:00"
+    ],
+    [
+     "General.title",
+     ""
+    ],
+    [
+     "Signal.signal_type",
+     ""
+    ]
+   ],
+   "original_metadata": [
+    [
+     "width",
+     "5"
+    ],
+    [
+     "height",
+     "4"
+    ],
+    [
+     "depth",
+     "3"
+    ],
+    [
+     "offset",
+     "0"
+    ],
+    [
+     "data-length",
+     "4"
+    ],
+    [
+     "data-type",
+     "signed"
+    ],
+    [
+     "byte-order",
+     "little-endian"
+    ],
+    [
+     "record-by",
+     "image"
+    ],
+    [
+     "vendor-note",
+     "something not a ripple key"
+    ],
+    [
+     "date",
+     "2026-12-07"
+    ],
+    [
+     "time",
+     "08:00:00"
+    ],
+    [
+     "signal",
+     ""
+    ],
+    [
+     "title",
+     ""
+    ]
+   ]
+  },
+  "ripple-line": {
+   "dtype": "int64",
+   "shape": [
+    5,
+    8
+   ],
+   "sha256": "ed868993ab774eb0e73c1c5d8e26dcd5f6549c9319cd275ae593ed5e7d6a287a",
+   "first": [
+    "-10",
+    "-7",
+    "-4",
+    "-1"
+   ],
+   "axes": [
+    {
+     "name": "width",
+     "size": 5,
+     "scale": "1",
+     "offset": "0",
+     "units": null,
+     "navigate": true
+    },
+    {
+     "name": "depth",
+     "size": 8,
+     "scale": "20.0",
+     "offset": "0",
+     "units": "",
+     "navigate": false
+    }
+   ],
+   "metadata": [
+    [
+     "General.original_filename",
+     "ripple-line.rpl"
+    ],
+    [
+     "General.date",
+     ""
+    ],
+    [
+     "General.time",
+     ""
+    ],
+    [
+     "General.title",
+     ""
+    ],
+    [
+     "Signal.signal_type",
+     "EDS_TEM"
+    ],
+    [
+     "Acquisition_instrument.TEM.Detector.EDS.elevation_angle",
+     "18.0"
+    ],
+    [
+     "Acquisition_instrument.TEM.Detector.EDS.azimuth_angle",
+     "90.0"
+    ],
+    [
+     "Acquisition_instrument.TEM.Detector.EDS.energy_resolution_MnKa",
+     "133.0"
+    ],
+    [
+     "Acquisition_instrument.TEM.Detector.EDS.live_time",
+     "4.5"
+    ]
+   ],
+   "original_metadata": [
+    [
+     "width",
+     "5"
+    ],
+    [
+     "height",
+     "1"
+    ],
+    [
+     "depth",
+     "8"
+    ],
+    [
+     "offset",
+     "0"
+    ],
+    [
+     "data-length",
+     "8"
+    ],
+    [
+     "data-type",
+     "signed"
+    ],
+    [
+     "byte-order",
+     "dont-care"
+    ],
+    [
+     "record-by",
+     "vector"
+    ],
+    [
+     "ev-per-chan",
+     "20.0"
+    ],
+    [
+     "detector-peak-width-ev",
+     "133.0"
+    ],
+    [
+     "width-units",
+     "<undefined>"
+    ],
+    [
+     "signal",
+     "EDS_TEM"
+    ],
+    [
+     "live-time",
+     "4.5"
+    ],
+    [
+     "elevation-angle",
+     "18.0"
+    ],
+    [
+     "azimuth-angle",
+     "90.0"
+    ],
+    [
+     "date",
+     ""
+    ],
+    [
+     "time",
+     ""
+    ],
+    [
+     "title",
+     ""
+    ]
+   ]
+  },
+  "ripple-image": {
+   "dtype": "uint8",
+   "shape": [
+    4,
+    6
+   ],
+   "sha256": "eb3097ff63f4087bc6277ef1b22e381eb80ee0f8fed266c9a3f30fb9cd3d7d9d",
+   "first": [
+    "0",
+    "37",
+    "74",
+    "111"
+   ],
+   "axes": [
+    {
+     "name": "height",
+     "size": 4,
+     "scale": "2.5",
+     "offset": "0",
+     "units": "nm",
+     "navigate": false
+    },
+    {
+     "name": "width",
+     "size": 6,
+     "scale": "2.5",
+     "offset": "0",
+     "units": "nm",
+     "navigate": false
+    }
+   ],
+   "metadata": [
+    [
+     "General.original_filename",
+     "ripple-image.rpl"
+    ],
+    [
+     "General.date",
+     ""
+    ],
+    [
+     "General.time",
+     ""
+    ],
+    [
+     "General.title",
+     ""
+    ],
+    [
+     "Signal.signal_type",
+     ""
+    ]
+   ],
+   "original_metadata": [
+    [
+     "width",
+     "6"
+    ],
+    [
+     "height",
+     "4"
+    ],
+    [
+     "depth",
+     "1"
+    ],
+    [
+     "offset",
+     "0"
+    ],
+    [
+     "data-length",
+     "1"
+    ],
+    [
+     "data-type",
+     "unsigned"
+    ],
+    [
+     "byte-order",
+     "dont-care"
+    ],
+    [
+     "record-by",
+     "dont-care"
+    ],
+    [
+     "width-scale",
+     "2.5"
+    ],
+    [
+     "height-scale",
+     "2.5"
+    ],
+    [
+     "width-units",
+     "nm"
+    ],
+    [
+     "height-units",
+     "nm"
+    ],
+    [
+     "date",
+     ""
+    ],
+    [
+     "time",
+     ""
+    ],
+    [
+     "signal",
+     ""
+    ],
+    [
+     "title",
+     ""
+    ]
+   ]
+  },
+  "ripple-inca": {
+   "dtype": "uint16",
+   "shape": [
+    2,
+    3,
+    8
+   ],
+   "sha256": "b88352ee1543217098bb2c7ebd8ee2e203a4400f5b79f93842ebec236f1864b7",
+   "first": [
+    "0",
+    "11",
+    "22",
+    "33"
+   ],
+   "axes": [
+    {
+     "name": "height",
+     "size": 2,
+     "scale": "1",
+     "offset": "0",
+     "units": "",
+     "navigate": true
+    },
+    {
+     "name": "width",
+     "size": 3,
+     "scale": "1",
+     "offset": "0",
+     "units": "",
+     "navigate": true
+    },
+    {
+     "name": "depth",
+     "size": 8,
+     "scale": "10.0",
+     "offset": "0",
+     "units": "",
+     "navigate": false
+    }
+   ],
+   "metadata": [
+    [
+     "General.original_filename",
+     "ripple-inca.rpl"
+    ],
+    [
+     "General.date",
+     ""
+    ],
+    [
+     "General.time",
+     ""
+    ],
+    [
+     "General.title",
+     ""
+    ],
+    [
+     "Signal.signal_type",
+     ""
+    ]
+   ],
+   "original_metadata": [
+    [
+     "width",
+     "3"
+    ],
+    [
+     "height",
+     "2"
+    ],
+    [
+     "depth",
+     "8"
+    ],
+    [
+     "offset",
+     "0"
+    ],
+    [
+     "data-length",
+     "2"
+    ],
+    [
+     "data-type",
+     "unsigned"
+    ],
+    [
+     "byte-order",
+     "little-endian"
+    ],
+    [
+     "ev-per-chan",
+     "10.0"
+    ],
+    [
+     "record-by",
+     "vector"
+    ],
+    [
+     "date",
+     ""
+    ],
+    [
+     "time",
+     ""
+    ],
+    [
+     "signal",
+     ""
+    ],
+    [
+     "title",
+     ""
+    ]
+   ]
+  }
+ }
+}

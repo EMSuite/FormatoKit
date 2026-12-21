@@ -1,0 +1,15 @@
+width	5
+height	1
+depth	8
+offset	0
+data-length	8
+data-type	signed
+byte-order	dont-care
+record-by	vector
+ev-per-chan	20
+detector-peak-width-ev	133
+width-units	<undefined>
+signal	EDS_TEM
+live-time	4.5
+elevation-angle	18
+azimuth-angle	90

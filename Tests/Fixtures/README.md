@@ -5,7 +5,7 @@ the index is rewritten in the same commit (CI runs `index.py --check`). A regene
 commit, with the reason and a CHANGELOG line.
 
 One row per tracked file under `Tests/*/Fixtures/`: its size, the script under `tools/` that writes it (or *copied*),
-and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1060 files.
+and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1073 files.
 
 The generators run in the one Python environment of `tools/requirements.txt` (`tools/README.md`). The tests never run
 Python: they read these committed files, so `swift test` needs none of it.
@@ -738,6 +738,19 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoMSATests/Fixtures/public/example2.msa` | 1.6 KB | `tools/msa/pins.py` | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (`msa`) |
 | `FormatoMSATests/Fixtures/public/example2_NCOLUMNS5.msa` | 2.0 KB | `tools/msa/pins.py` | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (`msa`) |
 | `FormatoMSATests/Fixtures/public/minimum_metadata.msa` | 412 B | `tools/msa/pins.py` | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (`msa`) |
+| `FormatoRippleTests/Fixtures/ripple-eds-si.raw` | 384 B | `tools/ripple/make_fixtures.py` | planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`) |
+| `FormatoRippleTests/Fixtures/ripple-eds-si.rpl` | 550 B | `tools/ripple/make_fixtures.py` | planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`) |
+| `FormatoRippleTests/Fixtures/ripple-eels-be.raw` | 304 B | `tools/ripple/make_fixtures.py` | planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`) |
+| `FormatoRippleTests/Fixtures/ripple-eels-be.rpl` | 416 B | `tools/ripple/make_fixtures.py` | planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`) |
+| `FormatoRippleTests/Fixtures/ripple-image.raw` | 24 B | `tools/ripple/make_fixtures.py` | planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`) |
+| `FormatoRippleTests/Fixtures/ripple-image.rpl` | 172 B | `tools/ripple/make_fixtures.py` | planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`) |
+| `FormatoRippleTests/Fixtures/ripple-inca.raw` | 96 B | `tools/ripple/make_fixtures.py` | planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`) |
+| `FormatoRippleTests/Fixtures/ripple-inca.rpl` | 212 B | `tools/ripple/make_fixtures.py` | planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`) |
+| `FormatoRippleTests/Fixtures/ripple-line.raw` | 320 B | `tools/ripple/make_fixtures.py` | planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`) |
+| `FormatoRippleTests/Fixtures/ripple-line.rpl` | 234 B | `tools/ripple/make_fixtures.py` | planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`) |
+| `FormatoRippleTests/Fixtures/ripple-stack.raw` | 240 B | `tools/ripple/make_fixtures.py` | planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`) |
+| `FormatoRippleTests/Fixtures/ripple-stack.rpl` | 240 B | `tools/ripple/make_fixtures.py` | planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`) |
+| `FormatoRippleTests/Fixtures/ripple-truth.json` | 11.4 KB | `tools/ripple/make_fixtures.py` | RosettaSciIO 0.16.0 `ripple.file_reader` |
 | `FormatoTIATests/Fixtures/public/new/128x128-TEM_search.emi` | 71.8 KB | `tools/tia/pins.py` | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (`tia/old`, `tia/new`: the .ser and .emi files) |
 | `FormatoTIATests/Fixtures/public/new/128x128-TEM_search_1.ser` | 64.1 KB | `tools/tia/pins.py` | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (`tia/old`, `tia/new`: the .ser and .emi files) |
 | `FormatoTIATests/Fixtures/public/new/128x128_TEM_acquire-sum1.emi` | 71.9 KB | `tools/tia/pins.py` | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (`tia/old`, `tia/new`: the .ser and .emi files) |

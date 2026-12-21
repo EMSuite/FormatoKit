@@ -124,7 +124,7 @@ jobs:
       - name: Build the libhdf5-free libraries for iOS (Simulator, not run)
         run: |
           set -euo pipefail
-          for scheme in FormatoCore FormatoDM FormatoTIFF FormatoMRC FormatoMSA FormatoTIA FormatoEMPAD FormatoMIB FormatoEDS; do
+          for scheme in FormatoCore FormatoDM FormatoTIFF FormatoMRC FormatoMSA FormatoTIA FormatoEMPAD FormatoMIB FormatoEDS FormatoRipple; do
             echo "::group::$scheme"
             xcodebuild -scheme "$scheme" -destination 'generic/platform=iOS Simulator' -quiet build
             echo "::endgroup::"

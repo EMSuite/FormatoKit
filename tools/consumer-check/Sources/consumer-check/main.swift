@@ -15,6 +15,7 @@ import FormatoMRC
 import FormatoMSA
 import FormatoTIA
 import FormatoPeek
+import FormatoRipple
 import FormatoTIFF
 
 func need<T>(_ value: T?) throws -> T {
@@ -319,6 +320,15 @@ do {
     check(header.channelWidth == 10 && header.startChannel == -20.5 && header.beamVoltage == 15 && eds.energy(ofChannel: 2) == -0.5
           && eds.liveTime?.shape == [3, 4], "H5OINAEDSHeader")
 } catch { check(false, "H5OINAEDSReader: \(error)") }
+
+// FormatoRipple: a .rpl with its .raw as one lazy signal, the header as RosettaSciIO's original metadata.
+do {
+    let ripple: RippleFile = try RippleReader.read(url: tests.appendingPathComponent("FormatoRippleTests/Fixtures/ripple-eds-si.rpl"))
+    let header: RippleHeader = ripple.header
+    check(ripple.signal.array.shape == [3, 4, 16] && ripple.signal.array.dataType == .uint16 && header.recordBy == .vector
+          && header["width"] == .integer(4) && RippleReader.readableExtensions == ["rpl"], "RippleReader.read")
+    check(try ripple.signal.load().data.shape == [3, 4, 16] && ripple.signal.axes.last?.units == "keV", "RippleFile.signal")
+} catch { check(false, "FormatoRipple: \(error)") }
 
 print("consumer-check summary: \(checks) checks, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

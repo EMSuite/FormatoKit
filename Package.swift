@@ -34,7 +34,7 @@ let binaryTargets: [Target] = xcframeworks.map { framework in
 
 let package = Package(
     name: "FormatoKit",
-    // iOS (FormatoKit#195): the readers that need no libhdf5 build for it (FormatoCore, DM, TIFF, MRC, MSA, TIA, EMPAD, MIB, EDS);
+    // iOS (FormatoKit#195): the readers that need no libhdf5 build for it (FormatoCore, DM, TIFF, MRC, MSA, TIA, EMPAD, MIB, EDS, Ripple);
     // the HDF5 targets and what stands on them (EMD, HSPY, EBSD, Formato, FormatoPeek) are macOS only until the XCFrameworks
     // carry iOS slices (FormatoKit#196).
     platforms: [.macOS(.v15), .iOS(.v18)],
@@ -62,6 +62,9 @@ let package = Package(
         // SEM-EDS maps, spectra and images of Bruker (.bcf, .spx), EDAX (.spd, .lsd, .spc) and JEOL (.pts, .eds, .img, .map, .asw)
         // as FormatoCore signals, ported from RosettaSciIO 0.15.0 (FormatoKit#148).
         .library(name: "FormatoEDS", targets: ["FormatoEDS"]),
+        // Lispix Ripple spectrum images and image stacks (`.rpl` with its `.raw`), as RosettaSciIO 0.16.0's `ripple` reads them
+        // (FormatoKit#189): Oxford AZtec's and INCA's "Export raw data".
+        .library(name: "FormatoRipple", targets: ["FormatoRipple"]),
     ],
     targets: binaryTargets + [
         // The data model every reader returns: arrays, axes, units, metadata with provenance, lazy signals; cancellation.
@@ -81,6 +84,7 @@ let package = Package(
         .target(name: "FormatoMIB", dependencies: ["FormatoCore"], swiftSettings: settings),
         .target(name: "FormatoMSA", dependencies: ["FormatoCore"], swiftSettings: settings),
         .target(name: "FormatoTIA", dependencies: ["FormatoCore"], swiftSettings: settings),
+        .target(name: "FormatoRipple", dependencies: ["FormatoCore"], swiftSettings: settings),
         // HyperSpy's .hspy layout over FormatoHDF5's slab writer and reader; no numerics.
         .target(name: "FormatoHSPY", dependencies: ["FormatoCore", "FormatoHDF5"], swiftSettings: settings),
         .target(name: "Formato", dependencies: ["FormatoCore", "FormatoDM", "FormatoEDS", "FormatoEMD", "FormatoHSPY", "FormatoMRC", "FormatoMSA",
@@ -135,6 +139,8 @@ let package = Package(
         .testTarget(name: "FormatoMSATests", dependencies: ["FormatoMSA", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
         // The .ser reader against RosettaSciIO's reading of its public TIA test files (pin T1, tools/tia).
         .testTarget(name: "FormatoTIATests", dependencies: ["FormatoTIA", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
+        // The .rpl/.raw reader against RosettaSciIO 0.16.0's reading of six planted pairs (tools/ripple).
+        .testTarget(name: "FormatoRippleTests", dependencies: ["FormatoRipple", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
         // The .hspy writer against the layout HyperSpy 2.5.0 writes (pin H2, tools/hspy-writer), the slab writer's footprint;
         // the reader against RosettaSciIO's reading of HyperSpy's own files (pin H4, tools/hspy-reader).
         .testTarget(name: "FormatoHSPYTests", dependencies: ["FormatoHSPY", "FormatoHDF5", "FormatoCore"], exclude: ["Fixtures"],

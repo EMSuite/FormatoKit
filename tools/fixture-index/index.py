@@ -116,6 +116,9 @@ RULES = [
     ("FormatoHDF5Tests/Fixtures/root-attributes/*", "hdf5-write/generate.py", "h5py 3.16.0"),
     # FormatoMRCTests
     ("FormatoMRCTests/Fixtures/*", "acq-metadata/generate.py", ACQ),
+    # FormatoRippleTests
+    ("FormatoRippleTests/Fixtures/ripple-truth.json", "ripple/make_fixtures.py", "RosettaSciIO 0.16.0 `ripple.file_reader`"),
+    ("FormatoRippleTests/Fixtures/ripple-*", "ripple/make_fixtures.py", "planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`)"),
     # FormatoMSATests
     ("FormatoMSATests/Fixtures/public/*", "msa/pins.py", RSCIIO_PUBLIC + " (`msa`)"),
     ("FormatoMSATests/Fixtures/msa-pins.json", "msa/pins.py", RSCIIO),
