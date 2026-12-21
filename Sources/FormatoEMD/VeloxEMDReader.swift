@@ -988,7 +988,7 @@ public nonisolated struct VeloxEMDReader: Sendable {
             }
             // A complex value in memory: the compound's two members, by name, one after the other.
             var memory = number, size = numberSize
-            if let kind {
+            if kind != nil {
                 memory = h5.h5tcreate(veloxCompoundClass, 2 * numberSize)
                 guard memory >= 0 else { throw VeloxEMDError.readFailed("creating the complex type of image \(id)") }
                 size = 2 * numberSize
