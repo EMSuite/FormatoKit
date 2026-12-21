@@ -117,6 +117,22 @@ nonisolated final class RippleReaderTests: XCTestCase {
         XCTAssertEqual(try inca.signal.load().data.doubles(), (0..<48).map { Double(($0 * 11) % 97) })
     }
 
+    /// A `.rpl` and a `.raw` that are symbolic links read as the files they name: sized through the link, not as the link.
+    func testSymbolicLinksReadAsTheFilesTheyName() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ripple-links-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        for ext in ["rpl", "raw"] {
+            try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("linked.\(ext)"),
+                                                       withDestinationURL: Self.fixtures.appendingPathComponent("ripple-eels-be.\(ext)"))
+        }
+        let linked = try RippleReader.read(url: folder.appendingPathComponent("linked.rpl"))
+        let direct = try RippleReader.read(url: Self.fixtures.appendingPathComponent("ripple-eels-be.rpl"))
+        XCTAssertEqual(linked.header, direct.header)
+        XCTAssertEqual(try linked.signal.load().data, try direct.signal.load().data)
+        XCTAssertEqual(try RippleReader.fileSize(folder.appendingPathComponent("linked.raw")), 304, "the target's 304 bytes, not the link's")
+    }
+
     // MARK: - Refusals
 
     /// A `.rpl` with `header` and a `.raw` of `raw` bytes in a fresh folder, removed after the test.

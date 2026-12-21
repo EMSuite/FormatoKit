@@ -96,7 +96,7 @@ public nonisolated enum RippleReader {
         }
         let headerBytes: Data
         do {
-            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            let size = try fileSize(url)
             guard size <= largestHeader else {
                 throw FormatoReadError.unsupported("Ripple file \(name): its header is \(size) bytes, more than a Ripple header holds.")
             }
@@ -135,7 +135,7 @@ public nonisolated enum RippleReader {
         }
         let (end, o2) = header.offset.addingReportingOverflow(bytes)
         let rawSize: Int
-        do { rawSize = try rawURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 } catch {
+        do { rawSize = try fileSize(rawURL) } catch {
             throw FormatoReadError.cannotOpen(rawName, (error as NSError).localizedDescription)
         }
         guard !o1, !o2, end <= rawSize else {
@@ -150,6 +150,13 @@ public nonisolated enum RippleReader {
                           signal: FormatoLazySignal(title: header["title"]?.text ?? "", signalType: header["signal"]?.text ?? "",
                                                     axes: axes(header, squeezedRank: shape.count),
                                                     metadata: metadata(header, file: name), array: array))
+    }
+
+    /// The bytes of the file at `url`, through a symbolic link to the file it names: measured on the open file.
+    static func fileSize(_ url: URL) throws -> Int {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        return Int(clamping: try handle.seekToEnd())
     }
 
     // MARK: - The header
