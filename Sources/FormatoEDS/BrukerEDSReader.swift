@@ -362,6 +362,11 @@ public nonisolated enum BrukerEDSReader {
         return lines * la * pa * pt * Double(h.imageWidth) * 1e-6
     }
 
+    /// The most bytes a pixel of the hypermap can fill. The head's 16-bit pulse count bounds the plain packings: 65 535 pulses of
+    /// 2 bytes (or of 12 bits, fewer), and the instructed packing's length is 16 bits wide (65 535 and its 4-byte tail). A larger
+    /// 32-bit size is a damaged head.
+    static let largestPixel = 2 * Int(UInt16.max)
+
     /// The hypermap of one `SpectrumData` file (`unbcf_fast.bin_to_numpy`, downsample 1, no energy cut-off), [height, width,
     /// channels] in rsciio's `dataType`.
     static func hypermap(sfs: BrukerSFS, item: BrukerSFS.Item, height: Int, width: Int, channels: Int, name: String,
@@ -395,6 +400,10 @@ public nonisolated enum BrukerEDSReader {
                 let pulses = Int(try stream.u16())
                 let size2 = Int(try stream.u32())
                 guard x < width else { throw EDSReadError(.damaged, "\(name) places a pixel at x = \(x) in a map \(width) wide.") }
+                // Before `take`, which inflates and holds as many bytes as it is asked for.
+                guard size2 <= largestPixel else {
+                    throw EDSReadError(.size, "\(name) states a pixel of \(size2) bytes, more than the \(largestPixel) a packed pixel can hold.")
+                }
                 let base = x * channels
                 switch flag {
                 case 0:

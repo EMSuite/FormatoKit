@@ -55,6 +55,31 @@ nonisolated final class EDSDamagedFilesTests: XCTestCase {
         XCTAssertEqual(try stream.take(4).count, 4)
     }
 
+    /// The first pixel of a public map states 0xFFFFFFFF bytes (FormatoKit#203): refused by the size itself, before the reader asks
+    /// the stream for them. It used to inflate and hold the rest of the map first and say that the data ends early (`.truncated`).
+    /// The same for each packing (the flag: 16-bit, 12-bit, instructed), and for one byte more than any packing fills.
+    func testABrukerPixelLargerThanAnyPackingIsRefusedBeforeItIsRead() throws {
+        let whole = [UInt8](try Data(contentsOf: EDSFixtures.rsciio("bruker/P45_the_default_job.bcf")))
+        // The pixel's 22-byte head: x, two channels, 4 bytes, the flag (12-bit packing), a size, 37 pulses, 56 bytes.
+        let head = 168_668
+        XCTAssertEqual(Array(whole[(head + 12)..<(head + 22)]), [1, 0, 0, 0, 37, 0, 56, 0, 0, 0], "the pixel head is where the test patches it")
+        let folder = try scratchFolder("formato-bcf")
+        for flag: UInt8 in [0, 1, 2] {
+            for size: UInt32 in [.max, 131_071] {
+                var bytes = whole
+                bytes[head + 12] = flag
+                for k in 0..<4 { bytes[head + 18 + k] = UInt8(truncatingIfNeeded: size >> (8 * UInt32(k))) }
+                let url = folder.appendingPathComponent("damaged-\(flag)-\(size).bcf")
+                try Data(bytes).write(to: url)
+                XCTAssertThrowsError(try BrukerEDSReader.read(url: url)) {
+                    XCTAssertEqual(($0 as? EDSReadError)?.reason, .size, "\($0)")
+                    XCTAssertEqual(($0 as? EDSReadError)?.text, "damaged-\(flag)-\(size).bcf states a pixel of \(size) bytes, "
+                                   + "more than the 131070 a packed pixel can hold.")
+                }
+            }
+        }
+    }
+
     func testAJEOLMagnificationOfZeroNegativeOrNaNIsRefusedNamingTheFile() throws {
         for mag in [0, -100, Double.nan] {
             XCTAssertThrowsError(try JEOLEDSReader.fieldWidth(scanSize: 125, magnification: mag, file: "map.pts")) {
