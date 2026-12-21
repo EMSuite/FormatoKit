@@ -86,6 +86,7 @@ RULES = [
     ("FormatoEBSDTests/Fixtures/ebsd-tsl*.ang", "ebsd-readers/make_edax_fixtures.py", "planted; orix 0.15.0; from Electron Microscopy Studio 67d6df4"),
     ("FormatoEBSDTests/Fixtures/ebsd-edax.truth.json", "ebsd-readers/make_edax_fixtures.py", "kikuchipy 0.13.1, orix 0.15.0; from Electron Microscopy Studio 67d6df4"),
     ("FormatoEBSDTests/Fixtures/ebsd-*-nopatterns-h5ebsd.h5", "ebsd-readers/make_h5ebsd_without_patterns.py", "the committed Bruker and EDAX files without their patterns; from Electron Microscopy Studio 67d6df4"),
+    ("FormatoEBSDTests/Fixtures/h5oina-eds-*.h5oina", "ebsd-readers/make_h5oina_eds_fixtures.py", "planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188)"),
     ("FormatoEBSDTests/Fixtures/ebsd-oxford-lzf.h5oina", "ebsd-readers/make_h5oina_lzf_fixture.py", "h5py; from Electron Microscopy Studio 67d6df4"),
     ("FormatoEBSDTests/Fixtures/ebsd-oxford-map*.h5oina", "ebsd-readers/make_h5oina_map_fixtures.py", "planted; from Electron Microscopy Studio 67d6df4"),
     ("FormatoEBSDTests/Fixtures/ebsd-oxford-eds.h5oina", "ebsd-readers/make_h5oina_map_fixtures.py", "planted; from Electron Microscopy Studio 67d6df4"),

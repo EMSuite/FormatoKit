@@ -5,7 +5,7 @@ the index is rewritten in the same commit (CI runs `index.py --check`). A regene
 commit, with the reason and a CHANGELOG line.
 
 One row per tracked file under `Tests/*/Fixtures/`: its size, the script under `tools/` that writes it (or *copied*),
-and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1054 files.
+and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1060 files.
 
 The generators run in the one Python environment of `tools/requirements.txt` (`tools/README.md`). The tests never run
 Python: they read these committed files, so `swift test` needs none of it.
@@ -288,6 +288,12 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoEBSDTests/Fixtures/ebsd-sdss-ferrite-austenite.ang` | 636.4 KB | `tools/ebsd-readers/make_edax_fixtures.py` | third party: orix-data's sdss_ferrite_austenite.ang (CC BY 4.0), copied unchanged; from Electron Microscopy Studio 67d6df4 |
 | `FormatoEBSDTests/Fixtures/ebsd-tsl-hex.ang` | 1.6 KB | `tools/ebsd-readers/make_edax_fixtures.py` | planted; orix 0.15.0; from Electron Microscopy Studio 67d6df4 |
 | `FormatoEBSDTests/Fixtures/ebsd-tsl.ang` | 1.6 KB | `tools/ebsd-readers/make_edax_fixtures.py` | planted; orix 0.15.0; from Electron Microscopy Studio 67d6df4 |
+| `FormatoEBSDTests/Fixtures/h5oina-eds-ebsd.h5oina` | 51.9 KB | `tools/ebsd-readers/make_h5oina_eds_fixtures.py` | planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188) |
+| `FormatoEBSDTests/Fixtures/h5oina-eds-lam.h5oina` | 25.6 KB | `tools/ebsd-readers/make_h5oina_eds_fixtures.py` | planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188) |
+| `FormatoEBSDTests/Fixtures/h5oina-eds-maps.h5oina` | 33.4 KB | `tools/ebsd-readers/make_h5oina_eds_fixtures.py` | planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188) |
+| `FormatoEBSDTests/Fixtures/h5oina-eds-spectrum.h5oina` | 28.3 KB | `tools/ebsd-readers/make_h5oina_eds_fixtures.py` | planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188) |
+| `FormatoEBSDTests/Fixtures/h5oina-eds-wrong-channels.h5oina` | 25.3 KB | `tools/ebsd-readers/make_h5oina_eds_fixtures.py` | planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188) |
+| `FormatoEBSDTests/Fixtures/h5oina-eds-wrong-size.h5oina` | 25.3 KB | `tools/ebsd-readers/make_h5oina_eds_fixtures.py` | planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188) |
 | `FormatoEBSDTests/Fixtures/sem/nordif/Background acquisition pattern.bmp` | 4.6 KB | *copied* | third party: kikuchipy 0.13.1's `kikuchipy/data/nordif` (GPL-3.0-or-later), copied unchanged; from Electron Microscopy Studio 67d6df4 |
 | `FormatoEBSDTests/Fixtures/sem/nordif/Background calibration pattern.bmp` | 4.6 KB | *copied* | third party: kikuchipy 0.13.1's `kikuchipy/data/nordif` (GPL-3.0-or-later), copied unchanged; from Electron Microscopy Studio 67d6df4 |
 | `FormatoEBSDTests/Fixtures/sem/nordif/Calibration (294,532).bmp` | 4.6 KB | *copied* | third party: kikuchipy 0.13.1's `kikuchipy/data/nordif` (GPL-3.0-or-later), copied unchanged; from Electron Microscopy Studio 67d6df4 |

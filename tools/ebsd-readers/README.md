@@ -10,6 +10,7 @@ per session or in CI; the unit tests read the committed fixtures.
 |---|---|
 | `make_h5ebsd_fixtures.py <out>` | `ebsd-*.h5` / `.h5oina` (six h5ebsd files: kikuchipy, EDAX, two Bruker, two Oxford) and `ebsd-h5ebsd.truth.json` |
 | `make_h5oina_map_fixtures.py <out>` | `ebsd-oxford-map*.h5oina` (planted map-only H5OINA files: no reference reads an H5OINA map, so the test states the map; the same map with processed or only unprocessed patterns) and `ebsd-oxford-eds.h5oina`, an EDS scan alone; h5py and NumPy only |
+| `make_h5oina_eds_fixtures.py <out>` | `h5oina-eds-*.h5oina` (planted EDS groups for `H5OINAEDSReader`, FormatoKit#188: a spectrum image, maps only, EBSD beside two EDS detectors, three refusals; byte-reproducible); h5py and NumPy only |
 | `make_h5oina_lzf_fixture.py <ebsd-oxford.h5oina> <out>` | `ebsd-oxford-lzf.h5oina` (every dataset LZF-compressed by h5py, as AZtec writes patterns; read as the uncompressed file) |
 | `make_orix_map_fixtures.py <out>` | `ebsd-orix-map*.h5` (orix's own map files, written by `orix.io.save`: a map, one with two rotations a point, one cut from it) and `ebsd-orix-map.truth.json` (`orix.io.load`) |
 | `make_h5ebsd_map_fixtures.py <out>` | `ebsd-bruker-map.h5`, `ebsd-edax-map.h5` with `ebsd-edax-map.ang`, `ebsd-emsoft-map.h5` (planted map files without patterns) and `ebsd-h5ebsd-map.truth.json` (`orix.io.load`; for EDAX, of the `.ang` of the same numbers) |
