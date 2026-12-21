@@ -77,6 +77,7 @@ nonisolated private let veloxDefaultProperty: hid_t = 0
 nonisolated private let veloxSelectSet: Int32 = 0
 nonisolated private let veloxIntegerClass: Int32 = 0
 nonisolated private let veloxFloatClass: Int32 = 1
+nonisolated private let veloxCompoundClass: Int32 = 6
 /// `H5T_SGN_2`: two's complement. `H5T_SGN_NONE` is 0; an integer is one or the other.
 nonisolated private let veloxSignedTwosComplement: Int32 = 1
 
@@ -177,6 +178,25 @@ nonisolated final class VeloxFile {
         let typeClass: Int32
         let byteSize: Int
         let isSigned: Bool
+        /// Velox's complex image a compound type is, nil for any other type.
+        let complexKind: VeloxComplexImageKind?
+    }
+
+    /// The complex image `type` is, by RosettaSciIO's test: exactly one of its three compound types, two little-endian float32
+    /// members of these names in this order and nothing else. It returns any other compound as a structured array; that is refused.
+    private func complexKind(of type: hid_t) -> VeloxComplexImageKind? {
+        guard h5.h5tgetClass(type) == veloxCompoundClass, h5.h5tgetNmembers(type) == 2, h5.h5tgetSize(type) == 8 else { return nil }
+        var names: [String] = []
+        for index: UInt32 in 0..<2 {
+            guard let name = h5.h5tgetMemberName(type, index) else { return nil }
+            names.append(String(cString: name))
+            _ = h5.h5freeMemory(name)
+            let member = h5.h5tgetMemberType(type, index)
+            guard member >= 0 else { return nil }
+            defer { _ = h5.h5tclose(member) }
+            guard h5.h5tgetClass(member) == veloxFloatClass, h5.h5tgetSize(member) == 4, h5.h5tgetOrder(member) == 0 else { return nil }   // H5T_ORDER_LE
+        }
+        return VeloxComplexImageKind(members: names)
     }
 
     func open(_ path: String) throws -> Dataset {
@@ -200,7 +220,8 @@ nonisolated final class VeloxFile {
         let typeClass = h5.h5tgetClass(type)
         let isInteger = typeClass == veloxIntegerClass
         return Dataset(id: id, dims: extents, isInteger: isInteger, typeClass: typeClass,
-                       byteSize: h5.h5tgetSize(type), isSigned: isInteger && h5.h5tgetSign(type) == veloxSignedTwosComplement)
+                       byteSize: h5.h5tgetSize(type), isSigned: isInteger && h5.h5tgetSign(type) == veloxSignedTwosComplement,
+                       complexKind: complexKind(of: type))
     }
 
     func close(_ dataset: Dataset) { HDF5Serial.run { _ = h5.h5dclose(dataset.id) } }
@@ -338,10 +359,20 @@ public nonisolated struct VeloxImageInfo: Sendable {
     public let height: Int
     public let width: Int
     public let frameCount: Int
-    /// nil for a type no float read can take, such as Velox's compound FFT and DPC images.
+    /// nil for a type no float read can take, such as Velox's compound FFT and DPC images (`complexKind`).
     public let elementType: VeloxImageElementType?
+    /// Which of Velox's complex images this is (DPC, half FFT), whose `elementType` is nil; nil for every other image. Read one with
+    /// `VeloxEMDReader.readStoredImageFrame(id:frame:cancelled:)` or `VeloxImageSignals.signal(_:part:)`.
+    public let complexKind: VeloxComplexImageKind?
     /// Column 0 of the image's `Metadata`: rsciio's `[:, 0]`, and the one a single-frame image has.
     public let metadata: VeloxMetadata
+
+    init(id: String, detectorName: String, height: Int, width: Int, frameCount: Int, elementType: VeloxImageElementType?,
+         complexKind: VeloxComplexImageKind? = nil, metadata: VeloxMetadata) {
+        self.id = id; self.detectorName = detectorName
+        self.height = height; self.width = width; self.frameCount = frameCount
+        self.elementType = elementType; self.complexKind = complexKind; self.metadata = metadata
+    }
 }
 
 /// The groups of a Velox file, counted (`VeloxEMDReader.contents`).
@@ -803,7 +834,7 @@ public nonisolated struct VeloxEMDReader: Sendable {
                 out.append(VeloxImageInfo(
                     id: name, detectorName: metadata.binaryResultDetector ?? "",
                     height: dataset.dims[0], width: dataset.dims[1], frameCount: dataset.dims[2],
-                    elementType: Self.imageElementType(of: dataset), metadata: metadata))
+                    elementType: Self.imageElementType(of: dataset), complexKind: dataset.complexKind, metadata: metadata))
             }
             return out
         }
@@ -874,9 +905,7 @@ public nonisolated struct VeloxEMDReader: Sendable {
                 throw VeloxEMDError.frameRangeInvalid("frame \(frame) of image \(id) is outside its \(frames) frames")
             }
             guard Self.imageElementType(of: dataset) != nil else {
-                throw VeloxEMDError.unsupportedImageType(
-                    "image \(id) is stored as HDF5 type class \(dataset.typeClass), \(dataset.byteSize) bytes per element; "
-                    + "only integers of 1 to 8 bytes and 4 or 8-byte floats are read (Velox's FFT and DPC images are compound)")
+                throw VeloxEMDError.unsupportedImageType(Self.refusal(of: dataset, id: id))
             }
             let (pixels, overflow) = height.multipliedReportingOverflow(by: width)
             guard !overflow, pixels > 0, pixels <= Self.maximumPixels else {
@@ -894,8 +923,35 @@ public nonisolated struct VeloxEMDReader: Sendable {
 
     /// One frame of one image in its STORED type: `height * width` elements, row-major (y, then x), little-endian, read through
     /// HDF5's native type of the stored class, size and sign, so no value changes (`readImageFrame`
-    /// above stays Float32 for its callers). Throws as `readImageFrame` does.
+    /// above stays Float32 for its callers). Throws as `readImageFrame` does, for a complex image too.
     package func readImageFrameBytes(id: String, frame: Int, cancelled: @Sendable () -> Bool = FormatoCancellation.task) throws -> (VeloxImageElementType, [UInt8]) {
+        let read = try readFrameAsStored(id: id, frame: frame, acceptsComplex: false, cancelled: cancelled)
+        return (read.type, read.bytes)
+    }
+
+    /// One frame of one image at its stored type, no value converted: an image of plain numbers (`elementType`), or one of Velox's
+    /// complex images (`complexKind`: DPC, half FFT), whose two float32 parts are the real and imaginary part RosettaSciIO returns.
+    /// Any frame of a stack is read, in a spectrum-image file too. Deviation: RosettaSciIO adds `real + 1j * imag`, which turns a
+    /// -0 into 0 and a real part beside an infinite or NaN imaginary part into NaN; here both parts are the file's bits.
+    /// Throws as `readImageFrame` does; `unsupportedImageType` for a type with neither.
+    /// `cancelled` is polled before the open and before the one block read (a frame is a single `H5Dread`).
+    public func readStoredImageFrame(id: String, frame: Int, cancelled: @Sendable () -> Bool = FormatoCancellation.task) throws -> VeloxStoredImageFrame {
+        let read = try readFrameAsStored(id: id, frame: frame, acceptsComplex: true, cancelled: cancelled)
+        guard let type = FormatoDataType(rawValue: read.type.rawValue) else { throw VeloxEMDError.unsupportedImageType(read.type.rawValue) }
+        let shape = [read.height, read.width] + (read.complexKind == nil ? [] : [2])
+        return VeloxStoredImageFrame(elementType: read.type, complexKind: read.complexKind,
+                                     values: try FormatoArray(dataType: type, shape: shape, bytes: Data(read.bytes)))
+    }
+
+    private struct FrameAsStored {
+        let type: VeloxImageElementType
+        let complexKind: VeloxComplexImageKind?
+        let height: Int
+        let width: Int
+        let bytes: [UInt8]
+    }
+
+    private func readFrameAsStored(id: String, frame: Int, acceptsComplex: Bool, cancelled: @Sendable () -> Bool) throws -> FrameAsStored {
         try HDF5Serial.run {
             try FormatoCancellation.check(cancelled)
             let file = try Self.openVeloxFile(path: path)
@@ -907,29 +963,41 @@ public nonisolated struct VeloxEMDReader: Sendable {
             guard frame >= 0, frame < frames else {
                 throw VeloxEMDError.frameRangeInvalid("frame \(frame) of image \(id) is outside its \(frames) frames")
             }
-            guard let type = Self.imageElementType(of: dataset) else {
-                throw VeloxEMDError.unsupportedImageType(
-                    "image \(id) is stored as HDF5 type class \(dataset.typeClass), \(dataset.byteSize) bytes per element; "
-                    + "only integers of 1 to 8 bytes and 4 or 8-byte floats are read (Velox's FFT and DPC images are compound)")
+            let kind = acceptsComplex ? dataset.complexKind : nil
+            guard let type = kind == nil ? Self.imageElementType(of: dataset) : VeloxImageElementType.float32 else {
+                throw VeloxEMDError.unsupportedImageType(Self.refusal(of: dataset, id: id))
             }
             let (pixels, overflow) = height.multipliedReportingOverflow(by: width)
             guard !overflow, pixels > 0, pixels <= Self.maximumPixels else {
                 throw VeloxEMDError.readFailed("an image of \(height) x \(width) pixels is empty or larger than this reader accepts")
             }
             let h5 = file.h5
-            let memory: hid_t
-            let size: Int
+            let number: hid_t
+            let numberSize: Int
             switch type {
-            case .uint8: (memory, size) = (h5.uint8, 1)
-            case .uint16: (memory, size) = (h5.uint16, 2)
-            case .uint32: (memory, size) = (h5.uint32, 4)
-            case .uint64: (memory, size) = (h5.uint64, 8)
-            case .int8: (memory, size) = (h5.int8, 1)
-            case .int16: (memory, size) = (h5.int16, 2)
-            case .int32: (memory, size) = (h5.int32, 4)
-            case .int64: (memory, size) = (h5.int64, 8)
-            case .float32: (memory, size) = (h5.float32, 4)
-            case .float64: (memory, size) = (h5.float64, 8)
+            case .uint8: (number, numberSize) = (h5.uint8, 1)
+            case .uint16: (number, numberSize) = (h5.uint16, 2)
+            case .uint32: (number, numberSize) = (h5.uint32, 4)
+            case .uint64: (number, numberSize) = (h5.uint64, 8)
+            case .int8: (number, numberSize) = (h5.int8, 1)
+            case .int16: (number, numberSize) = (h5.int16, 2)
+            case .int32: (number, numberSize) = (h5.int32, 4)
+            case .int64: (number, numberSize) = (h5.int64, 8)
+            case .float32: (number, numberSize) = (h5.float32, 4)
+            case .float64: (number, numberSize) = (h5.float64, 8)
+            }
+            // A complex value in memory: the compound's two members, by name, one after the other.
+            var memory = number, size = numberSize
+            if kind != nil {
+                memory = h5.h5tcreate(veloxCompoundClass, 2 * numberSize)
+                guard memory >= 0 else { throw VeloxEMDError.readFailed("creating the complex type of image \(id)") }
+                size = 2 * numberSize
+            }
+            defer { if kind != nil { _ = h5.h5tclose(memory) } }
+            for (k, member) in (kind?.members ?? []).enumerated() {
+                guard member.withCString({ h5.h5tinsert(memory, $0, k * numberSize, number) }) >= 0 else {
+                    throw VeloxEMDError.readFailed("creating the complex type of image \(id)")
+                }
             }
             var out = [UInt8](repeating: 0, count: pixels * size)
             try FormatoCancellation.check(cancelled)
@@ -937,8 +1005,18 @@ public nonisolated struct VeloxEMDReader: Sendable {
                 guard let base = $0.baseAddress else { return }   // an extent of 0 reads nothing
                 try file.readSlab(dataset, type: memory, start: [0, 0, frame], count: [height, width, 1], into: base)
             }
-            return (type, out)   // native is little-endian on every platform this package builds for (arm64)
+            // native is little-endian on every platform this package builds for (arm64)
+            return FrameAsStored(type: type, complexKind: kind, height: height, width: width, bytes: out)
         }
+    }
+
+    /// Why an image's stored type is refused, in words.
+    private static func refusal(of dataset: VeloxFile.Dataset, id: String) -> String {
+        if let kind = dataset.complexKind {
+            return "image \(id) is complex (\(kind.members.joined(separator: ", "))); readStoredImageFrame reads its two parts"
+        }
+        return "image \(id) is stored as HDF5 type class \(dataset.typeClass), \(dataset.byteSize) bytes per element; "
+            + "only integers of 1 to 8 bytes, 4 or 8-byte floats and Velox's complex DPC and FFT images are read"
     }
 
     /// Diagnostic: how many pixel markers fall in each frame window of the first stream, from its

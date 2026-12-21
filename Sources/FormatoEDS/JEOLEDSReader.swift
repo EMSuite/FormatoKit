@@ -465,19 +465,22 @@ public nonisolated enum JEOLEDSReader {
 
     /// What the complete sweeps of an event stream add up to: the X-ray counts as sorted (pixel, channel) keys, the S(T)EM image's
     /// sums and whether the stream holds one.
-    struct Events {
-        var counts: [(key: Int, count: UInt32)]
-        var em: [UInt32]
-        var hasEM: Bool
+    package struct Events {
+        package var counts: [KeyCount]
+        package var em: [UInt32]
+        package var hasEM: Bool
     }
+
+    /// A (pixel, channel) key, `pixel * channels + channel`, and its X-rays.
+    package typealias KeyCount = (key: Int, count: UInt32)
 
     /// Every complete sweep of `stream` (the event words, 16-bit little-endian) summed, up to `sweeps` + 1 frames as `_readcube`
     /// walks them: a frame of no events or an incomplete one ends the read. The calling task's cancellation is asked before each
     /// sweep (`CancellationError`); `progress` gets the share of the stream read after each complete sweep.
-    static func readEvents(_ stream: UnsafeRawBufferPointer, sweeps: Int, width: Int, height: Int, widthNorm: Int, heightNorm: Int,
-                           channels: Int, progress: (@Sendable (Double) -> Void)?) throws -> Events {
+    package static func readEvents(_ stream: UnsafeRawBufferPointer, sweeps: Int, width: Int, height: Int, widthNorm: Int, heightNorm: Int,
+                                   channels: Int, progress: (@Sendable (Double) -> Void)?) throws -> Events {
         let words = stream.count / 2
-        var accumulated: [(key: Int, count: UInt32)] = []
+        var accumulated = SweepCounts()
         var em = [UInt32](repeating: 0, count: width * height)
         var hasEM = false
         var start = 0
@@ -488,26 +491,26 @@ public nonisolated enum JEOLEDSReader {
             hasEM = hasEM || frame.hasEM
             if frame.length == 0 { break }
             guard frame.valid else { break }
-            accumulated = merge(accumulated, frame.keys.sorted())
+            accumulated.add(sortedKeys: frame.keys.sorted())
             for (p, v) in frame.em { em[p] &+= v }
             start += frame.length
             progress?(Double(start) / Double(words))
         }
-        return Events(counts: accumulated, em: em, hasEM: hasEM)
+        return Events(counts: accumulated.total(), em: em, hasEM: hasEM)
     }
 
-    struct Frame {
-        var length: Int
-        var keys: [Int]
-        var em: [(Int, UInt32)]
-        var hasEM: Bool
-        var valid: Bool
+    package struct Frame {
+        package var length: Int
+        package var keys: [Int]
+        package var em: [(Int, UInt32)]
+        package var hasEM: Bool
+        package var valid: Bool
     }
 
     /// One frame (`_readframe_dense` with no shift and no energy binning): the events up to where y steps back. `stream` is the event
     /// stream's bytes, one 16-bit little-endian word an event, read from word `start`.
-    static func readFrame(_ stream: UnsafeRawBufferPointer, from start: Int, width: Int, height: Int, widthNorm: Int, heightNorm: Int,
-                          channels: Int) -> Frame {
+    package static func readFrame(_ stream: UnsafeRawBufferPointer, from start: Int, width: Int, height: Int, widthNorm: Int,
+                                  heightNorm: Int, channels: Int) -> Frame {
         let words = stream.count / 2
         var x = 0, y = 0, previousX = 0, previousY = -1, count = 0
         var hasEM = false
@@ -539,21 +542,51 @@ public nonisolated enum JEOLEDSReader {
         return Frame(length: count, keys: keys, em: em, hasEM: hasEM, valid: valid)
     }
 
-    /// Sorted (key, count) runs merged with a sorted list of keys.
-    static func merge(_ a: [(key: Int, count: UInt32)], _ sortedKeys: [Int]) -> [(key: Int, count: UInt32)] {
-        var runs: [(key: Int, count: UInt32)] = []
-        for k in sortedKeys {
-            if let last = runs.last, last.key == k { runs[runs.count - 1].count += 1 } else { runs.append((k, 1)) }
+    /// The X-ray counts of the sweeps read so far, held as sorted lists of which each is at least twice as long as the next. A
+    /// sweep joins as the shortest list, and lists merge only with one of about their length, so a count is copied about
+    /// log2(sweeps) times over the whole read and not once a sweep: one list merged at each sweep copied everything counted
+    /// before it, a time that grew with sweeps times distinct pairs (FormatoKit#203). Sums of exact integers: the order of the
+    /// merges does not change them.
+    package struct SweepCounts {
+        private var lists: [[KeyCount]] = []
+
+        package init() {}
+
+        /// One sweep's keys, ascending, each as often as it was counted.
+        package mutating func add(sortedKeys: [Int]) {
+            guard !sortedKeys.isEmpty else { return }
+            var list: [KeyCount] = []
+            for k in sortedKeys {
+                if let last = list.last, last.key == k { list[list.count - 1].count += 1 } else { list.append((k, 1)) }
+            }
+            while let longer = lists.last, longer.count < 2 * list.count {
+                lists.removeLast()
+                list = Self.merge(longer, list)
+            }
+            lists.append(list)
         }
-        var out: [(key: Int, count: UInt32)] = []
-        out.reserveCapacity(a.count + runs.count)
-        var i = 0, j = 0
-        while i < a.count || j < runs.count {
-            if j == runs.count || (i < a.count && a[i].key < runs[j].key) { out.append(a[i]); i += 1 }
-            else if i == a.count || runs[j].key < a[i].key { out.append(runs[j]); j += 1 }
-            else { out.append((a[i].key, a[i].count &+ runs[j].count)); i += 1; j += 1 }
+
+        /// The sum of every sweep added, ascending by key, each key once.
+        package func total() -> [KeyCount] {
+            var out: [KeyCount] = []
+            for list in lists.reversed() { out = out.isEmpty ? list : Self.merge(list, out) }
+            return out
         }
-        return out
+
+        /// Two lists ascending by key as one, the counts of a shared key added.
+        private static func merge(_ a: [KeyCount], _ b: [KeyCount]) -> [KeyCount] {
+            var out: [KeyCount] = []
+            out.reserveCapacity(a.count + b.count)
+            var i = 0, j = 0
+            while i < a.count, j < b.count {
+                if a[i].key < b[j].key { out.append(a[i]); i += 1 }
+                else if b[j].key < a[i].key { out.append(b[j]); j += 1 }
+                else { out.append((a[i].key, a[i].count &+ b[j].count)); i += 1; j += 1 }
+            }
+            out.append(contentsOf: a[i...])
+            out.append(contentsOf: b[j...])
+            return out
+        }
     }
 
     // MARK: - .asw

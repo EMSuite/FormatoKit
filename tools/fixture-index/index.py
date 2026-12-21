@@ -69,6 +69,10 @@ RULES = [
     ("FormatoEMDTests/Fixtures/velox-metadata-planted.*", None, SK030 + " (its `tools/velox-metadata-parity/make_fixture.py`)"),
     ("FormatoEMDTests/Fixtures/velox-stream-axis-order.emd", None, "copied from SpectroKit c5a9a5e; sha256 checked by `tools/velox-axis-order/pin_axis_order.py`"),
     ("FormatoEMDTests/Fixtures/velox-stream-axis-order.pin.json", "velox-axis-order/pin_axis_order.py", RSCIIO),
+    ("FormatoEMDTests/Fixtures/velox-complex/f*.emd", None, RSCIIO_PUBLIC + " (`emd/`); sha256 checked against its `registry.txt` by `tools/velox-complex/make_fixtures.py`"),
+    ("FormatoEMDTests/Fixtures/velox-complex/FFTComplex*.emd", None, RSCIIO_PUBLIC + " (`emd/`); sha256 checked against its `registry.txt` by `tools/velox-complex/make_fixtures.py`"),
+    ("FormatoEMDTests/Fixtures/velox-complex/*.emd", "velox-complex/make_fixtures.py", "planted, byte-reproducible"),
+    ("FormatoEMDTests/Fixtures/velox-complex/velox-complex-truth.json", "velox-complex/make_fixtures.py", "RosettaSciIO 0.16.0's reading of the public and planted files"),
     ("FormatoEMDTests/Fixtures/velox-tiny.emd", None, "the first consumer's Velox stream fixture; " + SK030),
     # FormatoEDSTests (moved from Electron Microscopy Studio f1eaafc by FormatoKit#148, byte-identical; equal sha256 checked at the move)
     ("FormatoEDSTests/Fixtures/bundles/fixtures/rsciio/edax/*_crop8.spd", None, "third party: an 8 x 8 window of a map in RosettaSciIO 0.15.0's public test data `edax/edax_files.zip` (GPL-3.0-or-later; the header's point count rewritten), cut by Electron Microscopy Studio f1eaafc `tools/parity/sem/make_fixtures.py`, which stays with the app"),

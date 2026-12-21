@@ -20,7 +20,17 @@ for info in images.images {
 }
 ```
 
-An image stored in a compound type, such as Velox's FFT and DPC images, is refused with `FormatoReadError.unsupportedDataType`.
+Velox stores its DPC and FFT images as complex numbers: pairs of float32. ``VeloxImageInfo/complexKind`` names which of the two an image is (an FFT is the half that Velox keeps, not mirrored and not centred), and its ``VeloxImageInfo/elementType`` is nil. ``VeloxImageSignals/signal(_:part:)`` returns the real or the imaginary part as a lazy float32 signal with the image's axes and title. ``VeloxImageSignals/signal(_:)`` refuses a complex image, and every other compound type, with `FormatoReadError.unsupportedDataType`.
+
+``VeloxEMDReader/readStoredImageFrame(id:frame:cancelled:)`` reads one frame of any image with no value converted. The values of a complex frame have the shape `(height, width, 2)`, the real part first; ``VeloxStoredImageFrame/part(_:)`` takes one part out.
+
+```swift
+let reader = VeloxEMDReader(path: path)
+for info in try reader.images() {
+    let frame = try reader.readStoredImageFrame(id: info.id, frame: 0)
+    print(frame.elementType, frame.complexKind as Any, frame.values.shape)
+}
+```
 
 ## Spectrum images
 
