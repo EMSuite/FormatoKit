@@ -290,8 +290,8 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoEBSDTests/Fixtures/ebsd-tsl.ang` | 1.6 KB | `tools/ebsd-readers/make_edax_fixtures.py` | planted; orix 0.15.0; from Electron Microscopy Studio 67d6df4 |
 | `FormatoEBSDTests/Fixtures/h5oina-eds-ebsd.h5oina` | 51.9 KB | `tools/ebsd-readers/make_h5oina_eds_fixtures.py` | planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188) |
 | `FormatoEBSDTests/Fixtures/h5oina-eds-lam.h5oina` | 25.6 KB | `tools/ebsd-readers/make_h5oina_eds_fixtures.py` | planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188) |
-| `FormatoEBSDTests/Fixtures/h5oina-eds-maps.h5oina` | 33.4 KB | `tools/ebsd-readers/make_h5oina_eds_fixtures.py` | planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188) |
-| `FormatoEBSDTests/Fixtures/h5oina-eds-spectrum.h5oina` | 28.3 KB | `tools/ebsd-readers/make_h5oina_eds_fixtures.py` | planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188) |
+| `FormatoEBSDTests/Fixtures/h5oina-eds-maps.h5oina` | 33.5 KB | `tools/ebsd-readers/make_h5oina_eds_fixtures.py` | planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188) |
+| `FormatoEBSDTests/Fixtures/h5oina-eds-spectrum.h5oina` | 28.4 KB | `tools/ebsd-readers/make_h5oina_eds_fixtures.py` | planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188) |
 | `FormatoEBSDTests/Fixtures/h5oina-eds-wrong-channels.h5oina` | 25.3 KB | `tools/ebsd-readers/make_h5oina_eds_fixtures.py` | planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188) |
 | `FormatoEBSDTests/Fixtures/h5oina-eds-wrong-size.h5oina` | 25.3 KB | `tools/ebsd-readers/make_h5oina_eds_fixtures.py` | planted, byte-reproducible; the H5OINA specification 09c53a8 (FormatoKit#188) |
 | `FormatoEBSDTests/Fixtures/sem/nordif/Background acquisition pattern.bmp` | 4.6 KB | *copied* | third party: kikuchipy 0.13.1's `kikuchipy/data/nordif` (GPL-3.0-or-later), copied unchanged; from Electron Microscopy Studio 67d6df4 |

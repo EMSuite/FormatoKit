@@ -88,8 +88,17 @@ nonisolated final class H5OINAEDSReaderTests: XCTestCase {
         XCTAssertEqual(iron.lowerColor, [0, 0, 0])
         XCTAssertEqual(iron.upperColor, [255, 128, 0])
         XCTAssertEqual(iron.gamma, 1)
-        XCTAssertEqual(eds.maps[1].atomicNumber, 8)
-        XCTAssertEqual(eds.maps[1].values.floats(), i.map { 3 + 0.25 * $0 })
+        // Oxygen's attributes are stored in the specification's own dimensions, (1, 1) and (1, 3): read the same.
+        let oxygen = eds.maps[1]
+        XCTAssertEqual(oxygen.atomicNumber, 8)
+        XCTAssertEqual(oxygen.xrayLine, "Ka1")
+        XCTAssertEqual(oxygen.values.floats(), i.map { 3 + 0.25 * $0 })
+        XCTAssertEqual(oxygen.lowerValue, 0)
+        XCTAssertEqual(oxygen.upperValue, 100)
+        XCTAssertEqual(oxygen.lowerColor, [0, 0, 0])
+        XCTAssertEqual(oxygen.upperColor, [255, 128, 0])
+        XCTAssertEqual(oxygen.gamma, 1)
+        XCTAssertEqual(eds.notes, [], "nothing left out")
 
         XCTAssertEqual(try H5OINAEDSReader.slices(url: Self.fixture("h5oina-eds-spectrum.h5oina")),
                        [H5OINASlice(name: "1", techniques: ["EDS"])])
@@ -120,6 +129,30 @@ nonisolated final class H5OINAEDSReaderTests: XCTestCase {
         XCTAssertEqual(ratio.enumerated().filter { $0.offset != 4 }.map(\.element),
                        i.enumerated().filter { $0.offset != 4 }.map { 0.25 + 0.015625 * $0.element })
         XCTAssertEqual(try XCTUnwrap(eds.liveTime).floats(), i.map { 0.5 + 0.03125 * $0 })
+        // The Al K Ratio map's Gamma is stored as complex: the map reads, the attribute is left out and said.
+        XCTAssertNil(eds.maps[5].gamma)
+        XCTAssertEqual(eds.maps[5].upperColor, [255, 128, 0])
+        XCTAssertEqual(eds.notes, ["h5oina-eds-maps.h5oina: the K Ratio map Al: its Gamma could not be read; it is left out."])
+    }
+
+    // MARK: - Spectra too large to read whole
+
+    /// Spectra over the bytes read in one piece (4 GiB; lowered here) leave out the spectrum image, with a note, and are summed a
+    /// block of pixels at a time: the sum, maps and header read as before.
+    func testSpectraTooLargeToReadWholeAreSummedByBlocksAndTheRestReads() throws {
+        let url = Self.fixture("h5oina-eds-spectrum.h5oina")
+        let whole = try H5OINAEDSReader.read(url: url)
+        for limit in [100, 1000] {            // one pixel (128 bytes) a block, then seven
+            let eds = try H5OINAEDSReader.read(url: url, slice: nil, group: nil, maximumSpectrumBytes: limit)
+            XCTAssertNil(eds.spectrumImage)
+            XCTAssertEqual(eds.channels, 32)
+            XCTAssertEqual(eds.sumSpectrum, whole.sumSpectrum)
+            XCTAssertEqual(eds.maps, whole.maps)
+            XCTAssertEqual(eds.header, whole.header)
+            XCTAssertEqual(eds.liveTime, whole.liveTime)
+            XCTAssertEqual(eds.notes, ["h5oina-eds-spectrum.h5oina: its EDS spectra are 1536 bytes, more than are read in one piece (\(limit)); "
+                                       + "the spectrum image is left out, the sum spectrum, maps and header are read."])
+        }
     }
 
     // MARK: - EBSD and EDS together, two detectors on a line scan

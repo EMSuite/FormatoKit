@@ -131,6 +131,15 @@ public nonisolated struct HDF5Reader: Sendable {
         } }
     }
 
+    /// The attribute `name` on the object at `path` as `attribute(_:of:)` reads it, and one of any rank read flattened in C order
+    /// (a list): the (1, 1) and (1, 3) attributes the H5OINA specification gives (FormatoKit#188). `notFound` when absent.
+    package func flatAttribute(_ name: String, of path: String) throws -> HDF5AttributeValue {
+        let parts = try HDF5Ops.components(path)
+        return try withFile { h5, file in try HDF5Ops.withObject(h5, file, path, parts) { obj in
+            try HDF5Ops.readAttribute(h5, obj, name, path, maximumStringBytes: Self.defaultMaximumStringBytes, flatten: true)
+        } }
+    }
+
     /// The byte width of the integer attribute `name` on the object at `path` as stored (4 for int32), nil when it is not an
     /// integer; `notFound` when absent. For the writers' tests: `attribute(_:of:)` widens every integer to Int64.
     package func storedIntegerAttributeBytes(_ name: String, of path: String) throws -> Int? {
@@ -723,7 +732,7 @@ nonisolated enum HDF5Ops {
     // MARK: Attributes
 
     static func readAttribute(_ h5: SharedHDF5, _ object: hid_t, _ name: String, _ path: String,
-                              maximumStringBytes: Int) throws -> HDF5AttributeValue {
+                              maximumStringBytes: Int, flatten: Bool = false) throws -> HDF5AttributeValue {
         guard !name.isEmpty, !name.utf8.contains(0) else { throw HDF5FileError.invalidPath(name) }
         let label = path + "@" + name
         let exists = name.withCString { h5.h5aexists(object, $0) }
@@ -736,8 +745,9 @@ nonisolated enum HDF5Ops {
         guard space >= 0 else { throw HDF5RootAttributes.hdf5Failure("opening the space of \(label)", h5) }
         defer { _ = h5.h5sclose(space) }
         let shape = try dimensions(h5, space, label)
-        guard shape.count <= 1 else { throw HDF5FileError.unsupportedType(path: label, type: "rank \(shape.count)") }
-        let elements = shape.first ?? 1
+        guard shape.count <= 1 || flatten else { throw HDF5FileError.unsupportedType(path: label, type: "rank \(shape.count)") }
+        // Every element of any rank when flattened (an overflowing count is refused by the limit below).
+        let elements = shape.count <= 1 ? (shape.first ?? 1) : ((try? FormatoArray.elementCount(shape)) ?? Int.max)
         guard elements <= maximumAttributeElements else { throw HDF5FileError.limitExceeded("\(elements) elements in \(label)") }
         let scalar = shape.isEmpty
         let type = h5.h5agetType(attribute)

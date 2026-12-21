@@ -12,8 +12,10 @@
 # again (H5OINAEDSReaderTests). The files are byte-reproducible: no timestamps (track_times off), the earliest file format, fixed
 # chunks. Fixtures (each a few KiB, copied flat into the test bundle):
 #   h5oina-eds-spectrum.h5oina   an EDS map alone: 4 x 3 pixels, 32 channels of INT32 counts (LZF), Live and Real Time, two
-#                                Window Integral maps; the full EDS header
-#   h5oina-eds-maps.h5oina       an EDS map without spectra: one map of each of the six kinds, Live Time
+#                                Window Integral maps (Fe with (1,) and (3,) attributes, O with the specification's (1, 1) and
+#                                (1, 3)); the full EDS header
+#   h5oina-eds-maps.h5oina       an EDS map without spectra: one map of each of the six kinds, Live Time; the Al K Ratio map's
+#                                Gamma stored as complex (unreadable: the reader leaves it out and says so)
 #   h5oina-eds-ebsd.h5oina       EBSD and EDS in one slice (the EBSD map of make_h5oina_map_fixtures.py's ebsd-oxford-map.h5oina,
 #                                without phases' extras) beside a line scan of two detectors, EDS1 and EDS2: 5 points, 16 channels
 #   h5oina-eds-wrong-channels.h5oina  a Spectrum of 32 channels whose header says 30: refused
@@ -97,17 +99,27 @@ def eds_header(header, nx, ny, dx, dy, channels, number_channels=None):
     scalar(header, "Binning", 1, np.int32)
 
 
-def element_map(group, name, values, atomic_number, line=None):
+def element_map(group, name, values, atomic_number, line=None, spec_shapes=False, unreadable_gamma=False):
+    """The map and its attributes: as h5py users write them (scalars as (1,), the colours as (3,)), or, with `spec_shapes`, in the
+    specification's own dimensions ((1, 1) and (1, 3)). `unreadable_gamma` stores Gamma as complex, which no reader reads."""
     group.create_dataset(name, data=np.asarray(values, dtype=np.float32).reshape(-1, 1), track_times=False)
     d = group[name]
-    d.attrs.create("Atomic Number", np.array([atomic_number], dtype=np.int32))
+    one = (1, 1) if spec_shapes else (1,)
+    colour = (1, 3) if spec_shapes else (3,)
+    d.attrs.create("Atomic Number", np.array([atomic_number], dtype=np.int32).reshape(one))
     if line is not None:
-        d.attrs["X-ray Line"] = line
-    d.attrs.create("Lower Value", np.array([0], dtype=np.float32))
-    d.attrs.create("Upper Value", np.array([100], dtype=np.float32))
-    d.attrs.create("Lower Color", np.array([0, 0, 0], dtype=np.uint8))
-    d.attrs.create("Upper Color", np.array([255, 128, 0], dtype=np.uint8))
-    d.attrs.create("Gamma", np.array([1], dtype=np.float32))
+        if spec_shapes:
+            d.attrs.create("X-ray Line", np.array([line], dtype=h5py.string_dtype()).reshape(one))
+        else:
+            d.attrs["X-ray Line"] = line
+    d.attrs.create("Lower Value", np.array([0], dtype=np.float32).reshape(one))
+    d.attrs.create("Upper Value", np.array([100], dtype=np.float32).reshape(one))
+    d.attrs.create("Lower Color", np.array([0, 0, 0], dtype=np.uint8).reshape(colour))
+    d.attrs.create("Upper Color", np.array([255, 128, 0], dtype=np.uint8).reshape(colour))
+    if unreadable_gamma:
+        d.attrs.create("Gamma", np.array([1 + 0j], dtype=np.complex64))
+    else:
+        d.attrs.create("Gamma", np.array([1], dtype=np.float32).reshape(one))
 
 
 def eds_data(data, size, channels, seed, spectrum=True, live=True):
@@ -143,7 +155,7 @@ with h5py.File(out / "h5oina-eds-spectrum.h5oina", "w", libver="earliest", track
     column(data, "Y", np.repeat(np.arange(NY), NX) * DY, np.float32, "um")
     wi = data.create_group("Window Integral")
     element_map(wi, "Fe Ka1", 10 + 0.5 * I, 26, "Ka1")
-    element_map(wi, "O Ka1", 3 + 0.25 * I, 8, "Ka1")
+    element_map(wi, "O Ka1", 3 + 0.25 * I, 8, "Ka1", spec_shapes=True)
     eds_header(eds.create_group("Header"), NX, NY, DX, DY, CH)
     report("h5oina-eds-spectrum.h5oina", s)
 
@@ -160,7 +172,7 @@ with h5py.File(out / "h5oina-eds-maps.h5oina", "w", libver="earliest", track_ord
     element_map(data.create_group("Apparent Concentration"), "Si", 28 + 0.5 * I, 14)
     k = data.create_group("K Ratio")
     element_map(k, "Si", 0.25 + 0.015625 * I, 14)
-    element_map(k, "Al", 0.125 + 0.015625 * I, 13)
+    element_map(k, "Al", 0.125 + 0.015625 * I, 13, unreadable_gamma=True)
     k["Si"][4] = np.nan                                     # a pixel outside the acquired area (the specification's NaN)
     eds_header(eds.create_group("Header"), NX, NY, DX, DY, CH)
     report("h5oina-eds-maps.h5oina", None)

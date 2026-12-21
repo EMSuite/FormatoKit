@@ -148,18 +148,22 @@ public nonisolated struct H5OINAEDSData: Sendable, Equatable {
     /// The scan's shape: `[Y Cells, X Cells]` for a map (more than one row), `[X Cells]` for a line scan or a single point.
     public let scanShape: [Int]
     /// The spectrum of each pixel, as stored (INT32 counts in AZtec's files), shape `scanShape + [channels]`; nil where the group
-    /// holds no `Spectrum` (maps only).
+    /// holds no `Spectrum` (maps only), and nil, with a note, where the spectra are more bytes than are read in one piece
+    /// (`HDF5Reader.defaultMaximumBytes`, 4 GiB): the sum spectrum, maps and header are read all the same.
     public let spectrumImage: FormatoArray?
     /// The sum of every pixel's spectrum, channel by channel, exact; nil without a `Spectrum` (the file holds no spectrum then).
+    /// Summed a block of pixels at a time where the spectra are too large to read whole.
     public let sumSpectrum: [Int64]?
     /// Every element map, by kind in the specification's order, then by dataset name.
     public let maps: [H5OINAEDSMap]
     /// `Live Time` and `Real Time` of each pixel (s), as stored, shaped as the scan; nil where absent.
     public let liveTime: FormatoArray?
     public let realTime: FormatoArray?
-
     /// The number of channels of each spectrum; nil without a `Spectrum`.
-    public var channels: Int? { spectrumImage?.shape.last }
+    public let channels: Int?
+    /// A sentence, naming the file, for each part that is there but was left out: an attribute that could not be read (a map
+    /// keeps its values, the attribute is nil), spectra too large to read whole. Empty when nothing was left out.
+    public let notes: [String]
 
     /// The energy of `channel` in eV, `Start Channel` + channel x `Channel Width`; nil without the calibration.
     public func energy(ofChannel channel: Int) -> Double? {
@@ -192,6 +196,11 @@ public nonisolated enum H5OINAEDSReader {
     /// The EDS group `group` (the slice's first EDS group when nil) of slice `slice` (the first slice that holds one when nil) of the
     /// H5OINA file at `url`. Reads the whole group; run it off the main actor, inside the file's security scope.
     public static func read(url: URL, slice: String? = nil, group: String? = nil) throws -> H5OINAEDSData {
+        try read(url: url, slice: slice, group: group, maximumSpectrumBytes: HDF5Reader.defaultMaximumBytes)
+    }
+
+    /// `read`, with the most bytes of spectra read whole (the tests lower it to reach the block-by-block sum).
+    static func read(url: URL, slice: String?, group: String?, maximumSpectrumBytes: Int) throws -> H5OINAEDSData {
         let name = url.lastPathComponent
         do {
             let reader = try HDF5Reader(url: url)
@@ -211,13 +220,15 @@ public nonisolated enum H5OINAEDSReader {
                     let list = held.isEmpty ? "it holds no EDS data" : "its EDS groups are \(held.joined(separator: ", "))"
                     throw EBSDReadError(.missing(group), "\(name) holds no EDS group named \(group); \(list).")
                 }
-                return try readGroup(EBSDH5Reader.H5File(reader: reader, url: url), slice: chosen.name, group: group)
+                return try readGroup(EBSDH5Reader.H5File(reader: reader, url: url), slice: chosen.name, group: group,
+                                     maximumSpectrumBytes: maximumSpectrumBytes)
             }
             guard let chosen = candidates.first(where: { !$0.edsGroups.isEmpty }), let first = chosen.edsGroups.first else {
                 let what = candidates.contains(where: \.holdsEBSD) ? "EBSD data but no EDS data" : "no EDS data"
                 throw EBSDReadError(.missing("EDS"), "\(name) holds \(what).")
             }
-            return try readGroup(EBSDH5Reader.H5File(reader: reader, url: url), slice: chosen.name, group: first)
+            return try readGroup(EBSDH5Reader.H5File(reader: reader, url: url), slice: chosen.name, group: first,
+                                 maximumSpectrumBytes: maximumSpectrumBytes)
         } catch { throw EBSDReadError.wrap(error, file: url) }
     }
 
@@ -262,7 +273,7 @@ public nonisolated enum H5OINAEDSReader {
 
     static let integerTypes: Set<FormatoDataType> = [.int8, .int16, .int32, .int64, .uint8, .uint16, .uint32, .uint64]
 
-    static func readGroup(_ file: EBSDH5Reader.H5File, slice: String, group: String) throws -> H5OINAEDSData {
+    static func readGroup(_ file: EBSDH5Reader.H5File, slice: String, group: String, maximumSpectrumBytes: Int) throws -> H5OINAEDSData {
         let name = file.url.lastPathComponent
         let base = "/\(slice)/\(group)"
         let headerGroup = try EBSDH5Reader.H5Group(file, base + "/Header")
@@ -287,6 +298,8 @@ public nonisolated enum H5OINAEDSReader {
         // The spectra: (size, channels) as stored, checked against the header before a byte is read.
         var spectrumImage: FormatoArray?
         var sumSpectrum: [Int64]?
+        var spectrumChannels: Int?
+        var notes: [String] = []
         if let info = try data.info("Spectrum"), let datasetName = data.name(for: "Spectrum") {
             guard case .numeric(let type) = info.type, integerTypes.contains(type) else {
                 throw EBSDReadError(.unsupportedType, "\(name) stores its EDS spectra as something other than whole-number counts.")
@@ -308,12 +321,36 @@ public nonisolated enum H5OINAEDSReader {
                 throw EBSDReadError(.missing("Channel Width"), "\(name) holds EDS spectra but does not give their energy calibration "
                                     + "(the channel width and the energy of the first channel).")
             }
-            guard ReaderNumber.product([pixels, channels, type.byteSize]) != nil else {
+            guard let total = ReaderNumber.product([pixels, channels, type.byteSize]) else {
                 throw EBSDReadError(.size, "\(name)'s EDS spectra are more bytes than can be counted.")
             }
-            let stored = try file.reader.readDataset(data.path + "/" + datasetName)
-            spectrumImage = try FormatoArray(dataType: stored.dataType, shape: scanShape + [channels], bytes: stored.bytes)
-            sumSpectrum = try channelSums(stored, pixels: pixels, channels: channels, name: name)
+            let path = data.path + "/" + datasetName
+            spectrumChannels = channels
+            if total <= maximumSpectrumBytes {
+                let stored = try file.reader.readDataset(path, maximumBytes: max(total, 1))
+                spectrumImage = try FormatoArray(dataType: stored.dataType, shape: scanShape + [channels], bytes: stored.bytes)
+                sumSpectrum = try channelSums(stored, pixels: pixels, channels: channels, name: name)
+            } else {
+                // Too large to hold whole: summed a block of pixels at a time (each block at most 256 MiB, or one pixel), so the
+                // maps and the header still read.
+                let rowBytes = channels * type.byteSize
+                let block = max(1, min(maximumSpectrumBytes, 256 << 20) / rowBytes)
+                var sums = [Int64](repeating: 0, count: channels)
+                var start = 0
+                while start < pixels {
+                    let n = min(block, pixels - start)
+                    let slab = try file.reader.readDataset(path, start: [start, 0], count: [n, channels])
+                    for (c, value) in try channelSums(slab, pixels: n, channels: channels, name: name).enumerated() {
+                        let (sum, over) = sums[c].addingReportingOverflow(value)
+                        guard !over else { throw EBSDReadError(.size, "\(name)'s summed EDS spectrum holds more counts than can be counted.") }
+                        sums[c] = sum
+                    }
+                    start += n
+                }
+                sumSpectrum = sums
+                notes.append("\(name): its EDS spectra are \(total) bytes, more than are read in one piece (\(maximumSpectrumBytes)); "
+                             + "the spectrum image is left out, the sum spectrum, maps and header are read.")
+            }
         }
 
         // One value a pixel: the live and real time, and every element map.
@@ -340,21 +377,23 @@ public nonisolated enum H5OINAEDSReader {
             for datasetName in mapGroup.names {
                 guard let values = try perPixel(mapGroup, datasetName, what: "\(kind.rawValue) map \(datasetName)") else { continue }
                 let path = mapGroup.path + "/" + datasetName
+                let what = "\(name): the \(kind.rawValue) map \(datasetName)"
                 let reader = file.reader
-                maps.append(H5OINAEDSMap(
-                    kind: kind, name: datasetName,
-                    atomicNumber: numbers(reader, "Atomic Number", of: path)?.first.flatMap { ReaderNumber.int($0) },
-                    xrayLine: text(reader, "X-ray Line", of: path),
-                    values: values,
-                    lowerValue: numbers(reader, "Lower Value", of: path)?.first,
-                    upperValue: numbers(reader, "Upper Value", of: path)?.first,
-                    lowerColor: numbers(reader, "Lower Color", of: path)?.compactMap { ReaderNumber.int($0) },
-                    upperColor: numbers(reader, "Upper Color", of: path)?.compactMap { ReaderNumber.int($0) },
-                    gamma: numbers(reader, "Gamma", of: path)?.first))
+                let atomicNumber = numbers(reader, "Atomic Number", of: path, what: what, notes: &notes)?.first.flatMap { ReaderNumber.int($0) }
+                let xrayLine = text(reader, "X-ray Line", of: path, what: what, notes: &notes)
+                let lowerValue = numbers(reader, "Lower Value", of: path, what: what, notes: &notes)?.first
+                let upperValue = numbers(reader, "Upper Value", of: path, what: what, notes: &notes)?.first
+                let lowerColor = numbers(reader, "Lower Color", of: path, what: what, notes: &notes)?.compactMap { ReaderNumber.int($0) }
+                let upperColor = numbers(reader, "Upper Color", of: path, what: what, notes: &notes)?.compactMap { ReaderNumber.int($0) }
+                let gamma = numbers(reader, "Gamma", of: path, what: what, notes: &notes)?.first
+                maps.append(H5OINAEDSMap(kind: kind, name: datasetName, atomicNumber: atomicNumber, xrayLine: xrayLine, values: values,
+                                         lowerValue: lowerValue, upperValue: upperValue, lowerColor: lowerColor, upperColor: upperColor,
+                                         gamma: gamma))
             }
         }
         return H5OINAEDSData(slice: slice, group: group, header: header, scanShape: scanShape, spectrumImage: spectrumImage,
-                             sumSpectrum: sumSpectrum, maps: maps, liveTime: liveTime, realTime: realTime)
+                             sumSpectrum: sumSpectrum, maps: maps, liveTime: liveTime, realTime: realTime, channels: spectrumChannels,
+                             notes: notes)
     }
 
     static func readHeader(_ g: EBSDH5Reader.H5Group) throws -> H5OINAEDSHeader {
@@ -397,26 +436,44 @@ public nonisolated enum H5OINAEDSReader {
         return h
     }
 
-    /// The numbers of an attribute (a scalar or a list), nil where it is absent or not numeric.
-    static func numbers(_ reader: HDF5Reader, _ attribute: String, of path: String) -> [Double]? {
-        guard let value = try? reader.attribute(attribute, of: path) else { return nil }
+    /// An attribute of any rank, flattened ((1, 1) and (1, 3) as the specification gives them, (1,) and (3,) as h5py writes
+    /// them); nil where it is absent, nil and a note in `notes` where it is there but cannot be read.
+    static func attribute(_ reader: HDF5Reader, _ attribute: String, of path: String, what: String,
+                          notes: inout [String]) -> HDF5AttributeValue? {
+        do {
+            return try reader.flatAttribute(attribute, of: path)
+        } catch HDF5FileError.notFound {
+            return nil
+        } catch {
+            notes.append("\(what): its \(attribute) could not be read; it is left out.")
+            return nil
+        }
+    }
+
+    /// The numbers of an attribute (a scalar or a list); nil where it is absent, nil and a note where it is not numeric.
+    static func numbers(_ reader: HDF5Reader, _ name: String, of path: String, what: String, notes: inout [String]) -> [Double]? {
+        guard let value = attribute(reader, name, of: path, what: what, notes: &notes) else { return nil }
         switch value {
         case .integer(let one): return [Double(one)]
         case .integers(let many): return many.map { Double($0) }
         case .real(let one): return [one]
         case .reals(let many): return many
-        case .text, .texts: return nil
+        case .text, .texts:
+            notes.append("\(what): its \(name) is text, not a number; it is left out.")
+            return nil
         }
     }
 
-    /// A text attribute (its first string), trimmed of NULs and spaces; nil where it is absent or not text.
-    static func text(_ reader: HDF5Reader, _ attribute: String, of path: String) -> String? {
-        guard let value = try? reader.attribute(attribute, of: path) else { return nil }
+    /// A text attribute (its first string), trimmed of NULs and spaces; nil where it is absent, nil and a note where it is not text.
+    static func text(_ reader: HDF5Reader, _ name: String, of path: String, what: String, notes: inout [String]) -> String? {
+        guard let value = attribute(reader, name, of: path, what: what, notes: &notes) else { return nil }
         let raw: String?
         switch value {
         case .text(let one): raw = one
         case .texts(let many): raw = many.first
-        default: raw = nil
+        default:
+            notes.append("\(what): its \(name) is a number, not text; it is left out.")
+            raw = nil
         }
         return raw?.trimmingCharacters(in: CharacterSet(charactersIn: "\0").union(.whitespaces))
     }
