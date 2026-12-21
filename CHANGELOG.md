@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.26.0](https://github.com/EMSuite/FormatoKit/compare/0.25.0...0.26.0) (2026-12-21)
+
+
+### Features
+
+* read the EDS group of Oxford .h5oina files and Ripple .rpl/.raw spectrum images ([#202](https://github.com/EMSuite/FormatoKit/issues/202)) ([85326e4](https://github.com/EMSuite/FormatoKit/commit/85326e45b2d7b4e6873ca65f8a86336d866414e5))
+* Velox DPC and FFT images are read, one image frame can be read at its stored type, and damaged .bcf and long .pts reads are fixed ([#206](https://github.com/EMSuite/FormatoKit/issues/206)) ([f64dd64](https://github.com/EMSuite/FormatoKit/commit/f64dd6466eac595a12049eb42f6f77d2f538858c))
+
 ## [0.25.0](https://github.com/EMSuite/FormatoKit/compare/0.24.0...0.25.0) (2026-12-10)
 
 
