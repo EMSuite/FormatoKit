@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.26.1](https://github.com/EMSuite/FormatoKit/compare/0.26.0...0.26.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* the package builds with Swift 6.2 (Xcode 26.0) again ([#208](https://github.com/EMSuite/FormatoKit/issues/208)) ([6b4f8ac](https://github.com/EMSuite/FormatoKit/commit/6b4f8ac5f4f234d3db7a6528e4ef67d5a2d973c1))
+* the package builds with Swift 6.2 again ([6b4f8ac](https://github.com/EMSuite/FormatoKit/commit/6b4f8ac5f4f234d3db7a6528e4ef67d5a2d973c1))
+
 ## [0.26.0](https://github.com/EMSuite/FormatoKit/compare/0.25.0...0.26.0) (2026-12-21)
 
 
