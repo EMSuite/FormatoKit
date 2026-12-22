@@ -938,7 +938,7 @@ public nonisolated struct VeloxEMDReader: Sendable {
     public func readStoredImageFrame(id: String, frame: Int, cancelled: @Sendable () -> Bool = FormatoCancellation.task) throws -> VeloxStoredImageFrame {
         let read = try readFrameAsStored(id: id, frame: frame, acceptsComplex: true, cancelled: cancelled)
         guard let type = FormatoDataType(rawValue: read.type.rawValue) else { throw VeloxEMDError.unsupportedImageType(read.type.rawValue) }
-        let shape = [read.height, read.width] + (read.complexKind == nil ? [] : [2])
+        let shape: [Int] = [read.height, read.width] + (read.complexKind == nil ? [] : [2])
         return VeloxStoredImageFrame(elementType: read.type, complexKind: read.complexKind,
                                      values: try FormatoArray(dataType: type, shape: shape, bytes: Data(read.bytes)))
     }
