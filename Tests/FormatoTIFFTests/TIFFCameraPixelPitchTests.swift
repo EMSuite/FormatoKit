@@ -83,7 +83,13 @@ import FormatoTIFF
 
     /// A version-4 bare tag stream whose root group holds `tags`.
     private static func bareStream(_ tags: [Node]) -> Data {
-        Data([0, 0, 0, 4] + u64be(0) + [0, 0, 0, 1] + [1, 0] + u64be(UInt64(tags.count)) + tags.flatMap(encode))
+        // In steps: Swift 6.2 gives up on the sum as one expression (#207).
+        var bytes: [UInt8] = [0, 0, 0, 4]
+        bytes += u64be(0)
+        bytes += [0, 0, 0, 1, 1, 0]
+        bytes += u64be(UInt64(tags.count))
+        for tag in tags { bytes += encode(tag) }
+        return Data(bytes)
     }
 
     private static func ccd(_ group: String, _ values: [Float]) -> Node {
