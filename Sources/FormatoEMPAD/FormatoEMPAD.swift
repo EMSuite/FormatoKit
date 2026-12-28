@@ -103,22 +103,28 @@ public nonisolated struct EMPADReader: Sendable {
         !filename.hasPrefix("/") && !filename.hasPrefix("~") && !filename.split(separator: "/", omittingEmptySubsequences: false).contains("..")
     }
 
-    /// `iom_measurements` holds what the microscope reported (V, m), `exposure_time` the camera's setting: a file named "1ms" by its
-    /// author holds 1, and RosettaSciIO's series axis is in ms. A value that is absent, not a number or not positive is nil.
+    /// The notes of the values RosettaSciIO's empad plugin does not read. The file states no units. V and m are what the numbers of the
+    /// public headers can only be (300000.0 and 0.4575). `exposure_time` is 1 in both headers of Zenodo 23890861: two scans of 65,536
+    /// frames that began 22 minutes apart, which rules out seconds; the note calls the unit assumed.
+    private enum Note {
+        static let stored = "RosettaSciIO does not read this field; read as stored in the EMPAD header"
+        static let nominal = "nominal; " + stored
+        static let exposure = "ms (assumed); " + stored
+    }
+
+    /// A value that is absent, not a number or not positive is nil, and so is a date that is not `YYYY-MM-DDTHH:MM:SS[.ffffff]`.
     private static func acquisition(_ fields: [String: String]) -> AcquisitionMetadata {
         func reading(_ key: String, _ factor: Double, note: String) -> MetadataReading<Double>? {
             AcquisitionMetadata.positive(AcquisitionMetadata.number(fields["root." + key]).map { $0 * factor }).map { MetadataReading($0, note: note) }
         }
         var metadata = AcquisitionMetadata()
-        // The set voltage is written with the high tension off, too; the state says which.
-        if fields["root.iom_measurements.high_voltage_state"]?.lowercased() != "false" {
-            metadata.highTensionKV = reading("iom_measurements.high_voltage", 1e-3, note: AcquisitionMetadata.noPublishedReaderNote)
+        // A precaution: with a state other than "True" the number may be a setting and not the beam's. No such file was seen.
+        if (AcquisitionMetadata.text(fields["root.iom_measurements.high_voltage_state"]) ?? "true").lowercased() == "true" {
+            metadata.highTensionKV = reading("iom_measurements.high_voltage", 1e-3, note: Note.stored)
         }
-        metadata.cameraLengthMM = reading("iom_measurements.nominal_camera_length", 1e3, note: "nominal; " + AcquisitionMetadata.noPublishedReaderNote)
-        metadata.exposureS = reading("exposure_time", 1e-3, note: "ms (assumed); " + AcquisitionMetadata.noPublishedReaderNote)
-        if let parts = fields["root.timestamp.isoformat"]?.split(separator: "T"), parts.count == 2 {
-            metadata.acquired = MetadataReading("\(parts[0]) \(parts[1].prefix(8))", note: AcquisitionMetadata.localTimeNote)
-        }
+        metadata.cameraLengthMM = reading("iom_measurements.nominal_camera_length", 1e3, note: Note.nominal)
+        metadata.exposureS = reading("exposure_time", 1e-3, note: Note.exposure)
+        metadata.acquired = AcquisitionMetadata.isoLocal(fields["root.timestamp.isoformat"]).map { MetadataReading($0, note: AcquisitionMetadata.localTimeNote) }
         return metadata
     }
 

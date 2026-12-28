@@ -290,7 +290,8 @@ RosettaSciIO; **N** = RosettaSciIO maps it, the file can carry it, FormatoKit do
 (or the file does not carry it); **L** = read by the consumer's rule and labelled `unvalidated`; **P** = RosettaSciIO maps nothing,
 read and pinned to another published reader (pyEELSMODEL for the Velox EELS collection angle). MIB has no `AcquisitionMetadata`; its
 RosettaSciIO `metadata` is returned whole on the signal, as EMPAD's is (pinned, `docs/parity.md` rows above). `EMPADReader.acquisition` adds the high
-tension, nominal camera length and exposure of an EMPAD header (4DSTEM-Studio#585), which RosettaSciIO does not map. The 4D HDF5 (py4DSTEM EMD 1.0) reader has no
+tension, nominal camera length and exposure of an EMPAD header (4DSTEM-Studio#585), which RosettaSciIO does not map; the exposure's unit is not in the
+file, milliseconds are assumed and its note says so. The 4D HDF5 (py4DSTEM EMD 1.0) reader has no
 RosettaSciIO plugin to compare with: its calibrations are the file's (`R/Q_pixel_size`, `probe_semiangle`), not acquisition metadata.
 
 | Field | DM | MRC (FEI 128 B) | TIFF FEI SEM | TIFF Velox | EMD Velox | EMPAD | MIB |
