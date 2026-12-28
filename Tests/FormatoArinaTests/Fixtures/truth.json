@@ -1,0 +1,37 @@
+{
+ "rosettasciio": "0.16.0",
+ "files": {
+  "square": {
+   "dtype": "uint16",
+   "shape": [
+    3,
+    3,
+    16,
+    16
+   ],
+   "sha256": "2de1e9dadc9d210c7144ef9452e8cb4268daf9c6ccf0aba97f127704ea9f5dca",
+   "step": 1.25,
+   "units": "A"
+  },
+  "wide": {
+   "dtype": "uint16",
+   "shape": [
+    3,
+    4,
+    24,
+    40
+   ],
+   "sha256": "ccc2a89daabbf55888f0c81bb9a711c794bcc84e30142036d1183aeaa2e933ad"
+  },
+  "strong": {
+   "dtype": "uint32",
+   "shape": [
+    2,
+    2,
+    16,
+    16
+   ],
+   "sha256": "c01dbd165c3063ac9b4ffe3747fd07115e9c1f7ea6c5e98710673467b5f1bbf6"
+  }
+ }
+}

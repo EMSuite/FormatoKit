@@ -1,0 +1,291 @@
+//
+//  ArinaReader.swift
+//  Role: a DECTRIS ARINA 4D-STEM scan: the `_master.h5` file and the `_data_00000N.h5` files its external links name, as one
+//        lazy 4D signal. Follows RosettaSciIO 0.16.0's `rsciio/arina/_api.py` (GPL-3.0-or-later): the data sets in name order,
+//        a square scan when no shape is known, counts stored as uint32 read as uint16, and the scan step from the companion
+//        `<name>.h5`'s "STEM Metadata". The compressed chunks decode in FormatoHDF5 (LZ4Filters.swift).
+//        BEYOND THE REFERENCE: the scan shape the detector stored (`entry/instrument/scanning`, newer firmware), the beam energy
+//        and the date. DEVIATIONS: uint32 counts stay uint32 when the detector's saturation value does not fit uint16 (or is not
+//        stated), where RosettaSciIO's cast wraps them; the axes are named slow scan first (y, x, qy, qx), the order the frames
+//        are stored in; a data file outside the master's folder is refused.
+//        Tests: ArinaTests.
+//
+
+import Dispatch
+import Foundation
+import FormatoCore
+import FormatoHDF5
+
+public nonisolated enum ArinaError: Error, Sendable, Equatable, LocalizedError {
+    /// The file is not a DECTRIS master file.
+    case notAMaster(String)
+    /// Data files the master names that are not beside it.
+    case missingDataFiles([String])
+    /// The data sets disagree, or the file's structure is not the detector's.
+    case malformed(String)
+    /// The scan shape is not in the file and the patterns do not make a square: give one.
+    case unknownScan(patterns: Int)
+    /// The given scan shape does not have as many positions as there are patterns.
+    case scanMismatch(rows: Int, columns: Int, patterns: Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case .notAMaster(let name): return "\(name) is not a DECTRIS master file."
+        case .missingDataFiles(let names):
+            let list = names.count > 3 ? names.prefix(3).joined(separator: ", ") + " and \(names.count - 3) more" : names.joined(separator: ", ")
+            return "The patterns are in \(list), which cannot be found beside the master file. Keep all files of the scan in one folder."
+        case .malformed(let why): return "The detector files cannot be read: \(why)."
+        case .unknownScan(let patterns): return "The file does not say how its \(patterns) patterns make a scan."
+        case .scanMismatch(let rows, let columns, let patterns):
+            return "A scan of \(rows) by \(columns) positions does not match the \(patterns) patterns in the files."
+        }
+    }
+}
+
+/// Opens a scan by its master file. Only the requested patterns are decoded. The data files stay open while the signal is in use.
+public nonisolated struct ArinaReader: Sendable {
+    /// How the scan shape was found.
+    public enum ScanSource: Sendable, Equatable {
+        /// The detector stored it.
+        case detector
+        /// Assumed square, as RosettaSciIO does: right for a square scan only.
+        case assumedSquare
+        case given
+    }
+
+    /// Scan rows, scan columns, pattern rows, pattern columns.
+    public let signal: FormatoLazySignal
+    public let scanSource: ScanSource
+
+    private static let dataGroup = "/entry/data"
+    private static let detector = "/entry/instrument/detector"
+
+    /// Whether `path` is an HDF5 file laid out as a DECTRIS master file. The data files need not be there.
+    public static func isMaster(path: String) -> Bool {
+        guard let master = try? HDF5Reader(url: URL(fileURLWithPath: path)),
+              (try? master.exists(detector + "/detectorSpecific")) == true, let names = try? dataSets(master) else { return false }
+        return !names.isEmpty
+    }
+
+    /// The names of the files that hold the patterns, as the master file at `path` states them. They need not exist: a
+    /// sandboxed app asks for them by name. Empty when the patterns are in the master itself.
+    public static func dataFileNames(path: String) throws -> [String] {
+        let master = try open(path)
+        var names: [String] = []
+        for name in try dataSets(master) {
+            if let link = try master.externalLink(dataGroup + "/" + name), !names.contains(link.file) { names.append(link.file) }
+        }
+        return names
+    }
+
+    /// - Parameters:
+    ///   - path: The `_master.h5` file.
+    ///   - scanShape: Rows and columns of the scan, for a file that does not state them and is not square.
+    public init(path: String, scanShape: (rows: Int, columns: Int)? = nil) throws {
+        let url = URL(fileURLWithPath: path)
+        let name = formatoDisplayFileName(path)
+        let master = try ArinaReader.open(path)
+        let sets = try ArinaReader.dataSets(master)
+        guard !sets.isEmpty else { throw ArinaError.notAMaster(name) }
+        // Every missing file is named at once, before any is opened.
+        var sources: [(url: URL, path: String)] = [], missing: [String] = []
+        for set in sets {
+            guard let link = try master.externalLink(ArinaReader.dataGroup + "/" + set) else {
+                sources.append((url, ArinaReader.dataGroup + "/" + set))
+                continue
+            }
+            guard !link.file.contains("/") else { throw ArinaError.malformed("\(set) points to \(link.file), outside the scan's folder") }
+            let file = url.deletingLastPathComponent().appendingPathComponent(link.file)
+            if !FileManager.default.fileExists(atPath: file.path) { missing.append(link.file) }
+            sources.append((file, link.object))
+        }
+        guard missing.isEmpty else { throw ArinaError.missingDataFiles(missing) }
+        let stacks = try sources.map { try HDF5SlabReader(url: $0.url, path: $0.path) }
+        guard let first = stacks.first, first.shape.count == 3, first.shape[1] > 0, first.shape[2] > 0 else {
+            throw ArinaError.malformed("\(sets[0]) is not a stack of patterns")
+        }
+        for (set, stack) in zip(sets, stacks) where stack.shape.dropFirst() != first.shape.dropFirst() || stack.dataType != first.dataType {
+            throw ArinaError.malformed("\(set) holds patterns of another size or type than \(sets[0])")
+        }
+        let patterns = stacks.reduce(0) { $0 + $1.shape[0] }
+        guard patterns > 0 else { throw ArinaError.malformed("there are no patterns") }
+
+        func number(_ path: String) -> Double? {
+            guard (try? master.exists(path)) == true, let value = try? master.readDataset(path), value.count == 1 else { return nil }
+            return value.doubles()[0]
+        }
+        let scan: (rows: Int, columns: Int)
+        let side = Int(Double(patterns).squareRoot().rounded())
+        if let scanShape {
+            guard scanShape.rows > 0, scanShape.columns > 0, scanShape.rows.multipliedReportingOverflow(by: scanShape.columns) == (patterns, false) else {
+                throw ArinaError.scanMismatch(rows: scanShape.rows, columns: scanShape.columns, patterns: patterns)
+            }
+            (scan, scanSource) = (scanShape, .given)
+        } else if let fast = number("/entry/instrument/scanning/n_fast").flatMap(Int.init(exactly:)), fast > 0, patterns % fast == 0,
+                  number("/entry/instrument/scanning/n_slow").flatMap(Int.init(exactly:)) == patterns / fast {
+            (scan, scanSource) = ((patterns / fast, fast), .detector)
+        } else if side * side == patterns {
+            (scan, scanSource) = ((side, side), .assumedSquare)
+        } else {
+            throw ArinaError.unknownScan(patterns: patterns)
+        }
+
+        // The flag of a masked pixel, 2^32 - 1, becomes 65535 in the narrower type, as in RosettaSciIO's cast.
+        let saturation = number(ArinaReader.detector + "/saturation_value")
+        let narrows = first.dataType == .uint32 && saturation.map { $0 > 0 && $0 <= 65535 } == true
+        let array = ArinaArray(stacks: stacks, dataType: narrows ? .uint16 : first.dataType,
+                               shape: [scan.rows, scan.columns, first.shape[1], first.shape[2]])
+
+        var metadata = FormatoMetadata()
+        func set(_ key: String, _ value: FormatoValue, _ units: String? = nil, from source: String, _ rule: String) {
+            metadata.set(FormatoMetadataEntry(key: key, value: value, units: units,
+                                              provenance: FormatoProvenance(file: name, source: source, rule: rule)))
+        }
+        set("General.original_filename", .text(name), from: "the file's name", "original_filename")
+        if let energy = number(ArinaReader.detector + "/detectorSpecific/photon_energy"), energy > 0 {
+            set("Acquisition_instrument.TEM.beam_energy", .number(energy / 1000), "kV",
+                from: ArinaReader.detector + "/detectorSpecific/photon_energy", "eV / 1000")
+        }
+        let datePath = ArinaReader.detector + "/detectorSpecific/data_collection_date"
+        if (try? master.exists(datePath)) == true, let stamp = (try? master.readStrings(datePath))?.first {
+            let parts = stamp.split(separator: "T")
+            if parts.count == 2 {
+                set("General.date", .text(String(parts[0])), from: datePath, "ISO 8601, the date")
+                set("General.time", .text(String(parts[1])), from: datePath, "ISO 8601, the time with its zone")
+            }
+        }
+        // `<name>.h5` beside `<name>_master.h5`: written by the microscope's software, not by the detector.
+        var step: Double?
+        let companion = url.deletingLastPathComponent().appendingPathComponent(name.replacingOccurrences(of: "_master.h5", with: "") + ".h5")
+        if companion.lastPathComponent != name, FileManager.default.fileExists(atPath: companion.path), let reader = try? HDF5Reader(url: companion),
+           let value = try? reader.attribute("Pixel Size", of: "/STEM Metadata"), let size = ArinaReader.first(value), size.isFinite, size > 0 {
+            step = size * 10
+        }
+        let scale = step ?? 1.0, unit = step == nil ? "" : "A"
+        let axes = array.shape.indices.map { i in
+            FormatoAxis(name: ["y", "x", "qy", "qx"][i], size: array.shape[i], scale: i < 2 ? scale : 1, offset: 0, units: i < 2 ? unit : "",
+                        navigate: i < 2)
+        }
+        signal = FormatoLazySignal(title: url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "_master", with: ""),
+                                   signalType: "electron_diffraction", axes: axes, metadata: metadata, array: array)
+    }
+
+    private static func open(_ path: String) throws -> HDF5Reader { try HDF5Reader(url: URL(fileURLWithPath: path)) }
+
+    /// The data sets' names, in order: `data_000001`, `data_000002`, ...
+    private static func dataSets(_ master: HDF5Reader) throws -> [String] {
+        guard try master.exists(dataGroup) else { return [] }
+        return try master.children(of: dataGroup).filter { $0.hasPrefix("data_") }
+    }
+
+    /// The value, or the first of a list ("Pixel Size" holds one per direction).
+    private static func first(_ value: HDF5AttributeValue) -> Double? {
+        switch value {
+        case .real(let real): return real
+        case .reals(let reals): return reals.first
+        case .integer(let integer): return Double(integer)
+        case .integers(let integers): return integers.first.map(Double.init)
+        case .text, .texts: return nil
+        }
+    }
+}
+
+/// The stacks one after another, as one scan.
+private nonisolated struct ArinaArray: FormatoLazyArray {
+    let stacks: [HDF5SlabReader]
+    /// Each stack's compression when its patterns can be decoded here, on all cores; nil reads through HDF5.
+    let compressions: [HDF5SlabReader.FrameCompression?]
+    /// The type in the files, and the one the values are given in: the same, or uint32 narrowed to uint16.
+    let stored: FormatoDataType, dataType: FormatoDataType
+    let shape: [Int]
+
+    /// Patterns read between two looks at the task's cancellation, and per hold of the HDF5 lock.
+    private static let block = 256
+
+    init(stacks: [HDF5SlabReader], dataType: FormatoDataType, shape: [Int]) {
+        self.stacks = stacks
+        compressions = stacks.map { $0.frameCompression() }
+        stored = stacks[0].dataType
+        self.dataType = dataType
+        self.shape = shape
+    }
+
+    func read(start: [Int], count: [Int]) throws -> FormatoArray {
+        try FormatoArray.validateSlab(start: start, count: count, shape: shape)
+        let total = try FormatoArray.elementCount(count) * dataType.byteSize
+        var out = Data(count: total)
+        guard total > 0 else { return try FormatoArray(dataType: dataType, shape: count, bytes: out) }
+        // Neighbouring patterns are read together: scan rows that follow each other in the file become one run.
+        var runs: [(first: Int, count: Int)] = []
+        FormatoArray.forEachContiguousRun(start: Array(start[..<2]), count: Array(count[..<2]), shape: Array(shape[..<2])) { first, length in
+            if let last = runs.last, last.first + last.count == first { runs[runs.count - 1].count += length } else { runs.append((first, length)) }
+        }
+        let pattern = count[2] * count[3] * dataType.byteSize
+        try out.withUnsafeMutableBytes { target in
+            var written = 0
+            for run in runs {
+                var next = run.first
+                let end = run.first + run.count
+                var stack = 0, before = 0
+                while next < end {
+                    while next - before >= stacks[stack].shape[0] { before += stacks[stack].shape[0]; stack += 1 }
+                    try FormatoCancellation.check(FormatoCancellation.task)
+                    let frames = min(ArinaArray.block, end - next, before + stacks[stack].shape[0] - next)
+                    let part = UnsafeMutableRawBufferPointer(rebasing: target[written ..< written + frames * pattern])
+                    let window = (row: start[2], column: start[3], rows: count[2], columns: count[3])
+                    if try !decode(stack, first: next - before, frames: frames, window: window, into: part) {
+                        try readThroughHDF5(stack, first: next - before, frames: frames, window: window, into: part)
+                    }
+                    written += part.count
+                    next += frames
+                }
+            }
+        }
+        return try FormatoArray(dataType: dataType, shape: count, bytes: out)
+    }
+
+    private typealias Window = (row: Int, column: Int, rows: Int, columns: Int)
+
+    /// Reads the patterns' stored bytes in one hold of the lock and decodes them side by side. False when the stack is not
+    /// stored that way: nothing was written.
+    private func decode(_ stack: Int, first: Int, frames: Int, window: Window, into target: UnsafeMutableRawBufferPointer) throws -> Bool {
+        guard let compression = compressions[stack], let chunks = try stacks[stack].compressedFrames(first: first, count: frames) else { return false }
+        let width = shape[3], bytes = shape[2] * width * stored.byteSize
+        let pattern = target.count / frames
+        let damaged = UnsafeMutablePointer<Bool>.allocate(capacity: frames)
+        damaged.initialize(repeating: false, count: frames)
+        defer { damaged.deallocate() }
+        // Every iteration writes its own pattern and its own flag.
+        nonisolated(unsafe) let base = target.baseAddress!, flags = damaged
+        DispatchQueue.concurrentPerform(iterations: frames) { frame in
+            guard let (values, count) = chunks[frame].withUnsafeBytes({ compression.decode($0) }) else { flags[frame] = true; return }
+            defer { free(values) }
+            guard count == bytes else { flags[frame] = true; return }
+            for row in 0 ..< window.rows {
+                copy(values + ((window.row + row) * width + window.column) * stored.byteSize,
+                     to: base + frame * pattern + row * window.columns * dataType.byteSize, count: window.columns)
+            }
+        }
+        if let frame = (0 ..< frames).first(where: { damaged[$0] }) {
+            throw ArinaError.malformed("pattern \(first + frame + 1) of \(stacks[stack].url.lastPathComponent) is damaged")
+        }
+        return true
+    }
+
+    private func readThroughHDF5(_ stack: Int, first: Int, frames: Int, window: Window, into target: UnsafeMutableRawBufferPointer) throws {
+        let from = [first, window.row, window.column], size = [frames, window.rows, window.columns]
+        guard stored != dataType else { return try stacks[stack].read(start: from, count: size, into: target) }
+        let values = frames * window.rows * window.columns
+        let wide = UnsafeMutableRawBufferPointer.allocate(byteCount: values * stored.byteSize, alignment: 8)
+        defer { wide.deallocate() }
+        try stacks[stack].read(start: from, count: size, into: wide)
+        copy(wide.baseAddress!, to: target.baseAddress!, count: values)
+    }
+
+    /// Copies stored values, narrowing uint32 to uint16 as RosettaSciIO's cast does.
+    private func copy(_ source: UnsafeRawPointer, to target: UnsafeMutableRawPointer, count: Int) {
+        guard stored != dataType else { return target.copyMemory(from: source, byteCount: count * dataType.byteSize) }
+        let wide = source.assumingMemoryBound(to: UInt32.self), narrow = target.assumingMemoryBound(to: UInt16.self)
+        for i in 0 ..< count { narrow[i] = UInt16(truncatingIfNeeded: wide[i]) }
+    }
+}
