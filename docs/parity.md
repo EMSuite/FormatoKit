@@ -421,6 +421,7 @@ one file of nearly every format, and `formato-check damage` (`tools/README.md`) 
 | NORDIF `.dat` | cut: the patterns that are there, and a note. It has no header, so any bytes are pixels | kikuchipy the same, with a warning |
 | Merlin `.mib` | cut between two frames: the frames that are there; refused with `.appScanXY`, which asks the `.hdr` | RosettaSciIO the same as the first |
 | EDAX `.up1`, hexagonal `.up2` | cut: the patterns that are there, because the header does not say how many there were | kikuchipy the same |
+| `.ang`, `.ctf` | cut at the end of a row, or a map that was stopped early: the points that are there, and a sentence in `notes`; cut inside a row: refused | orix reads the points that are there without a word, and refuses the same |
 | `.ang`, `.ctf`, MSA | cut in the digits of the last number, so that every number is there: read with the shorter one | orix and RosettaSciIO the same |
 
 Bytes overwritten in the middle of a file were tried on every fixture of up to 400 KB, 100 places in each, four and eight bytes wide. The readers

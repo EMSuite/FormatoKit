@@ -166,6 +166,24 @@ private let files: [DamagedFile] = [
         #expect(stopped.notes == ["View000_0000006_4frames.pts holds 4 complete sweeps of the 14 its header states."])
     }
 
+    /// An orientation map cut at the end of a row reads as orix reads it, and says how many of its points it holds.
+    @Test func aCutOrientationMapSaysHowManyPointsItHolds() throws {
+        func cut(_ path: String, points: Int) throws -> (whole: String, part: String) {
+            let whole = try String(contentsOf: tests.appendingPathComponent("FormatoEBSDTests/Fixtures/" + path), encoding: .utf8)
+            var lines = whole.split(whereSeparator: \.isNewline)
+            lines.removeLast(points)
+            return (whole, lines.joined(separator: "\n") + "\n")
+        }
+        for name in ["ebsd-tsl.ang", "ebsd-tsl-hex.ang"] {
+            let url = URL(fileURLWithPath: "/" + name), map = try cut(name, points: 4)
+            #expect(try ANGReader.read(text: map.whole, url: url).notes.isEmpty)
+            #expect(try ANGReader.read(text: map.part, url: url).notes == ["\(name) holds 8 points of the 12 its header states."])
+        }
+        let map = try cut("sem/oxford/mtex.ctf", points: 13)
+        #expect(try CTFReader.read(text: map.whole).notes.isEmpty)
+        #expect(try CTFReader.read(text: map.part).notes == ["The map holds 78 points of the 91 its header states."])
+    }
+
     @Test func aMapWithoutPointsIsRefused() throws {
         let whole = try String(contentsOf: tests.appendingPathComponent("FormatoEBSDTests/Fixtures/sem/oxford/mtex.ctf"), encoding: .utf8)
         let column = try #require(whole.range(of: "Phase\tX\tY"))

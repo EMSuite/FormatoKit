@@ -103,8 +103,16 @@ package nonisolated enum FileCheck {
             way("NORDIFScan") { ["\(try NORDIFScan.read(patternFile: path).patterns.count)"] }
         case "bmp": way("NORDIFBitmap") { try [digest(NORDIFBitmap.read(path: path).pixels)] }
         case "txt": way("NORDIFSettings") { ["\(try NORDIFSettings.read(path: path))"] }
-        case "ang": way("ANGReader") { [hashText(text(try ANGReader.read(url: url)))] }
-        case "ctf": way("CTFReader") { [hashText(text(try CTFReader.read(path: path)))] }
+        case "ang":
+            way("ANGReader") {
+                let file = try ANGReader.read(url: url)
+                return [hashText(text(file))] + file.notes.map { "note: " + $0 }
+            }
+        case "ctf":
+            way("CTFReader") {
+                let file = try CTFReader.read(path: path)
+                return [hashText(text(file))] + file.notes.map { "note: " + $0 }
+            }
         case "rpl": way("RippleReader") { try [digest(RippleReader.read(url: url).signal.array)] }
         case "ser": way("TIAReader, all") { try [digest(TIAReader.read(url: url, onlyValidData: false).array)] }
         case "bcf", "spx", "spd", "lsd", "spc", "pts", "eds", "img", "map", "asw":

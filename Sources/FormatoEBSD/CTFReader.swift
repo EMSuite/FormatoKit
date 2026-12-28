@@ -87,6 +87,12 @@ public nonisolated enum CTFReader {
         /// µm, in every form the reader knows.
         public var scanUnit: String { "um" }
         public var pointCount: Int { map.pointCount }
+        /// What the file lacks, in words: a map that holds fewer points than its header's `XCells` times `YCells` was cut off or stopped
+        /// early. orix reads it without a word.
+        public var notes: [String] {
+            guard let columns = CTFReader.headerValue(header, key: "XCells"), let rows = CTFReader.headerValue(header, key: "YCells") else { return [] }
+            return EBSDMapColumns.shortfall(points: pointCount, stated: Int(exactly: (columns * rows).rounded()), file: "The map")
+        }
     }
 
     public static func read(path: String) throws -> File {
