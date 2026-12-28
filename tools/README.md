@@ -116,7 +116,8 @@ tools/hdf5-fuzz/run.sh 900                                                  # Li
 
 The kit's libhdf5 is HDF5 2.1.1 with `tools/xcframework/patches/hdf5-2.1.1-damaged-files.patch` (EMSuite/FormatoKit#214); `docs/parity.md`, "Damaged
 files", says what it mends. Run `hdf5-fuzz` for every new HDF5 version and every change of the patch, before the library is built, and
-raise the number `H5_formatokit_patches` returns (`HDF5PatchesTests` checks it).
+raise the number `H5_formatokit_patches` returns (`HDF5PatchesTests` checks it). The workflow `libhdf5` builds the
+framework on GitHub's Mac when the script or a patch changes, keeps it as the run's artifact, and compares it with the one in `Frameworks/`.
 
 ## Benchmarks
 

@@ -21,7 +21,7 @@ echo "$sha  $work/hdf5.tar.gz" | sha256sum -c - >&2
 build() {   # name
   local source=$work/$1-source out=$work/$1-build
   rm -rf "$source" && mkdir "$source"
-  tar -xzf "$work/hdf5.tar.gz" -C "$source" --strip-components 1
+  tar -xzf "$work/hdf5.tar.gz" -C "$source" --strip-components 2   # ./hdf5-2.1.1/
   for patch in "$root"/tools/xcframework/patches/*.patch; do patch -s -d "$source" -p1 --fuzz=0 < "$patch"; done
   if [ "$1" = unchecked ]; then
     # the stored checksum is also the computed one

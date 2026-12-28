@@ -1,0 +1,76 @@
+# Builds libhdf5 from source with this kit's patches (tools/xcframework/build-hdf5.sh) and compares it with the one in Frameworks/, so
+# what the package ships is what its sources say. Runs only when a push changes the script, a patch, the framework or this file.
+#
+# To ship a new build: push the change; this run is then red at its last step, and its artifact holds the framework to commit.
+# A run of the commit that brings the framework is green when the bytes are the same.
+name: libhdf5
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - tools/xcframework/build-hdf5.sh
+      - tools/xcframework/patches/**
+      - tools/xcframework/PrivacyInfo.xcprivacy
+      - Frameworks/**
+      - .github/workflows/libhdf5.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libhdf5-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # As in ci.yml. The bytes depend on it: a new Xcode needs a new build of the framework.
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
+defaults:
+  run:
+    shell: bash   # stops at a failure inside a pipe too
+
+jobs:
+  build:
+    name: Build libhdf5 and compare it with the shipped one
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain on record
+        run: |
+          sw_vers
+          xcodebuild -version
+          cmake --version
+      - name: Build
+        run: |
+          mkdir -p "$RUNNER_TEMP/new"
+          tools/xcframework/build-hdf5.sh "$RUNNER_TEMP/hdf5" "$RUNNER_TEMP/new" | tee "$RUNNER_TEMP/new/checksums.txt"
+      # a tar, because the Mac framework has symbolic links, which an artifact's zip loses
+      - name: Pack
+        run: |
+          cd "$RUNNER_TEMP/new"
+          tar -czf FormatoLibHDF5.xcframework.tar.gz FormatoLibHDF5.xcframework
+          shasum -a 256 FormatoLibHDF5.xcframework.tar.gz | tee -a checksums.txt
+          otool -L FormatoLibHDF5.xcframework/macos-arm64/FormatoLibHDF5.framework/FormatoLibHDF5
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FormatoLibHDF5
+          path: |
+            ${{ runner.temp }}/new/FormatoLibHDF5.xcframework.tar.gz
+            ${{ runner.temp }}/new/checksums.txt
+          if-no-files-found: error
+      - name: The shipped framework is this build
+        id: compare
+        run: |
+          if diff -r Frameworks/FormatoLibHDF5.xcframework "$RUNNER_TEMP/new/FormatoLibHDF5.xcframework"; then echo same; else
+            echo "::error::Frameworks/FormatoLibHDF5.xcframework is not what these sources build: commit the one in this run's artifact"
+            exit 1
+          fi
+      - name: The kit's tests with this build, when it is another one
+        if: failure() && steps.compare.conclusion == 'failure'
+        run: |
+          ditto "$RUNNER_TEMP/new/FormatoLibHDF5.xcframework" Frameworks/FormatoLibHDF5.xcframework
+          tools/test.sh
+          tools/consumer-check/run.sh

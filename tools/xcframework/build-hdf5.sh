@@ -46,12 +46,13 @@ fetch https://github.com/MathisRosenhauer/libaec/releases/download/v1.1.7/libaec
 patches=($here/patches/*.patch)
 patched=$(cat $patches | shasum -a 256 | cut -c1-12)
 unpack() {   # archive folder [patch...]
-  local archive=$1 folder=$2 fresh p; shift 2
+  local archive=$1 folder=$2 fresh inner p; shift 2
   [[ -d $folder ]] && return
   fresh=$(mktemp -d $work/src/new.XXXXXX)
-  tar -xzf $archive -C $fresh --strip-components 1
-  for p in $@; do patch -d $fresh -p1 --fuzz=0 < $p >&2; done
-  mv $fresh $folder
+  tar -xzf $archive -C $fresh
+  inner=($fresh/*(/))   # each archive holds one folder
+  for p in $@; do patch -d $inner[1] -p1 --fuzz=0 < $p >&2; done
+  mv $inner[1] $folder
 }
 hdf5src=$work/src/hdf5-$version-$patched
 aecsrc=$work/src/libaec-1.1.7
