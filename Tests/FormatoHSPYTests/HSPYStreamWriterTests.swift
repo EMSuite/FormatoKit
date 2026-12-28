@@ -185,10 +185,13 @@ import FormatoHSPY
     /// cube (a writer that kept its slabs, or a file built in memory, would grow by 256 MiB). FORMATO_HSPY_BIG=1 runs it at 4 GiB.
     ///
     /// On the Mac in a process of its own: the footprint is the whole process's, and other suites run beside this one (a full run
-    /// once counted 120 MB of theirs). iPadOS has no such process, so there the test shares its own with the others.
+    /// once counted 120 MB of theirs). iPadOS has no such process: there the test would share its own with the others.
     #if os(macOS)
     @Test func aLargeCubeIsWrittenHoldingOneSlab() async {
-        await #expect(processExitsWith: .success) { try HSPYStreamWriterTests.writeALargeCubeHoldingOneSlab() }
+        await #expect(processExitsWith: .success) {
+            // An error that leaves the process loses its text; a recorded one reaches the run.
+            do { try HSPYStreamWriterTests.writeALargeCubeHoldingOneSlab() } catch { Issue.record(error) }
+        }
     }
     #else
     @Test func aLargeCubeIsWrittenHoldingOneSlab() throws { try Self.writeALargeCubeHoldingOneSlab() }
