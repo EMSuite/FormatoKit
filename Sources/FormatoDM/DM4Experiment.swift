@@ -350,43 +350,49 @@ public nonisolated enum DM4Experiment {
         return object
     }
 
-    /// Decodes the EDS spectrum image `index` (one-based) of the file at `path`. Throws `DM4Error.cannotOpen` with the
-    /// reason for everything it refuses: see `decodeEDS`.
-    public static func readEDSSpectrumImage(path: String, index: Int) throws -> DM4EDSSpectrumImage {
-        try readEDSSpectrumImage(source: try Source.file(path), index: index)
+    /// The most bytes the counts of a spectrum image take unless the caller says otherwise: a quarter of the physical memory (a
+    /// Mac panicked once reading a file bigger than its memory). An app on an iPad gets less than the machine has, so it passes
+    /// its own limit.
+    public static var defaultMemoryLimit: Int { Int(clamping: ProcessInfo.processInfo.physicalMemory / 4) }
+
+    /// Decodes the EDS spectrum image `index` (one-based) of the file at `path`. Its counts take 4 bytes each, at most
+    /// `memoryLimit` together. Throws `DM4Error.cannotOpen` with the reason for everything it refuses: see `decodeEDS`.
+    public static func readEDSSpectrumImage(path: String, index: Int, memoryLimit: Int = DM4Experiment.defaultMemoryLimit) throws -> DM4EDSSpectrumImage {
+        try readEDSSpectrumImage(source: try Source.file(path), index: index, memoryLimit: memoryLimit)
     }
 
-    public static func readEDSSpectrumImage(data: Data, index: Int) throws -> DM4EDSSpectrumImage {
-        try readEDSSpectrumImage(source: Source.data(data), index: index)
+    /// As `readEDSSpectrumImage(path:index:memoryLimit:)`, from the bytes of a `.dm4` already in memory, which do not count.
+    public static func readEDSSpectrumImage(data: Data, index: Int, memoryLimit: Int = DM4Experiment.defaultMemoryLimit) throws -> DM4EDSSpectrumImage {
+        try readEDSSpectrumImage(source: Source.data(data), index: index, memoryLimit: memoryLimit)
     }
 
-    private static func readEDSSpectrumImage(source: Source, index: Int) throws -> DM4EDSSpectrumImage {
+    private static func readEDSSpectrumImage(source: Source, index: Int, memoryLimit: Int) throws -> DM4EDSSpectrumImage {
         guard let object = try Walk(source: source).objects.first(where: { $0.index == index }) else {
             throw DM4Error.cannotOpen("This DM file has no image object \(index).")
         }
-        return try decodeEDS(object, source: source)
+        return try decodeEDS(object, source: source, memoryLimit: memoryLimit)
     }
 
     /// Decodes the EELS spectrum image `index` (one-based, `DM4ImageObject.index`) of the file at `path`: a 3D object of role
     /// `.eels` whose dimensions are `[x, y, energy]` (fastest first) and whose third axis is calibrated in "eV". Reads only
     /// that object's own bytes, in blocks of 32 channels. Throws `DM4Error.cannotOpen` with the reason for everything it
     /// refuses (no such object, not role `.eels`, not 3D, `Data Order Swapped` set, no energy calibration, energy axis not in
-    /// eV, larger than a quarter of physical memory as Float32), `.unsupportedDataType(code)` for a pixel type other than
+    /// eV, more than `memoryLimit` bytes as Float32), `.unsupportedDataType(code)` for a pixel type other than
     /// int8/16/32, uint8/16/32, float32/64, and `.truncated` when the file ends before the object's data does.
-    public static func readEELSSpectrumImage(path: String, index: Int) throws -> DM4EELSSpectrumImage {
-        try readEELSSpectrumImage(source: try Source.file(path), index: index)
+    public static func readEELSSpectrumImage(path: String, index: Int, memoryLimit: Int = DM4Experiment.defaultMemoryLimit) throws -> DM4EELSSpectrumImage {
+        try readEELSSpectrumImage(source: try Source.file(path), index: index, memoryLimit: memoryLimit)
     }
 
-    /// As `readEELSSpectrumImage(path:index:)`, from the bytes of a `.dm4` already in memory.
-    public static func readEELSSpectrumImage(data: Data, index: Int) throws -> DM4EELSSpectrumImage {
-        try readEELSSpectrumImage(source: Source.data(data), index: index)
+    /// As `readEELSSpectrumImage(path:index:memoryLimit:)`, from the bytes of a `.dm4` already in memory, which do not count.
+    public static func readEELSSpectrumImage(data: Data, index: Int, memoryLimit: Int = DM4Experiment.defaultMemoryLimit) throws -> DM4EELSSpectrumImage {
+        try readEELSSpectrumImage(source: Source.data(data), index: index, memoryLimit: memoryLimit)
     }
 
-    private static func readEELSSpectrumImage(source: Source, index: Int) throws -> DM4EELSSpectrumImage {
+    private static func readEELSSpectrumImage(source: Source, index: Int, memoryLimit: Int) throws -> DM4EELSSpectrumImage {
         guard let object = try Walk(source: source).objects.first(where: { $0.index == index }) else {
             throw DM4Error.cannotOpen("This DM file has no image object \(index).")
         }
-        return try decodeEELS(object, source: source)
+        return try decodeEELS(object, source: source, memoryLimit: memoryLimit)
     }
 
     /// The distinct Experiment IDs, in first-seen order.
@@ -560,9 +566,13 @@ public nonisolated enum DM4Experiment {
         return (width, height, size, xAxis, yAxis)
     }
 
-    /// Most values one EDS spectrum image may hold: a quarter of physical memory as UInt32 (this Mac panicked once reading a
-    /// file bigger than RAM), so a larger cube is refused, not attempted, and the refusal names the limit.
-    private static var maxEDSElements: Int { Int(ProcessInfo.processInfo.physicalMemory / 16) }
+    /// Refuses, before it is attempted, a spectrum image whose `values` of 4 bytes take more than `memoryLimit`, and names both.
+    private static func requireMemory(_ name: String, values: Int, limit: Int) throws {
+        let (bytes, overflow) = values.multipliedReportingOverflow(by: 4)
+        guard overflow || bytes > limit else { return }
+        let needs = overflow ? "more memory than can be counted" : String(format: "%.1f GB of memory", Double(bytes) / 1e9)
+        throw DM4Error.cannotOpen("\(name) has \(values) values and would take \(needs); at most \(String(format: "%.1f GB", Double(limit) / 1e9)) may be used for it.")
+    }
 
     /// The EDS SI blob, memory order `[nx, ny, channels]` with x fastest and ENERGY SLOWEST (what the simulator writes,
     /// what RosettaSciIO's GMS reader gives for an EDS SI, and what `Dimensions` lists fastest first), transposed into
@@ -574,7 +584,7 @@ public nonisolated enum DM4Experiment {
     /// `Data Order Swapped` = 1 on an SI is REFUSED: the tag is present on the owner's 4D cubes and its meaning for a
     /// spectrum image is unmeasured (`docs/archive/v5/edx-research-2026-10-05/reports/formats.md` §3); guessing the
     /// layout would scramble every map without a sign.
-    private static func decodeEDS(_ object: DM4ImageObject, source: Source) throws -> DM4EDSSpectrumImage {
+    private static func decodeEDS(_ object: DM4ImageObject, source: Source, memoryLimit: Int) throws -> DM4EDSSpectrumImage {
         let name = "\(object.name) (object \(object.index))"
         guard object.role == .eds else {
             throw DM4Error.cannotOpen("\(name) is not an EDS spectrum image.")
@@ -597,9 +607,7 @@ public nonisolated enum DM4Experiment {
         let (end, o5) = object.dataOffset.addingReportingOverflow(bytes)
         guard !(o1 || o2 || o3 || o4 || o5), object.dataOffset >= 0, end <= source.size,
               object.dataByteCount == bytes else { throw DM4Error.truncated }
-        guard total <= maxEDSElements else {
-            throw DM4Error.cannotOpen("\(name) has \(total) values; refusing to read more than \(maxEDSElements) (a quarter of this Mac's memory, as 32-bit counts).")
-        }
+        try requireMemory(name, values: total, limit: memoryLimit)
         var out = [UInt32](repeating: 0, count: total)
         var bad = false
         let block = 32
@@ -646,9 +654,6 @@ public nonisolated enum DM4Experiment {
         return bad
     }
 
-    /// The same cap as the EDS cube (a quarter of physical memory, as 4-byte values): Float32 counts are 4 bytes each.
-    private static var maxEELSElements: Int { maxEDSElements }
-
     /// The EELS SI blob, memory order `[nx, ny, channels]` with x fastest and ENERGY SLOWEST (the order of `Dimensions` in the
     /// file, fastest first; RosettaSciIO reads it as an array of shape `(channels, ny, nx)` and names the axes Energy loss,
     /// y, x: `_api.py:457-460`, `:674`), transposed into `(ny, nx, channels)` so one pixel's spectrum is contiguous. The
@@ -663,7 +668,7 @@ public nonisolated enum DM4Experiment {
     /// DIFFERENCE from RosettaSciIO: it maps convergence and collection angle only when `Meta Data.Signal` is "EELS"
     /// (`_api.py:1025`); this reads them whenever the tag is present, because the group `EELS.Experimental Conditions` exists
     /// only on EELS acquisitions and the object is already known to be `.eels`.
-    private static func decodeEELS(_ object: DM4ImageObject, source: Source) throws -> DM4EELSSpectrumImage {
+    private static func decodeEELS(_ object: DM4ImageObject, source: Source, memoryLimit: Int) throws -> DM4EELSSpectrumImage {
         let name = "\(object.name) (object \(object.index))"
         guard object.role == .eels else {
             throw DM4Error.cannotOpen("\(name) is not an EELS spectrum image (its role is \(object.role.rawValue)).")
@@ -689,9 +694,7 @@ public nonisolated enum DM4Experiment {
         let (end, o5) = object.dataOffset.addingReportingOverflow(bytes)
         guard !(o1 || o2 || o3 || o4 || o5), object.dataOffset >= 0, end <= source.size,
               object.dataByteCount == bytes else { throw DM4Error.truncated }
-        guard total <= maxEELSElements else {
-            throw DM4Error.cannotOpen("\(name) has \(total) values; refusing to read more than \(maxEELSElements) (a quarter of this Mac's memory, as 32-bit values).")
-        }
+        try requireMemory(name, values: total, limit: memoryLimit)
         var out = [Float](repeating: 0, count: total)
         let block = 32
         var c0 = 0
