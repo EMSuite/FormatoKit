@@ -64,6 +64,7 @@ names it. A regenerated fixture that changes is its own commit, with the reason 
 | `arina` | `make_fixtures.py` | planted DECTRIS ARINA scans (master and data files, bitshuffle+LZ4) and RosettaSciIO 0.16.0's reading of each (`truth.json`; `pip install rosettasciio==0.16.0 h5py hdf5plugin`) |
 | `blockfile` | `make_fixtures.py` | planted NanoMEGAS blockfiles and RosettaSciIO 0.16.0's reading of each (`truth.json`; `pip install rosettasciio==0.16.0`) |
 | `tvips` | `make_fixtures.py` | planted TVIPS streams and RosettaSciIO 0.16.0's reading of each (`truth.json`; `pip install rosettasciio==0.16.0`) |
+| `de-movie` | `make_fixtures.py` | planted Direct Electron movies and RosettaSciIO 0.16.0's reading of each, and of its two public ones (`truth.json`; `pip install rosettasciio==0.16.0`) |
 | `npy` | `make_fixtures.py` | planted NumPy files and NumPy 2.5.5's reading of each (`truth.json`; `pip install numpy==2.5.5 rosettasciio==0.16.0`) |
 | `zspy` | `make_fixtures.py` | planted .zspy stores and RosettaSciIO 0.16.0's reading of each (`truth.json`), Zstandard frames of the reference library (`frames.bin`; `pip install rosettasciio[zspy]==0.16.0 zarr==2.18.7 numcodecs==0.15.2 zstandard==0.26.0 numpy==2.5.5`) |
 | `hdf5-lz4` | `generate.py` | datasets compressed with DECTRIS' bitshuffle+LZ4 and LZ4 filters by hdf5plugin, and h5py's reading (`pins.json`; `pip install h5py hdf5plugin`) |

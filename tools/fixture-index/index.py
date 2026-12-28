@@ -123,6 +123,10 @@ RULES = [
     ("FormatoHDF5Tests/Fixtures/virtual/*", "hdf5-virtual/generate.py", "h5py 3.16.0"),
     ("FormatoHDF5Tests/Fixtures/root-attributes/*", "hdf5-write/generate.py", "h5py 3.16.0"),
     # FormatoMRCTests
+    ("FormatoMRCTests/Fixtures/de-movie/truth.json", "de-movie/make_fixtures.py", "RosettaSciIO 0.16.0 `mrc.file_reader`"),
+    ("FormatoMRCTests/Fixtures/de-movie/20241021_00405_*", None, RSCIIO_PUBLIC + " (RosettaSciIO 0.16.0 `mrc/`); sha256 equal to its `registry.txt`"),
+    ("FormatoMRCTests/Fixtures/de-movie/Custom_*", None, RSCIIO_PUBLIC + " (RosettaSciIO 0.16.0 `mrc/`); sha256 equal to its `registry.txt`"),
+    ("FormatoMRCTests/Fixtures/de-movie/*", "de-movie/make_fixtures.py", "planted, byte-reproducible"),
     ("FormatoMRCTests/Fixtures/*", "acq-metadata/generate.py", ACQ),
     # FormatoRippleTests
     ("FormatoRippleTests/Fixtures/ripple-truth.json", "ripple/make_fixtures.py", "RosettaSciIO 0.16.0 `ripple.file_reader`"),

@@ -5,13 +5,13 @@ the index is rewritten in the same commit (CI runs `index.py --check`). A regene
 commit, with the reason and a CHANGELOG line.
 
 One row per tracked file under `Tests/*/Fixtures/`: its size, the script under `tools/` that writes it (or *copied*),
-and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1233 files.
+and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1249 files.
 
 The generators run in the one Python environment of `tools/requirements.txt` (`tools/README.md`). The tests never run
 Python: they read these committed files, so `swift test` needs none of it.
 
 Licence: every fixture is generated from this kit's own code and the pinned Python references and ships under the kit's
-licence, except the 111 rows marked *third party*: keep their licence line when the files move. Nothing here is the
+licence, except the 116 rows marked *third party*: keep their licence line when the files move. Nothing here is the
 owner's data: real datasets are read from `$MACEM_DATA` and never copied into the repository.
 
 The files copied from SpectroKit 0.3.0 (tag `14c6acf8`) are byte-identical to it (the moved test names and git blob ids
@@ -798,6 +798,22 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoMRCTests/Fixtures/acq-metadata/fei2-zero-and-clear-bits.mrc` | 1.9 KB | `tools/acq-metadata/generate.py` | planted; pins RosettaSciIO 049e7d70 and the consumer's readers |
 | `FormatoMRCTests/Fixtures/acq-metadata/no-extended-header.mrc` | 1.1 KB | `tools/acq-metadata/generate.py` | planted; pins RosettaSciIO 049e7d70 and the consumer's readers |
 | `FormatoMRCTests/Fixtures/acq-metadata/pins.json` | 3.5 KB | `tools/acq-metadata/generate.py` | planted; pins RosettaSciIO 049e7d70 and the consumer's readers |
+| `FormatoMRCTests/Fixtures/de-movie/20241021_00001_info.txt` | 1.4 KB | `tools/de-movie/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoMRCTests/Fixtures/de-movie/20241021_00001_movie.mrc` | 1.4 KB | `tools/de-movie/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoMRCTests/Fixtures/de-movie/20241021_00002_0_movie.mrc` | 1.1 KB | `tools/de-movie/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoMRCTests/Fixtures/de-movie/20241021_00002_info.txt` | 1.4 KB | `tools/de-movie/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoMRCTests/Fixtures/de-movie/20241021_00003_info.txt` | 1.4 KB | `tools/de-movie/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoMRCTests/Fixtures/de-movie/20241021_00003_movie.mrc` | 1.1 KB | `tools/de-movie/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoMRCTests/Fixtures/de-movie/20241021_00003_scan_coordinates.csv` | 24 B | `tools/de-movie/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoMRCTests/Fixtures/de-movie/20241021_00004_info.txt` | 1.4 KB | `tools/de-movie/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoMRCTests/Fixtures/de-movie/20241021_00004_movie.mrc` | 1.2 KB | `tools/de-movie/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoMRCTests/Fixtures/de-movie/20241021_00004_scan_coordinates.csv` | 28 B | `tools/de-movie/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoMRCTests/Fixtures/de-movie/20241021_00405_info.txt` | 39.4 KB | *copied* | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (RosettaSciIO 0.16.0 `mrc/`); sha256 equal to its `registry.txt` |
+| `FormatoMRCTests/Fixtures/de-movie/20241021_00405_movie.mrc` | 3.0 KB | *copied* | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (RosettaSciIO 0.16.0 `mrc/`); sha256 equal to its `registry.txt` |
+| `FormatoMRCTests/Fixtures/de-movie/Custom_info.txt` | 23.3 KB | *copied* | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (RosettaSciIO 0.16.0 `mrc/`); sha256 equal to its `registry.txt` |
+| `FormatoMRCTests/Fixtures/de-movie/Custom_movie.mrc` | 16.0 KB | *copied* | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (RosettaSciIO 0.16.0 `mrc/`); sha256 equal to its `registry.txt` |
+| `FormatoMRCTests/Fixtures/de-movie/Custom_scan_coordinates.csv` | 120 B | *copied* | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (RosettaSciIO 0.16.0 `mrc/`); sha256 equal to its `registry.txt` |
+| `FormatoMRCTests/Fixtures/de-movie/truth.json` | 1005 B | `tools/de-movie/make_fixtures.py` | RosettaSciIO 0.16.0 `mrc.file_reader` |
 | `FormatoMRCTests/Fixtures/image-readers/axis-order.mrc` | 1.0 KB | `tools/acq-metadata/generate.py` | planted; pins RosettaSciIO 049e7d70 and the consumer's readers |
 | `FormatoMRCTests/Fixtures/image-readers/big-endian.mrc` | 1.0 KB | `tools/acq-metadata/generate.py` | planted; pins RosettaSciIO 049e7d70 and the consumer's readers |
 | `FormatoMRCTests/Fixtures/image-readers/complex64.mrc` | 1.0 KB | `tools/acq-metadata/generate.py` | planted; pins RosettaSciIO 049e7d70 and the consumer's readers |
