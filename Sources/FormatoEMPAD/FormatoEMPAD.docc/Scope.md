@@ -8,6 +8,7 @@ Both legacy `optics.get_full_scan_field_of_view` (a numeric pair) and modern `fu
 with `scale_factor` calibrate navigation. Diffraction uses `calibrated_pixelsize * 1e9` in 1/nm or an explicit
 `qCalibration` override. Uncalibrated diffraction uses scale 1, offset -64 and empty units (RosettaSciIO's `None`).
 Title, original filename, signal type and timestamp date/time carry provenance in FormatoCore metadata.
+`EMPADReader.acquisition` gives the high tension, nominal camera length, exposure and date of a header that has them.
 Raw XML metadata is not exposed as a separate tree.
 
 Slabs copy only the requested pixels from a read-only mmap; the mapping outlives the reader if its signal is retained.

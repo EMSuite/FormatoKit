@@ -33,6 +33,9 @@ public nonisolated struct EMPADReader: Sendable {
     public let signal: FormatoLazySignal
     /// The raw file the frames come from, after the XML's `raw_file.filename` was resolved against the XML's folder.
     public let rawPath: String
+    /// What the header says about the microscope: high tension, camera length, exposure and date (4DSTEM-Studio#585). RosettaSciIO
+    /// maps the date only, on the signal; the notes say where a number comes from. Empty for a raw file without a header.
+    public let acquisition: AcquisitionMetadata
 
     /// Opens an XML header (or a raw path with a same-stem XML companion).
     /// - Parameters:
@@ -98,6 +101,25 @@ public nonisolated struct EMPADReader: Sendable {
     /// True for a relative path with no `..` component and no leading `~` (the XML's `raw_file.filename`).
     package static func isConfined(_ filename: String) -> Bool {
         !filename.hasPrefix("/") && !filename.hasPrefix("~") && !filename.split(separator: "/", omittingEmptySubsequences: false).contains("..")
+    }
+
+    /// `iom_measurements` holds what the microscope reported (V, m), `exposure_time` the camera's setting: a file named "1ms" by its
+    /// author holds 1, and RosettaSciIO's series axis is in ms. A value that is absent, not a number or not positive is nil.
+    private static func acquisition(_ fields: [String: String]) -> AcquisitionMetadata {
+        func reading(_ key: String, _ factor: Double, note: String) -> MetadataReading<Double>? {
+            AcquisitionMetadata.positive(AcquisitionMetadata.number(fields["root." + key]).map { $0 * factor }).map { MetadataReading($0, note: note) }
+        }
+        var metadata = AcquisitionMetadata()
+        // The set voltage is written with the high tension off, too; the state says which.
+        if fields["root.iom_measurements.high_voltage_state"]?.lowercased() != "false" {
+            metadata.highTensionKV = reading("iom_measurements.high_voltage", 1e-3, note: AcquisitionMetadata.noPublishedReaderNote)
+        }
+        metadata.cameraLengthMM = reading("iom_measurements.nominal_camera_length", 1e3, note: "nominal; " + AcquisitionMetadata.noPublishedReaderNote)
+        metadata.exposureS = reading("exposure_time", 1e-3, note: "ms (assumed); " + AcquisitionMetadata.noPublishedReaderNote)
+        if let parts = fields["root.timestamp.isoformat"]?.split(separator: "T"), parts.count == 2 {
+            metadata.acquired = MetadataReading("\(parts[0]) \(parts[1].prefix(8))", note: AcquisitionMetadata.localTimeNote)
+        }
+        return metadata
     }
 
     private init(xml: URL, fields: [String: String], qCalibration: Double?) throws {
@@ -206,6 +228,7 @@ public nonisolated struct EMPADReader: Sendable {
         let raw = URL(fileURLWithPath: filename, relativeTo: xml.deletingLastPathComponent()).standardizedFileURL
         let mapping = try Mapping(path: raw.path, expected: expected)
         rawPath = raw.path
+        acquisition = Self.acquisition(fields)
         signal = FormatoLazySignal(title: title, signalType: "electron_diffraction", axes: axes, metadata: metadata,
                                  array: EMPADArray(mapping: mapping, shape: axes.map(\.size)))
     }

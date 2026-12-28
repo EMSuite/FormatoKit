@@ -288,19 +288,20 @@ For each format FormatoKit reads: what RosettaSciIO 049e7d70 maps into `metadata
 applies it) against what `AcquisitionMetadata` (`.rosettaSciIO` convention) or the reader's own signal metadata exposes. **R** = read and pinned to
 RosettaSciIO; **N** = RosettaSciIO maps it, the file can carry it, FormatoKit does not read it; **-** = RosettaSciIO maps nothing for this format
 (or the file does not carry it); **L** = read by the consumer's rule and labelled `unvalidated`; **P** = RosettaSciIO maps nothing,
-read and pinned to another published reader (pyEELSMODEL for the Velox EELS collection angle). EMPAD and MIB have no `AcquisitionMetadata`: their
-RosettaSciIO `metadata` is returned whole on the signal (pinned, `docs/parity.md` rows above). The 4D HDF5 (py4DSTEM EMD 1.0) reader has no
+read and pinned to another published reader (pyEELSMODEL for the Velox EELS collection angle). MIB has no `AcquisitionMetadata`; its
+RosettaSciIO `metadata` is returned whole on the signal, as EMPAD's is (pinned, `docs/parity.md` rows above). `EMPADReader.acquisition` adds the high
+tension, nominal camera length and exposure of an EMPAD header (4DSTEM-Studio#585), which RosettaSciIO does not map. The 4D HDF5 (py4DSTEM EMD 1.0) reader has no
 RosettaSciIO plugin to compare with: its calibrations are the file's (`R/Q_pixel_size`, `probe_semiangle`), not acquisition metadata.
 
 | Field | DM | MRC (FEI 128 B) | TIFF FEI SEM | TIFF Velox | EMD Velox | EMPAD | MIB |
 |---|---|---|---|---|---|---|---|
-| beam energy | R | - | R | R | R | - | - |
+| beam energy | R | - | R | R | R | L | - |
 | magnification | R | R | - | L | R | - | - |
-| camera length | R | - | - | R | R | - | - |
+| camera length | R | - | - | R | R | L | - |
 | convergence angle | R (EELS signal) | - | - | - | L (EELS SI) | - | - |
 | collection angle | R (EELS signal) | - | - | - | P (EELS SI) | - | - |
 | dwell time | R (image, CL, EELS scan) | - | R | L | L | - | R |
-| exposure time | R (image, EELS) | R | - | L | R | - | - |
+| exposure time | R (image, EELS) | R | - | L | R | L | - |
 | microscope | R | - | R | R (`InstrumentClass`) | R (`InstrumentClass`) | - | - |
 | detector | L | - | L | L | L | - | - |
 | date, time | R | - | R | L | R (time zone: the Mac's) | R | R |
@@ -338,7 +339,7 @@ it, as every other value the kit reads from that stream. The binned frame pixel
 are out of scope: the kit refuses those branches by name. The Velox `.emd` reader reads each stage coordinate alone since 0.3.1.
 
 **Still missing at 0.3.1.** (1) Array-valued DM tags (CCD read area, binning pair): the kit's tag maps are scalar (the pixel size pair is read since, above, from a DM image object and a GMS TIFF's tag 65027 stream:
-`dm(numbers:strings:)` still loses it, and an unequal pair on a CL signal has no `Detector.pixel_size`, where RosettaSciIO keeps the tuple). (2) DM signal-group tag names are matched in DM's own spelling, not slug-equivalent; a differently spelled tag is missed (checking needs a real vendor file). (3) RosettaSciIO's other TIFF vendor mappings (JEOL SightX, Zeiss SEM, TVIPS): refused by name. (4) Probe area: mapped by none of the compared plugins. (5) EMPAD and MIB have no `AcquisitionMetadata` (their RosettaSciIO `metadata` is returned on the signal, pinned). (6) 4D HDF5 / EMD 1.0: no RosettaSciIO plugin to compare with.
+`dm(numbers:strings:)` still loses it, and an unequal pair on a CL signal has no `Detector.pixel_size`, where RosettaSciIO keeps the tuple). (2) DM signal-group tag names are matched in DM's own spelling, not slug-equivalent; a differently spelled tag is missed (checking needs a real vendor file). (3) RosettaSciIO's other TIFF vendor mappings (JEOL SightX, Zeiss SEM, TVIPS): refused by name. (4) Probe area: mapped by none of the compared plugins. (5) MIB has no `AcquisitionMetadata` (its RosettaSciIO `metadata` is returned on the signal, pinned). (6) 4D HDF5 / EMD 1.0: no RosettaSciIO plugin to compare with.
 
 ## Image readers (round 4)
 

@@ -167,3 +167,37 @@ private func temporaryPair() throws -> URL {
     try Data("<root><raw_file filename='capture.raw'/><scan_parameters mode='acquire'><series_count>3</series_count></scan_parameters><scan_parameters mode='search'><series_count>6</series_count></scan_parameters></root>".utf8).write(to: series)
     #expect(try EMPADReader(path: series.path).signal.array.shape == [6, 128, 128])
 }
+
+/// A header in the layout of the public EMPAD 1.2.2 scans (Zenodo 23890861: 256 x 256, 6.9018 nm, factor 0.72, 300 kV), on the 3 x 2 raw file.
+private let microscopeHeader = """
+    <root name="acquisition_8"><timestamp timestamp="1707088940.029813" isoformat="2024-02-04T18:22:20.029813"/>\
+    <software_version>1.2.2  (2021-08-20)</software_version><raw_file filename="scan_x3_y2.raw"/><exposure_time>1</exposure_time>\
+    <scan_parameters mode="search"><scan_resolution_y>128</scan_resolution_y><scan_resolution_x>128</scan_resolution_x></scan_parameters>\
+    <scan_parameters mode="acquire"><scan_resolution_y>2</scan_resolution_y><scan_resolution_x>3</scan_resolution_x></scan_parameters>\
+    <iom_measurements><full_scan_field_of_view><scale_factor>0.72</scale_factor><x>6.901836157950612e-09</x><y>6.901836157950612e-09</y>\
+    </full_scan_field_of_view><nominal_camera_length>0.4575</nominal_camera_length><high_voltage_state>True</high_voltage_state>\
+    <high_voltage>300000.0</high_voltage></iom_measurements></root>
+    """
+
+/// 4DSTEM-Studio#585. Red before: no reading of the voltage.
+@Test func empadHeaderGivesTheScanStepAndTheVoltage() throws {
+    let dir = try temporaryPair()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let xml = dir.appendingPathComponent("acquisition_8.xml")
+    func read(_ replaced: String = "", _ by: String = "") throws -> EMPADReader {
+        try Data((replaced.isEmpty ? microscopeHeader : microscopeHeader.replacingOccurrences(of: replaced, with: by)).utf8).write(to: xml)
+        return try EMPADReader(path: xml.path, preferScanResolution: true)
+    }
+    let file = try read()
+    // RosettaSciIO 0.16.0 on this header: 6.901836157950612e-09 / 0.72 / 3 m.
+    for axis in file.signal.axes.prefix(2) {
+        #expect(abs(axis.scale - 3.195294517569728) < 1e-12 && axis.units == "nm" && axis.navigate)
+    }
+    #expect(file.acquisition.highTensionKV?.value == 300 && file.acquisition.cameraLengthMM?.value == 457.5)
+    #expect(file.acquisition.exposureS?.value == 0.001 && file.acquisition.acquired?.value == "2024-02-04 18:22:20")
+    #expect(try read(">True<", ">False<").acquisition.highTensionKV == nil, "the high tension is off")
+    for bad in ["", "0", "-300000", "nan", "0x10", "1e999", "high"] {
+        #expect(try read("300000.0", bad).acquisition.highTensionKV == nil, "\(bad)")
+    }
+    #expect(try EMPADReader(rawPath: dir.appendingPathComponent("scan_x3_y2.raw").path).acquisition.isEmpty)
+}
