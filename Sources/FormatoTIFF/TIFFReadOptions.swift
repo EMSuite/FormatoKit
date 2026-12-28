@@ -29,8 +29,14 @@ public nonisolated struct TIFFReadOptions: Sendable, Equatable {
     /// or disagreeing calibration leaves the default axes and adds the metadata entry `FormatoKit.policy.velox_calibration`.
     public var veloxCalibration: Bool
 
-    public init(vendorBranches: TIFFVendorBranches = .refuse, veloxCalibration: Bool = false) {
+    /// Read every length unit an ImageJ or Fiji file names (nm, pm, Å, µm however it is spelled, their reciprocals), as `TIFFAppImage`
+    /// does (TIFFImageJUnit.swift). RosettaSciIO reads the scale but keeps only the unit "micron", so the default (false) leaves the
+    /// others without a unit, as it does.
+    public var imageJUnits: Bool
+
+    public init(vendorBranches: TIFFVendorBranches = .refuse, veloxCalibration: Bool = false, imageJUnits: Bool = false) {
         self.vendorBranches = vendorBranches
         self.veloxCalibration = veloxCalibration
+        self.imageJUnits = imageJUnits
     }
 }

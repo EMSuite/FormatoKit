@@ -5,7 +5,7 @@ the index is rewritten in the same commit (CI runs `index.py --check`). A regene
 commit, with the reason and a CHANGELOG line.
 
 One row per tracked file under `Tests/*/Fixtures/`: its size, the script under `tools/` that writes it (or *copied*),
-and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1082 files.
+and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1114 files.
 
 The generators run in the one Python environment of `tools/requirements.txt` (`tools/README.md`). The tests never run
 Python: they read these committed files, so `swift test` needs none of it.
@@ -989,6 +989,38 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoTIFFTests/Fixtures/image-readers/velox-refused-xml.tif` | 339 B | `tools/acq-metadata/generate.py` | planted; pins RosettaSciIO 049e7d70 and the consumer's readers |
 | `FormatoTIFFTests/Fixtures/image-readers/velox-xml-only.tif` | 309 B | `tools/acq-metadata/generate.py` | planted; pins RosettaSciIO 049e7d70 and the consumer's readers |
 | `FormatoTIFFTests/Fixtures/image-readers/velox-zero-x.tif` | 303 B | `tools/acq-metadata/generate.py` | planted; pins RosettaSciIO 049e7d70 and the consumer's readers |
+| `FormatoTIFFTests/Fixtures/layouts/colour-table-u8.tif` | 3.6 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/deflate-f32-pred3-be.tif` | 2.3 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/deflate-f32.tif` | 4.2 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/deflate-f64-pred3.tif` | 2.4 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/deflate-i16-pred2.tif` | 503 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/deflate-old-u8.tif` | 1.1 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/deflate-rgb8-pred2.tif` | 470 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/deflate-u16-pred2-be.tif` | 638 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/deflate-u16-pred2.tif` | 637 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/grey-ramp-u8.tif` | 3.6 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/ij-inch.tif` | 264 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/ij-micro-escaped.tif` | 264 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/ij-micron-resaved-72-dpi.tif` | 264 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/ij-micron.tif` | 264 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/ij-nm-resaved-72-dpi.tif` | 264 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/ij-nm-rows-pm.tif` | 280 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/ij-nm.tif` | 264 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/ij-pixel.tif` | 264 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/ij-reciprocal.tif` | 264 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/packbits-u16-be.tif` | 4.1 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/packbits-u8.tif` | 658 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/pins.json` | 8.2 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/stack-deflate.tif` | 1.6 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/stack-tiled.tif` | 18.7 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/tiled-deflate-f32-pred3.tif` | 2.9 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/tiled-deflate-u16-pred2-be.tif` | 905 B | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/tiled-f32-be.tif` | 12.3 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/tiled-lzw-u16-pred2.tif` | 1.1 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/tiled-one.tif` | 3.2 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/tiled-packbits-u8.tif` | 2.4 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/tiled-rgb8.tif` | 9.3 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/tiled-u16.tif` | 6.2 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
 | `FormatoTIFFTests/Fixtures/lzw/f32-gms.tif` | 6.0 KB | `tools/tiff-lzw/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10 |
 | `FormatoTIFFTests/Fixtures/lzw/f32-pred3-be.tif` | 2.9 KB | `tools/tiff-lzw/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10 |
 | `FormatoTIFFTests/Fixtures/lzw/f32-pred3.tif` | 2.9 KB | `tools/tiff-lzw/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10 |

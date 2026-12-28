@@ -5,7 +5,8 @@
 //        codes MSB first, 9 to 12 bits, ClearCode 256, EndOfInformation 257, the code width growing one code early (as
 //        libtiff writes and reads it; tifffile reads through imagecodecs' `lzw_decode`, the same code stream). Predictor 2
 //        (horizontal differencing, section 14) on integer samples and Predictor 3 (floating point, Adobe Photoshop TIFF
-//        Technical Note 3, libtiff's `fpAcc`) are undone row by row. The old-style (pre-6.0, LSB-first) LZW stream, every
+//        Technical Note 3, libtiff's `fpAcc`) are undone row by row. Deflate and PackBits: TIFFInflate.swift. Tiles (section 15) are
+//        decoded a row of tiles at a time and cut to the image. The old-style (pre-6.0, LSB-first) LZW stream, every
 //        other scheme, and a predictor on a sample type it does not apply to are refused in words.
 //
 
@@ -18,8 +19,35 @@ nonisolated enum TIFFCompression {
         let reason: String
     }
 
-    /// The schemes read: 1 (none) and 5 (LZW).
-    static func isRead(_ compression: Int) -> Bool { compression == 1 || compression == 5 }
+    /// The schemes read: 1 (none), 5 (LZW), 8 and 32946 (Deflate) and 32773 (PackBits).
+    static func isRead(_ compression: Int) -> Bool { [1, 5, 8, 32946, 32773].contains(compression) }
+
+    /// What a refusal lists as read.
+    static let readNames = "uncompressed, LZW, Deflate and PackBits TIFF"
+
+    /// The most bytes one stored byte can decode to, rounded up: LZW gives at most 4096 bytes per 12-bit code, Deflate 258 bytes per two
+    /// bits, PackBits 128 bytes per two bytes. A page that claims more than its strips can give is a corrupt header.
+    static func expansion(_ compression: Int) -> Int {
+        switch compression {
+        case 1: 1
+        case 5: 2731
+        case 32773: 64
+        default: 1032
+        }
+    }
+
+    /// The most bytes of decoded rows one read holds: half of physical memory. Zeros compress a thousandfold, so a small file can claim,
+    /// and hold, more than the machine has.
+    private static var mostBytes: Int { Int(clamping: ProcessInfo.processInfo.physicalMemory / 2) }
+
+    private static func name(_ compression: Int) -> String {
+        switch compression {
+        case 1: "uncompressed"
+        case 5: "LZW-compressed"
+        case 32773: "PackBits-compressed"
+        default: "Deflate-compressed"
+        }
+    }
 
     /// The predictors read for a sample of `format` (1 unsigned, 2 signed, 3 float) and `bytes` bytes: 1 always, 2 for
     /// integers, 3 for 16, 32 and 64-bit floats. Nil when read, else the reason.
@@ -35,40 +63,73 @@ nonisolated enum TIFFCompression {
     /// The page's pixels as little-endian bytes, `rows` rows of `rowBytes`: each strip decoded and cut to its rows, the
     /// predictor undone. `strip(i)` returns strip `i`'s stored bytes. With `only`, just the strips that hold those rows are
     /// read and decoded, and the bytes start at the first row of the first of them (`only.lowerBound` rounded down to a
-    /// strip).
+    /// strip). With `tileWidth` the blocks are tiles of that many columns and `rowsPerStrip` rows, numbered along each row of tiles.
     static func decodePage(compression: Int, predictor: Int, rows: Int, rowsPerStrip: Int, width: Int, samples: Int,
-                           bytesPerSample: Int, bigEndian: Bool, strips: Int, only: Range<Int>? = nil,
+                           bytesPerSample: Int, bigEndian: Bool, strips: Int, tileWidth: Int? = nil, only: Range<Int>? = nil,
                            strip: (Int) throws -> Data) throws -> Data {
         let rowBytes = width * samples * bytesPerSample
         let stripCount = (rows + rowsPerStrip - 1) / rowsPerStrip
-        guard strips >= stripCount else { throw Failure(reason: "it has fewer strips than its rows need") }
+        let across = tileWidth.map { (width + $0 - 1) / $0 } ?? 1
+        guard strips / across >= stripCount else { throw Failure(reason: "it has fewer \(tileWidth == nil ? "strips" : "tiles") than its rows need") }
         let wanted = only.map { $0.clamped(to: 0..<rows) } ?? 0..<rows
         guard !wanted.isEmpty else { return Data() }
         let stripRange = (wanted.lowerBound / rowsPerStrip) ..< ((wanted.upperBound - 1) / rowsPerStrip + 1)
         let firstRow = stripRange.lowerBound * rowsPerStrip
-        var page = Data(capacity: (min(rows, stripRange.upperBound * rowsPerStrip) - firstRow) * rowBytes)
-        for s in stripRange {
-            let stripRows = min(rowsPerStrip, rows - s * rowsPerStrip)
-            let need = stripRows * rowBytes
-            let stored = try strip(s)
+        let pageBytes = (min(rows, stripRange.upperBound * rowsPerStrip) - firstRow) * rowBytes
+        guard pageBytes <= mostBytes else { throw Failure(reason: "its pixels take \(pageBytes) bytes, more than half of this device's memory") }
+
+        /// One strip or tile of `blockRows` rows of `blockWidth` pixels.
+        func block(_ index: Int, rows blockRows: Int, width blockWidth: Int) throws -> Data {
+            let (need, overflow) = (blockWidth * samples * bytesPerSample).multipliedReportingOverflow(by: blockRows)
+            let stored = try strip(index)
+            // Before anything of the claimed size is allocated.
+            guard !overflow, need <= mostBytes, need / expansion(compression) <= stored.count else {
+                throw Failure(reason: "a \(tileWidth == nil ? "strip" : "tile") of its \(name(compression)) pixels holds \(stored.count) bytes, too few for its rows")
+            }
             var decoded: Data
             switch compression {
             case 1: decoded = stored
             case 5: decoded = try lzwDecode(stored, expected: need)
+            case 8, 32946: decoded = try inflate(stored, expected: need)
+            case 32773: decoded = try unpackBits(stored, expected: need)
             default: throw Failure(reason: "its pixels are compressed with scheme \(compression), which is not read")
             }
             guard decoded.count >= need else {
-                throw Failure(reason: "a strip of its LZW-compressed pixels decodes to \(decoded.count) bytes where its rows need \(need)")
+                throw Failure(reason: "a \(tileWidth == nil ? "strip" : "tile") of its \(name(compression)) pixels decodes to \(decoded.count) bytes where its rows need \(need)")
             }
             if decoded.count > need { decoded = decoded.prefix(need) }
             if predictor == 3 {
                 // The floating-point predictor yields host-order (little-endian) values whatever the file's byte order.
-                floatingPointUndo(&decoded, rows: stripRows, width: width, samples: samples, bytes: bytesPerSample)
+                floatingPointUndo(&decoded, rows: blockRows, width: blockWidth, samples: samples, bytes: bytesPerSample)
             } else {
                 if bigEndian && bytesPerSample > 1 { swapElements(&decoded, bytes: bytesPerSample) }
-                if predictor == 2 { horizontalUndo(&decoded, rows: stripRows, width: width, samples: samples, bytes: bytesPerSample) }
+                if predictor == 2 { horizontalUndo(&decoded, rows: blockRows, width: blockWidth, samples: samples, bytes: bytesPerSample) }
             }
-            page.append(decoded)
+            return decoded
+        }
+
+        guard let tileWidth else {
+            var page = Data(capacity: pageBytes)
+            for s in stripRange { page.append(try block(s, rows: min(rowsPerStrip, rows - s * rowsPerStrip), width: width)) }
+            return page
+        }
+        // A tile is stored whole, also where it reaches past the image's right or bottom edge.
+        let pixelBytes = samples * bytesPerSample
+        var page = Data(count: pageBytes)
+        for s in stripRange {
+            let top = (s - stripRange.lowerBound) * rowsPerStrip, inside = min(rowsPerStrip, rows - s * rowsPerStrip)
+            for column in 0..<across {
+                let tile = try block(s * across + column, rows: rowsPerStrip, width: tileWidth)
+                let left = column * tileWidth, take = min(tileWidth, width - left) * pixelBytes
+                tile.withUnsafeBytes { from in
+                    page.withUnsafeMutableBytes { to in
+                        for y in 0..<inside {
+                            let line = UnsafeRawBufferPointer(rebasing: from[y * tileWidth * pixelBytes ..< y * tileWidth * pixelBytes + take])
+                            to.baseAddress?.advanced(by: (top + y) * rowBytes + left * pixelBytes).copyMemory(from: line.baseAddress!, byteCount: take)
+                        }
+                    }
+                }
+            }
         }
         return page
     }

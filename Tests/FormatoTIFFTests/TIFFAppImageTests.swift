@@ -22,11 +22,18 @@ import FormatoTIFF
 
     /// Cases where the kit differs from the consumer's reader on purpose (header comment of TIFFAppImage): a tag whose value
     /// lies outside the file is `truncated` here, absent in the consumer's lazy walker; LZW is decoded here (FormatoKit#90),
-    /// so the planted LZW file, whose strip is plain bytes, is refused as corrupt LZW, not as compressed.
+    /// so the planted LZW file, whose strip is plain bytes, is refused as corrupt LZW, not as compressed. PackBits and tiles are
+    /// decoded here too (FormatoKit#6): the planted files, plain bytes under those tags, are refused for what they hold.
     static let documentedDifferences: [String: TIFFAppImage.Refusal] = [
         "tag-value-outside-file": .truncated,
         "compressed-lzw": .sampleFormat("LZW-compressed pixels are corrupt (code 482 before it is defined)"),
+        "compressed-packbits": .sampleFormat("PackBits-compressed pixels are corrupt (a run ends past the strip)"),
+        "compressed-and-tiled": .tiled,
+        "tiled": .sampleFormat("a tile of uncompressed pixels holds 12 bytes, too few for rows"),
     ]
+
+    /// ImageJ files whose unit the consumer's reader dropped and the kit reads (TIFFImageJUnit.swift): everything but the axes is equal.
+    static let calibratedHere: Set<String> = ["imagej-nm"]
 
     static func bits(_ axis: TIFFAppImage.Axis?) -> [String: String]? {
         axis.map { ["origin": String($0.origin.bitPattern, radix: 16), "scale": String($0.scale.bitPattern, radix: 16), "units": $0.units] }
@@ -66,11 +73,11 @@ import FormatoTIFF
             #expect(image.notes == app["notes"] as? [String], "\(name) notes")
             #expect(image.source == app["source"] as? String, "\(name) source")
             #expect(image.fileName == name + ".tif", "\(name)")
-            for (axis, key) in [(image.x, "x"), (image.y, "y")] {
+            for (axis, key) in [(image.x, "x"), (image.y, "y")] where !Self.calibratedHere.contains(name) {
                 #expect(Self.bits(axis) == app[key] as? [String: String], "\(name) \(key)")
             }
         }
-        #expect(read == 102 && refused == 45)
+        #expect(read == 102 && refused == 42)
     }
 
     @Test func testDocumentedDifferenceFromTheConsumersWalker() throws {
@@ -78,13 +85,15 @@ import FormatoTIFF
         #expect(Self.pin("tag-value-outside-file")["error"] == nil)
         #expect(throws: TIFFAppImage.Refusal.truncated) { try TIFFAppImage.read(path: Self.path("tag-value-outside-file")) }
         #expect(Self.pin("compressed-lzw")["error"] as? String == "compressed(scheme: 5)")
-        #expect(throws: Self.documentedDifferences["compressed-lzw"]!) { try TIFFAppImage.read(path: Self.path("compressed-lzw")) }
+        for name in ["compressed-lzw", "compressed-packbits", "tiled", "compressed-and-tiled"] {
+            #expect(throws: Self.documentedDifferences[name]!) { try TIFFAppImage.read(path: Self.path(name)) }
+        }
     }
 
     @Test func testRefusalsAreTypedAndWorded() throws {
         let expected: [String: TIFFAppImage.Refusal] = [
             "not-tiff-letters": .notTIFF, "too-short": .notTIFF, "ifd-offset-outside": .truncated, "second-page": .multiPage,
-            "imagej-stack-images": .multiPage, "compressed-packbits": .compressed(scheme: 32773), "tiled": .tiled,
+            "imagej-stack-images": .multiPage, "compressed-and-tiled": .tiled,
             "rgb-unequal-blue-row1-col2": .unequalChannels(row: 1, column: 2), "bigtiff-II": .sampleFormat("BigTIFF"),
             "white-is-zero": .sampleFormat("1 sample(s) per pixel, photometric 0, planar 1"), "huge-width-overflow": .truncated,
         ]
@@ -92,7 +101,7 @@ import FormatoTIFF
             #expect(throws: refusal) { try TIFFAppImage.read(path: Self.path(name)) }
             #expect(!refusal.reason.isEmpty && refusal.reason.hasSuffix("."), "\(name)")
         }
-        #expect(TIFFAppImage.Refusal.compressed(scheme: 32773).reason == "its pixels are compressed (scheme 32773); only uncompressed and LZW-compressed TIFF is read.")
+        #expect(TIFFAppImage.Refusal.compressed(scheme: 32773).reason == "its pixels are compressed (scheme 32773); only uncompressed, LZW, Deflate and PackBits TIFF is read.")
         #expect(TIFFAppImage.Note.render == "8-bit render, not counts")
         #expect(TIFFAppImage.Note.veloxUnvalidated == "scale as Velox stores it (BinaryResult/PixelSize), not checked against a calibration standard")
         #expect(TIFFAppImage.Note.veloxStoredScale == TIFFAppImage.Note.veloxUnvalidated)
@@ -173,8 +182,9 @@ import FormatoTIFF
             #expect(throws: TIFFAppImage.Refusal.self, "\(name)") { try TIFFAppImage.read(path: Self.path(name)) }
             #expect((try? TIFFSignals(path: Self.path(name)).signal(series: 0)) != nil, "\(name)")
         }
-        // ImageJ's "nm" is uncalibrated in both; "micron" is "µm" in both.
-        #expect(try TIFFAppImage.read(path: Self.path("imagej-nm")).x == nil && Self.signalAxes("imagej-nm").width.units == "")
+        // ImageJ's "nm" is a unit here and none in TIFFSignals (RosettaSciIO keeps the scale alone); "micron" is "µm" in both.
+        #expect(try TIFFAppImage.read(path: Self.path("imagej-nm")).x == TIFFAppImage.Axis(origin: 0, scale: 0.25, units: "nm"))
+        #expect(try Self.signalAxes("imagej-nm").width.units == "" && Self.signalAxes("imagej-nm").width.scale == 0.25)
         #expect(try TIFFAppImage.read(path: Self.path("imagej-micron")).x?.units == "µm" && Self.signalAxes("imagej-micron").width.units == "µm")
     }
 }

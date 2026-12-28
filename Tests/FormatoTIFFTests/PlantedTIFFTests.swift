@@ -111,8 +111,15 @@ import FormatoCore
         #expect(s.data.doubles() == [0, 1, 2, 3, 10, 11, 12, 13, 20, 21, 22, 23])
     }
 
+    /// Tiles are read since FormatoKit#6: a 2 x 2 image in one 16 x 16 tile of zeros, as planted-truth.json records tifffile's reading.
+    @Test func testATileLargerThanItsImageIsCutToIt() throws {
+        let s = try load("tiled.tif")
+        #expect(s.data.shape == [2, 2] && s.data.dataType == .uint8)
+        #expect(s.data.doubles() == [0, 0, 0, 0])
+    }
+
     @Test func testRefusalsAreNamed() {
-        for (name, word) in [("tiled.tif", "tiled"), ("strip-past-end.tif", "strip")] {
+        for (name, word) in [("strip-past-end.tif", "strip")] {
             let error = #expect(throws: (any Error).self, "\(name)") { _ = try TIFFSignals(path: Self.dir.appendingPathComponent(name).path) }
             #expect(error.map { "\($0)".lowercased().contains(word) } == true, "\(name): \(String(describing: error))")
         }
