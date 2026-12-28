@@ -272,6 +272,8 @@ do {
     check(listed.map(\.name) == ["MSA"] && listed[0].refusal == nil && back.data == spectrum.data, "HSPYReader.experiments, readStored")
     let lazy: FormatoLazySignal = try HSPYReader.read(url: streamed, experiment: "map")
     check(lazy.array.shape == [2, 4] && FormatoLoader.sniff(path: streamed.path) == .hyperSpy, "HSPYReader.read, sniff .hspy")
+    let store = tests.appendingPathComponent("FormatoHSPYTests/Fixtures/zspy/scan.zspy")
+    check(try HSPYReader.read(url: store).array.shape == [3, 4, 16, 16] && FormatoLoader.sniff(path: store.path) == .hyperSpy, "HSPYReader.read, sniff .zspy")
 } catch { check(false, "FormatoHSPY: \(error)") }
 check(FormatoLoader.sniff(path: velox) == .veloxEMD && FormatoLoader.sniff(path: msa) == .msa, "FormatoLoader.sniff")
 do {

@@ -78,6 +78,22 @@ private func path(_ relative: String) -> String { tests.appendingPathComponent(r
     }
 }
 
+@Test func sniffsAndLoadsZSPYFiles() throws {
+    let folder = "FormatoHSPYTests/Fixtures/zspy/"
+    // A zip archive and a folder; other bytes under .zspy, and no file, are unknown.
+    for (name, shape) in [("map", [3, 4, 20]), ("scan", [3, 4, 16, 16])] {
+        #expect(FormatoLoader.sniff(path: path(folder + name + ".zspy")) == .hyperSpy)
+        let signals = try FormatoLoader.load(path: path(folder + name + ".zspy"))
+        #expect(try signals.map { try $0.get().array.shape } == [shape])
+    }
+    let text = FileManager.default.temporaryDirectory.appendingPathComponent("loader-\(UUID().uuidString).zspy")
+    defer { try? FileManager.default.removeItem(at: text) }
+    try Data("text".utf8).write(to: text)
+    #expect(FormatoLoader.sniff(path: text.path) == .unknown && FormatoLoader.sniff(path: text.path + "x.zspy") == .unknown)
+    // A refused experiment is its failure; two are refused only when their data is read.
+    #expect(try FormatoLoader.load(path: path(folder + "refusals.zspy")).map { (try? $0.get()) == nil }.filter { $0 }.count == 7)
+}
+
 @Test func sniffsAndLoadsTIAFiles() throws {
     let folder = "FormatoTIATests/Fixtures/public/old/"
     #expect(FormatoLoader.sniff(path: path(folder + "64x64_diffraction_acquire_1.ser")) == .tia)

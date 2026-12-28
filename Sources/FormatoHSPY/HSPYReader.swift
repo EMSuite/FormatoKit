@@ -1,6 +1,7 @@
 //
 //  HSPYReader.swift
-//  Role: read a HyperSpy file (.hspy) the way RosettaSciIO 0.14.0's `rsciio.hspy.file_reader` reads it
+//  Role: read a HyperSpy file (.hspy, or .zspy, the same layout in a Zarr store: `HSPYStore`) the way RosettaSciIO reads it: 0.14.0's
+//        `rsciio.hspy.file_reader` and 0.16.0's `rsciio.zspy.file_reader`
 //        (rsciio/_hierarchical.py `HierarchicalReader.read`, `group2signaldict`, `_group2dict`), pinned exact by pin H4
 //        (tools/hspy-reader): the files HyperSpy 2.5.0 writes (gzip and shuffle, HyperSpy's chunks, lists as `_list_<key>`
 //        datasets, layout 3.3), exspy's own example of layout 3.0, and the files `HSPYWriter` writes.
@@ -32,15 +33,15 @@ public nonisolated enum HSPYReader {
     /// The experiments of the HyperSpy file at `url` that hold data, in the file's order: each one's title, signal type,
     /// shape, stored type and axes, or why `read` refuses it. No data is read.
     /// - Throws: `HSPYError` for a file that is not HyperSpy's, of a layout older than 1.2, or without an experiment;
-    ///   `HDF5FileError` for the file itself.
+    ///   `HDF5FileError` for the file itself, `FormatoReadError` for a .zspy file.
     public static func experiments(url: URL) throws -> [HSPYExperiment] {
-        let reader = try HDF5Reader(url: url)
+        let reader = try store(url)
         var listed: [HSPYExperiment] = []
         for name in try experimentNames(reader, file: formatoDisplayFileName(url.path)) {
             let group = HSPYLayout.experimentsPath + "/" + name
             // One experiment the reader cannot take is listed with its refusal; the others are still listed.
             let stated = (try? statedTitle(reader, group)) ?? name, type = (try? statedSignalType(reader, group)) ?? ""
-            let shape = (try? reader.datasetInfo(group + "/data").shape) ?? []
+            let shape = (try? reader.storedArray(group + "/data").shape) ?? []
             do {
                 let found = try inspect(reader, name)
                 listed.append(HSPYExperiment(name: name, title: stated, signalType: type, shape: shape, dataType: found.dataType,
@@ -48,7 +49,7 @@ public nonisolated enum HSPYReader {
             } catch let refusal as HSPYError {
                 listed.append(HSPYExperiment(name: name, title: stated, signalType: type, shape: shape, dataType: nil, axes: [],
                                              refusal: refusal))
-            } catch let error as HDF5FileError {
+            } catch where error is HDF5FileError || error is FormatoReadError {
                 listed.append(HSPYExperiment(name: name, title: stated, signalType: type, shape: shape, dataType: nil, axes: [],
                                              refusal: .unreadable(experiment: name, reason: error.localizedDescription)))
             }
@@ -58,9 +59,9 @@ public nonisolated enum HSPYReader {
 
     /// The experiment `experiment` (a group name from `experiments(url:)`; nil for the first) as a lazy signal: the axes and
     /// the metadata tree now, the data a hyperslab at a time from the file, at its stored type (`FormatoLazyArray.read`).
-    /// - Throws: `HSPYError` for what is refused, `HDF5FileError` for the file.
+    /// - Throws: `HSPYError` for what is refused, `HDF5FileError` for the file; `FormatoReadError` for a .zspy file.
     public static func read(url: URL, experiment: String? = nil) throws -> FormatoLazySignal {
-        let reader = try HDF5Reader(url: url)
+        let reader = try store(url)
         let file = formatoDisplayFileName(url.path)
         let names = try experimentNames(reader, file: file)
         let name: String
@@ -76,7 +77,7 @@ public nonisolated enum HSPYReader {
         try readTree(reader, group: group + "/metadata", prefix: "", file: file, into: &metadata, depth: 0)
         if try isBefore3(formatVersion(reader, file: file)) { metadata = movedBefore3(metadata, file: file) }
         let stated = try statedTitle(reader, group), type = try statedSignalType(reader, group)
-        let array = HSPYDataArray(reader: reader, path: group + "/data", dataType: found.dataType, shape: found.shape)
+        let array = try reader.lazyArray(group + "/data", dataType: found.dataType, shape: found.shape)
         return FormatoLazySignal(title: stated, signalType: type, axes: found.axes, metadata: metadata, array: array)
     }
 
@@ -94,9 +95,24 @@ public nonisolated enum HSPYReader {
 
     // MARK: The file
 
+    /// A .zspy file is a Zarr store, a folder or a zip archive; every other is HDF5.
+    private static func store(_ url: URL) throws -> any HSPYStore {
+        isZarrStore(path: url.path) ? try ZarrStore(url: url) : try HDF5Reader(url: url)
+    }
+
+    /// Whether `path` is a folder, or starts as a zip archive does: with an entry, or with the end record of an empty archive that was
+    /// filled later.
+    package static func isZarrStore(path: String) -> Bool {
+        var isFolder: ObjCBool = false
+        if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue { return true }
+        guard let handle = FileHandle(forReadingAtPath: path) else { return false }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: 2)) == Data("PK".utf8)
+    }
+
     /// RosettaSciIO's `get_format_version`: the root's `file_format_version`, else "1.0" for a file with `Experiments` and
     /// "2.0" for one with `Analysis`; a file with none of them is not HyperSpy's.
-    static func formatVersion(_ reader: HDF5Reader, file: String) throws -> String {
+    static func formatVersion(_ reader: any HSPYStore, file: String) throws -> String {
         if try reader.attributeNames(of: "/").contains("file_format_version") {
             switch try reader.attribute("file_format_version", of: "/") {
             case .text(let text): return text
@@ -110,7 +126,7 @@ public nonisolated enum HSPYReader {
     }
 
     /// The group names under `/Experiments` that hold `data`, in the file's order; the layout version checked first.
-    static func experimentNames(_ reader: HDF5Reader, file: String) throws -> [String] {
+    static func experimentNames(_ reader: any HSPYStore, file: String) throws -> [String] {
         let version = try formatVersion(reader, file: file)
         let parts = version.split(separator: ".").map { Int($0) }
         guard parts.count >= 2, let major = parts[0], let minor = parts[1] else { throw HSPYError.unsupportedVersion(version) }
@@ -186,7 +202,7 @@ public nonisolated enum HSPYReader {
     }
 
     /// Everything `read` refuses, checked without reading data: ragged, the stored type, the rank, the axes.
-    static func inspect(_ reader: HDF5Reader, _ name: String) throws -> Inspected {
+    static func inspect(_ reader: any HSPYStore, _ name: String) throws -> Inspected {
         let group = HSPYLayout.experimentsPath + "/" + name
         let attributes = group + "/attributes"
         if try reader.exists(attributes), try reader.attributeNames(of: attributes).contains("ragged"),
@@ -197,19 +213,13 @@ public nonisolated enum HSPYReader {
         let oldRaggedShapes = try reader.exists(group + "/ragged_shapes")
         if raggedShapes || oldRaggedShapes { throw HSPYError.raggedSignal(experiment: name) }
         let dataPath = group + "/data"
-        let info = try reader.datasetInfo(dataPath)
-        let dataType: FormatoDataType
-        switch info.type {
+        let stored = try reader.storedArray(dataPath), shape = stored.shape, dataType: FormatoDataType
+        switch stored.type {
         case .numeric(let type): dataType = type
-        case .unsupported("float16"): dataType = .float32                // read widened, exactly (HDF5Reader.readDataset)
-        case .unsupported("vlen"): throw HSPYError.raggedSignal(experiment: name)
-        case .unsupported("compound"):
-            if try reader.compoundMemberNames(of: dataPath) == ["r", "i"] { throw HSPYError.complexData(experiment: name) }
-            throw HSPYError.unsupportedStoredType(experiment: name, type: "compound")
-        case .unsupported(let type): throw HSPYError.unsupportedStoredType(experiment: name, type: type)
-        case .string: throw HSPYError.unsupportedStoredType(experiment: name, type: "string")
+        case .ragged: throw HSPYError.raggedSignal(experiment: name)
+        case .complex: throw HSPYError.complexData(experiment: name)
+        case .other(let type): throw HSPYError.unsupportedStoredType(experiment: name, type: type)
         }
-        let shape = info.shape
         guard (1...4).contains(shape.count) else { throw HSPYError.unsupportedRank(shape.count) }
         let axes = try shape.indices.map { try axis($0, size: shape[$0], reader, experiment: name) }
         return Inspected(dataType: dataType, shape: shape, axes: axes)
@@ -217,7 +227,7 @@ public nonisolated enum HSPYReader {
 
     /// `axis-<index>` of the experiment, as RosettaSciIO reads the group's attributes ("_None_" is None) and HyperSpy builds a
     /// uniform axis from them (scale 1 and offset 0 when absent).
-    static func axis(_ index: Int, size: Int, _ reader: HDF5Reader, experiment: String) throws -> FormatoAxis {
+    static func axis(_ index: Int, size: Int, _ reader: any HSPYStore, experiment: String) throws -> FormatoAxis {
         let path = HSPYLayout.experimentsPath + "/" + experiment + "/axis-\(index)"
         guard try reader.exists(path), try reader.kind(of: path) == .group else {
             throw HSPYError.invalidAxis(experiment: experiment, index: index, reason: "the file has no axis-\(index) group")
@@ -257,17 +267,17 @@ public nonisolated enum HSPYReader {
     }
 
     /// `metadata.General.title`, "" when absent or `__unnamed__` (RosettaSciIO's `group2signaldict`).
-    static func statedTitle(_ reader: HDF5Reader, _ group: String) throws -> String {
+    static func statedTitle(_ reader: any HSPYStore, _ group: String) throws -> String {
         let text = try textAttribute(reader, "title", of: group + "/metadata/General") ?? ""
         return text == "__unnamed__" ? "" : text
     }
 
     /// `metadata.Signal.signal_type`, "" when absent.
-    static func statedSignalType(_ reader: HDF5Reader, _ group: String) throws -> String {
+    static func statedSignalType(_ reader: any HSPYStore, _ group: String) throws -> String {
         try textAttribute(reader, "signal_type", of: group + "/metadata/Signal") ?? ""
     }
 
-    static func textAttribute(_ reader: HDF5Reader, _ name: String, of path: String) throws -> String? {
+    static func textAttribute(_ reader: any HSPYStore, _ name: String, of path: String) throws -> String? {
         guard try reader.exists(path), try reader.attributeNames(of: path).contains(name) else { return nil }
         guard let found = try text(reader.attribute(name, of: path)), found != "_None_" else { return nil }
         return found
@@ -283,7 +293,7 @@ public nonisolated enum HSPYReader {
 
     /// RosettaSciIO's `_group2dict` of `group`, flattened into `metadata` under `prefix`: the attributes by name, then the
     /// members by name (a `_list_<key>` dataset or `_list_<N>_<key>` group as a list of text, any other group as a branch).
-    static func readTree(_ reader: HDF5Reader, group: String, prefix: String, file: String, into metadata: inout FormatoMetadata,
+    static func readTree(_ reader: any HSPYStore, group: String, prefix: String, file: String, into metadata: inout FormatoMetadata,
                          depth: Int) throws {
         guard depth <= 64 else { throw HDF5FileError.limitExceeded("metadata nests deeper than 64 below \(group)") }
         guard try reader.exists(group), try reader.kind(of: group) == .group else { return }
@@ -308,9 +318,8 @@ public nonisolated enum HSPYReader {
             case .dataset:
                 // `_list_<key>`: a list HyperSpy stored as a dataset; only a list of text is kept.
                 guard name.hasPrefix("_list_") else { continue }
-                let info = try reader.datasetInfo(path)
-                guard info.shape.count == 1, case .string = info.type else { continue }
-                add(String(name.dropFirst("_list_".count)), .texts(try reader.readStrings(path)), path)
+                guard let texts = try reader.texts(path) else { continue }
+                add(String(name.dropFirst("_list_".count)), .texts(texts), path)
             case .group:
                 if name.hasPrefix("_list_") {
                     if let texts = try listGroup(reader, path) { add(listKey(name), .texts(texts), path) }
@@ -325,7 +334,7 @@ public nonisolated enum HSPYReader {
 
     /// An attribute's value as RosettaSciIO returns it, when a `FormatoValue` holds it: text ("_None_" is None, left out), a
     /// number (a real, or an integer as a float64) or h5py's bool; arrays and other types are left out.
-    static func plainValue(_ reader: HDF5Reader, _ name: String, of path: String) throws -> FormatoValue? {
+    static func plainValue(_ reader: any HSPYStore, _ name: String, of path: String) throws -> FormatoValue? {
         let stored: HDF5AttributeValue
         do {
             stored = try reader.attribute(name, of: path)
@@ -340,16 +349,14 @@ public nonisolated enum HSPYReader {
         case .text(let text): return text == "_None_" ? nil : .text(text)
         case .real(let real): return .number(real)
         case .integer(let integer):
-            // h5py's bool is a one-byte enumeration, which `attribute` reads as the integers 0 and 1.
-            if try reader.attributeTypeFacts(name, of: path).typeClass == 8 { return .flag(integer != 0) }
-            return .number(Double(integer))
+            return try reader.isFlag(name, of: path) ? .flag(integer != 0) : .number(Double(integer))
         case .texts, .integers, .reals: return nil
         }
     }
 
     /// The items of a `_list_<N>_<key>` group in RosettaSciIO's order (sorted by name), when every item is text and the group
     /// holds nothing else; nil otherwise (a list FormatoValue cannot hold).
-    static func listGroup(_ reader: HDF5Reader, _ path: String) throws -> [String]? {
+    static func listGroup(_ reader: any HSPYStore, _ path: String) throws -> [String]? {
         guard try reader.children(of: path).isEmpty else { return nil }
         var texts: [String] = []
         for name in try reader.attributeNames(of: path) {

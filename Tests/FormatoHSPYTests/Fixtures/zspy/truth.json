@@ -1,0 +1,1854 @@
+{
+ "versions": {
+  "rosettasciio": "0.16.0",
+  "zarr": "2.18.7",
+  "numcodecs": "0.15.2",
+  "zstandard": "0.26.0",
+  "zstd": "1.6.0",
+  "numpy": "2.5.5"
+ },
+ "files": [
+  {
+   "file": "map.zspy",
+   "sha256": "55960ba195fb8385b9c3d3cbf4bce031516ab51a87a288773e43157eca76b3ca",
+   "experiments": [
+    {
+     "name": "Karte µ-Å",
+     "title": "Karte µ/Å",
+     "signal_type": "EDS_TEM",
+     "dtype": "uint16",
+     "shape": [
+      3,
+      4,
+      20
+     ],
+     "data_sha256": "a8d72c08627f696bb770c0c81b860fb9fe39431f253147819d0326bebe92c7bf",
+     "axes": [
+      {
+       "name": "y",
+       "size": 3,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 4,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 20,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "Acquisition_instrument.TEM.beam_energy",
+       "type": "number",
+       "value": "0x1.9000000000000p+7"
+      },
+      {
+       "key": "Acquisition_instrument.TEM.live",
+       "type": "flag",
+       "value": true
+      },
+      {
+       "key": "Acquisition_instrument.TEM.Stage.tilt_alpha",
+       "type": "number",
+       "value": "-0x1.8800000000000p+3"
+      },
+      {
+       "key": "Acquisition_instrument.TEM.Stage.z",
+       "type": "number",
+       "value": "0x1.56e1fc2f8f359p-997"
+      },
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "Karte µ/Å"
+      },
+      {
+       "key": "Odd.large",
+       "type": "number",
+       "value": "0x1.0000000000001p+53"
+      },
+      {
+       "key": "Odd.least",
+       "type": "number",
+       "value": "-inf"
+      },
+      {
+       "key": "Odd.most",
+       "type": "number",
+       "value": "inf"
+      },
+      {
+       "key": "Odd.nan",
+       "type": "number",
+       "value": "nan"
+      },
+      {
+       "key": "Odd.third",
+       "type": "number",
+       "value": "0x1.5555555555555p-2"
+      },
+      {
+       "key": "Sample.none",
+       "type": "texts",
+       "value": []
+      },
+      {
+       "key": "Sample.description",
+       "type": "text",
+       "value": "Å\n\"µ\" 😀"
+      },
+      {
+       "key": "Sample.elements",
+       "type": "texts",
+       "value": [
+        "Al",
+        "Ünobtainium",
+        ""
+       ]
+      },
+      {
+       "key": "Sample.xray_lines",
+       "type": "texts",
+       "value": [
+        "Al_Ka"
+       ]
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": "EDS_TEM"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "scan.zspy",
+   "sha256": "",
+   "experiments": [
+    {
+     "name": "scan",
+     "title": "scan",
+     "signal_type": "electron_diffraction",
+     "dtype": "uint16",
+     "shape": [
+      3,
+      4,
+      16,
+      16
+     ],
+     "data_sha256": "6fd042a6d116fdafce93bba805867ffad4d8b880f057a468dcb57e887c038d56",
+     "axes": [
+      {
+       "name": "y",
+       "size": 3,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 4,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 16,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 16,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "scan"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": "electron_diffraction"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "large.zspy",
+   "sha256": "dacca7b8e009d2fd51ae69c822f02e9eb7663aca155a7cc0a897abb6ba1886ce",
+   "experiments": [
+    {
+     "name": "scan",
+     "title": "scan",
+     "signal_type": "electron_diffraction",
+     "dtype": "uint16",
+     "shape": [
+      3,
+      4,
+      16,
+      16
+     ],
+     "data_sha256": "6fd042a6d116fdafce93bba805867ffad4d8b880f057a468dcb57e887c038d56",
+     "axes": [
+      {
+       "name": "y",
+       "size": 3,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 4,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 16,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 16,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "scan"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": "electron_diffraction"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "codecs.zspy",
+   "sha256": "52dc5c064b5b96a4d4a4c413927e86635abff8c21a6f4063050049132ccd1395",
+   "experiments": [
+    {
+     "name": "big f2",
+     "title": "big f2",
+     "signal_type": "",
+     "dtype": "float32",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "9925999375f6ec283ac6deb933eb97775e626d43a2d2768465b817e500dc6de0",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "big f2"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "big f4",
+     "title": "big f4",
+     "signal_type": "",
+     "dtype": "float32",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "a6636a35f20cbf6f15946ea5dbbc9ac57680ea1fc249d6f74f3a7226c9f5abf5",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "big f4"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "big f8",
+     "title": "big f8",
+     "signal_type": "",
+     "dtype": "float64",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "bc68ac75b01606554a8f2b59ea9b1638087ee699cf47722a9a777dc41c181b42",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "big f8"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "big i2",
+     "title": "big i2",
+     "signal_type": "",
+     "dtype": "int16",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "9873bc83a788d940768c48ae093ccb30ccbd42395a0ce7bec6dc8b22e0484526",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "big i2"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "big i4",
+     "title": "big i4",
+     "signal_type": "",
+     "dtype": "int32",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "8bb827def766b4e14597d3407e80ede9937ea6558a8023cdaa73471628e8f795",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "big i4"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "big u2",
+     "title": "big u2",
+     "signal_type": "",
+     "dtype": "uint16",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "537fe3475764d87d66ec5ea1b68da90f6a6d05e73873bd4b887bcb57bc458cf6",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "big u2"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "big u8",
+     "title": "big u8",
+     "signal_type": "",
+     "dtype": "uint64",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "adbe0c854dec850bf3ad6c33c00fa6808a19bdce20874c8079ee2945ccbb191d",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "big u8"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "byte i1",
+     "title": "byte i1",
+     "signal_type": "",
+     "dtype": "int8",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "ad9945638e1615eca825f59ac6104b965b5987bf2b8b6a5e2882577b75488af8",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "byte i1"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "byte u1",
+     "title": "byte u1",
+     "signal_type": "",
+     "dtype": "uint8",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "857008e7936bc4f7a72fdc1c414fff4300841b00f3311c4ce6bdfa3c8c2d9d62",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "byte u1"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "line",
+     "title": "line",
+     "signal_type": "",
+     "dtype": "uint32",
+     "shape": [
+      400
+     ],
+     "data_sha256": "8f186f0ff45eb5b3a5fc178e1480e33e98dbd6dd8364d3c073543fb0a6aa0922",
+     "axes": [
+      {
+       "name": null,
+       "size": 400,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "line"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "little f2",
+     "title": "little f2",
+     "signal_type": "",
+     "dtype": "float32",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "9925999375f6ec283ac6deb933eb97775e626d43a2d2768465b817e500dc6de0",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "little f2"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "little f4",
+     "title": "little f4",
+     "signal_type": "",
+     "dtype": "float32",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "a6636a35f20cbf6f15946ea5dbbc9ac57680ea1fc249d6f74f3a7226c9f5abf5",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "little f4"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "little f8",
+     "title": "little f8",
+     "signal_type": "",
+     "dtype": "float64",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "bc68ac75b01606554a8f2b59ea9b1638087ee699cf47722a9a777dc41c181b42",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "little f8"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "little i2",
+     "title": "little i2",
+     "signal_type": "",
+     "dtype": "int16",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "9873bc83a788d940768c48ae093ccb30ccbd42395a0ce7bec6dc8b22e0484526",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "little i2"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "little i4",
+     "title": "little i4",
+     "signal_type": "",
+     "dtype": "int32",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "8bb827def766b4e14597d3407e80ede9937ea6558a8023cdaa73471628e8f795",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "little i4"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "little i8",
+     "title": "little i8",
+     "signal_type": "",
+     "dtype": "int64",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "c4f7da6d6f69e44c6c8e8c2bcb45e6f0781c38e854f8931be3d9d4ae26d916c9",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "little i8"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "little u2",
+     "title": "little u2",
+     "signal_type": "",
+     "dtype": "uint16",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "537fe3475764d87d66ec5ea1b68da90f6a6d05e73873bd4b887bcb57bc458cf6",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "little u2"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "little u4",
+     "title": "little u4",
+     "signal_type": "",
+     "dtype": "uint32",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "71181341201b0617b4c29b5c1ce0cbeb2e2ff9b8157643e84bdfd89ec2c3cc5c",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "little u4"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "little u8",
+     "title": "little u8",
+     "signal_type": "",
+     "dtype": "uint64",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "adbe0c854dec850bf3ad6c33c00fa6808a19bdce20874c8079ee2945ccbb191d",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "little u8"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "lz4",
+     "title": "lz4",
+     "signal_type": "",
+     "dtype": "uint32",
+     "shape": [
+      3,
+      400
+     ],
+     "data_sha256": "0e3bee00ecfb69753975bcf1c4de5a6e32c6c00d1edda1e7812635c06012f64d",
+     "axes": [
+      {
+       "name": null,
+       "size": 3,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 400,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "lz4"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "lz4 blocks",
+     "title": "lz4 blocks",
+     "signal_type": "",
+     "dtype": "uint32",
+     "shape": [
+      5,
+      4000
+     ],
+     "data_sha256": "68ac3832df4e1f4861d4a119a78e388eec15bfacaf2a0515f2756f837669065e",
+     "axes": [
+      {
+       "name": null,
+       "size": 5,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 4000,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "lz4 blocks"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "lz4hc bits",
+     "title": "lz4hc bits",
+     "signal_type": "",
+     "dtype": "uint32",
+     "shape": [
+      3,
+      400
+     ],
+     "data_sha256": "0e3bee00ecfb69753975bcf1c4de5a6e32c6c00d1edda1e7812635c06012f64d",
+     "axes": [
+      {
+       "name": null,
+       "size": 3,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 400,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "lz4hc bits"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "noise",
+     "title": "noise",
+     "signal_type": "",
+     "dtype": "uint16",
+     "shape": [
+      2,
+      3,
+      12,
+      40
+     ],
+     "data_sha256": "4c0bdeae9da916b27078d2a19abf79525e77a67884636084adb5d31d054e5854",
+     "axes": [
+      {
+       "name": "y",
+       "size": 2,
+       "scale": "0x1.999999999999ap-4",
+       "offset": "-0x0.0p+0",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": "x",
+       "size": 3,
+       "scale": "0x1.999999999999ap-3",
+       "offset": "-0x1.3333333333333p-2",
+       "units": "nm",
+       "navigate": true
+      },
+      {
+       "name": null,
+       "size": 12,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 40,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "noise"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "raw",
+     "title": "raw",
+     "signal_type": "",
+     "dtype": "uint32",
+     "shape": [
+      3,
+      400
+     ],
+     "data_sha256": "0e3bee00ecfb69753975bcf1c4de5a6e32c6c00d1edda1e7812635c06012f64d",
+     "axes": [
+      {
+       "name": null,
+       "size": 3,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 400,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "raw"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "slashes",
+     "title": "slashes",
+     "signal_type": "",
+     "dtype": "uint32",
+     "shape": [
+      3,
+      400
+     ],
+     "data_sha256": "0e3bee00ecfb69753975bcf1c4de5a6e32c6c00d1edda1e7812635c06012f64d",
+     "axes": [
+      {
+       "name": null,
+       "size": 3,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 400,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "slashes"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "stored",
+     "title": "stored",
+     "signal_type": "",
+     "dtype": "uint32",
+     "shape": [
+      3,
+      400
+     ],
+     "data_sha256": "0e3bee00ecfb69753975bcf1c4de5a6e32c6c00d1edda1e7812635c06012f64d",
+     "axes": [
+      {
+       "name": null,
+       "size": 3,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 400,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "stored"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "zstd bits",
+     "title": "zstd bits",
+     "signal_type": "",
+     "dtype": "uint32",
+     "shape": [
+      3,
+      400
+     ],
+     "data_sha256": "0e3bee00ecfb69753975bcf1c4de5a6e32c6c00d1edda1e7812635c06012f64d",
+     "axes": [
+      {
+       "name": null,
+       "size": 3,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 400,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "zstd bits"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "zstd bits odd",
+     "title": "zstd bits odd",
+     "signal_type": "",
+     "dtype": "uint32",
+     "shape": [
+      3,
+      43
+     ],
+     "data_sha256": "fad382adfa84e36895868465422385e7b9198e1201401cc8ead5754c0ea999ff",
+     "axes": [
+      {
+       "name": null,
+       "size": 3,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 43,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "zstd bits odd"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "zstd blocks",
+     "title": "zstd blocks",
+     "signal_type": "",
+     "dtype": "uint32",
+     "shape": [
+      3,
+      400
+     ],
+     "data_sha256": "0e3bee00ecfb69753975bcf1c4de5a6e32c6c00d1edda1e7812635c06012f64d",
+     "axes": [
+      {
+       "name": null,
+       "size": 3,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 400,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "zstd blocks"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    },
+    {
+     "name": "zstd plain",
+     "title": "zstd plain",
+     "signal_type": "",
+     "dtype": "uint32",
+     "shape": [
+      3,
+      400
+     ],
+     "data_sha256": "0e3bee00ecfb69753975bcf1c4de5a6e32c6c00d1edda1e7812635c06012f64d",
+     "axes": [
+      {
+       "name": null,
+       "size": 3,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      },
+      {
+       "name": null,
+       "size": 400,
+       "scale": "0x1.5555555555555p-2",
+       "offset": "0x0.0p+0",
+       "units": "",
+       "navigate": false
+      }
+     ],
+     "metadata": [
+      {
+       "key": "General.title",
+       "type": "text",
+       "value": "zstd plain"
+      },
+      {
+       "key": "Signal.signal_type",
+       "type": "text",
+       "value": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "refusals.zspy",
+   "sha256": "96fce05cb3e627e19c755bd9897bed603e4920ddbb1047e7394672024de1c4c6",
+   "refusals": {
+    "bent": "nonUniformAxis",
+    "bool": "unsupportedStoredType",
+    "complex": "complexData",
+    "delta": "unreadable",
+    "fortran": "unreadable",
+    "ragged": "raggedSignal",
+    "zlib": "unreadable",
+    "blosclz": "read",
+    "inner zlib": "read"
+   }
+  }
+ ],
+ "frames": 48
+}

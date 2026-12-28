@@ -1,0 +1,208 @@
+//
+//  ZSPYTests.swift
+//  HyperSpy's .zspy files (FormatoKit#193) that RosettaSciIO 0.16.0 wrote with zarr 2.18.7 and numcodecs 0.15.2
+//  (tools/zspy/make_fixtures.py), against its own reading of them: title, signal type, axes, metadata and data of every experiment.
+//  A zip archive, a folder, an archive with 64-bit records; every number type in both byte orders; every packing Blosc uses that is
+//  read here; chunks without a file; what is refused, by name; and files damaged here.
+//  Red before: a .zspy file was `.unknown`.
+//
+
+import Foundation
+import Testing
+import FormatoCore
+import FormatoHDF5
+@testable import FormatoHSPY
+
+enum ZSPYPin {
+    struct Truth: Decodable { var versions: [String: String]; var files: [HSPYTruthFile]; var frames: Int }
+
+    static let folder = HSPYGolden.fixtures.appendingPathComponent("zspy")
+    static func url(_ name: String) -> URL { folder.appendingPathComponent(name + ".zspy") }
+    static func load() throws -> Truth {
+        try JSONDecoder().decode(Truth.self, from: Data(contentsOf: folder.appendingPathComponent("truth.json")))
+    }
+
+    static func experiment(_ file: String) throws -> HSPYTruthExperiment {
+        try #require(load().files.first { $0.file == file + ".zspy" }?.experiments?.first)
+    }
+}
+
+struct ZSPYTests {
+    @Test func theTruthIsPinned() throws {
+        let truth = try ZSPYPin.load()
+        #expect(truth.versions == ["rosettasciio": "0.16.0", "zarr": "2.18.7", "numcodecs": "0.15.2", "zstandard": "0.26.0", "zstd": "1.6.0",
+                                   "numpy": "2.5.5"])
+        #expect(truth.files.map(\.file) == ["map.zspy", "scan.zspy", "large.zspy", "codecs.zspy", "refusals.zspy"])
+        #expect(truth.files.map { $0.experiments?.count } == [1, 1, 1, 30, nil])
+    }
+
+    @Test(arguments: ["map", "scan", "large", "codecs"])
+    func everyStoreReadsAsRosettaSciIOReadsIt(_ name: String) throws {
+        let entry = try #require(ZSPYPin.load().files.first { $0.file == name + ".zspy" })
+        try HSPYReaderPin.expect(ZSPYPin.url(name), entry)
+    }
+
+    @Test(arguments: ["map", "scan", "codecs"])
+    func aPartIsTheSamePartOfTheWhole(_ name: String) throws {
+        let url = ZSPYPin.url(name)
+        for experiment in try HSPYReader.experiments(url: url) {
+            let array = try HSPYReader.read(url: url, experiment: experiment.name).array, shape = array.shape
+            let whole = try array.read(start: shape.map { _ in 0 }, count: shape)
+            // The middle, the last element, a part as wide as a chunk that starts inside one, and nothing.
+            let parts = [shape.map { ($0 / 3, ($0 + 1) / 2) }, shape.map { ($0 - 1, 1) }, shape.map { ($0 > 3 ? 1 : 0, min($0 - 1, 3)) },
+                         shape.map { (0, $0) }.dropLast() + [(1, 2)], shape.map { ($0 - 1, 0) }]
+            for part in parts {
+                let start = part.map(\.0), count = part.map(\.1)
+                #expect(try array.read(start: start, count: count) == whole.slab(start: start, count: count), "\(experiment.name) \(part)")
+            }
+        }
+    }
+
+    @Test func eachRefusalIsNamed() throws {
+        let url = ZSPYPin.url("refusals"), cases = try #require(ZSPYPin.load().files.last?.refusals)
+        let listed = try HSPYReader.experiments(url: url)
+        #expect(listed.map(\.name) == cases.keys.sorted())
+        for experiment in listed { #expect(experiment.refusal.map(HSPYReaderPin.caseName) ?? "read" == cases[experiment.name], "\(experiment.name)") }
+        for (name, what) in [("delta", "the filter delta"), ("fortran", "Fortran order"), ("zlib", "the compressor zlib")] {
+            let refusal = listed.first { $0.name == name }?.refusal?.errorDescription
+            #expect(refusal?.contains(what) == true, "\(name): \(refusal ?? "")")
+            #expect(throws: FormatoReadError.self) { try HSPYReader.read(url: url, experiment: name) }
+        }
+        for (name, what) in [("blosclz", "BloscLZ"), ("inner zlib", "zlib")] {
+            #expect(throws: FormatoReadError.unsupported("The data in refusals.zspy is compressed with \(what), which FormatoKit does not read.")) {
+                try HSPYReader.readStored(url: url, experiment: name)
+            }
+        }
+        #expect(throws: FormatoReadError.unsupported("v3.zspy is a Zarr store of format 3, which HyperSpy does not write.")) {
+            try HSPYReader.experiments(url: ZSPYPin.url("v3"))
+        }
+        #expect(throws: FormatoReadError.unsupported(".zgroup in packed.zspy is compressed or encrypted by zip, which FormatoKit does not read.")) {
+            try HSPYReader.experiments(url: ZSPYPin.url("packed"))
+        }
+    }
+
+    /// Another program's null is what HyperSpy spells "_None_".
+    @Test func aNullIsNoValue() throws {
+        let dir = try hspyScratchDirectory(); defer { try? FileManager.default.removeItem(at: dir) }
+        let name = "Experiments/scan/axis-2/.zattrs"
+        let json = try String(contentsOf: ZSPYPin.url("scan").appendingPathComponent(name), encoding: .utf8)
+        #expect(json.components(separatedBy: "\"_None_\"").count == 3)
+        let url = try scan(in: dir, name, Data(json.replacingOccurrences(of: "\"_None_\"", with: "null").utf8))
+        #expect(try HSPYReader.read(url: url).axes == HSPYReader.read(url: ZSPYPin.url("scan")).axes)
+    }
+
+    // MARK: Damaged files
+
+    /// A copy of the folder store whose file `name` holds `bytes`, or is gone.
+    private func scan(in dir: URL, _ name: String, _ bytes: Data?) throws -> URL {
+        let url = dir.appendingPathComponent(UUID().uuidString + ".zspy"), file = url.appendingPathComponent(name)
+        try FileManager.default.copyItem(at: ZSPYPin.url("scan"), to: url)
+        try FileManager.default.removeItem(at: file)
+        try bytes?.write(to: file)
+        return url
+    }
+
+    @Test func aDamagedFolderIsNamedNotRead() throws {
+        let dir = try hspyScratchDirectory(); defer { try? FileManager.default.removeItem(at: dir) }
+        let chunk = "Experiments/scan/data/0/0/0/0", header = "Experiments/scan/data/.zarray"
+        let good = try Data(contentsOf: ZSPYPin.url("scan").appendingPathComponent(chunk))
+        var long = good
+        long[4] = 0xFF                                                  // the decoded size
+        for bytes in [Data(), good.prefix(15), good.prefix(good.count - 1), good + [0], long] {
+            let url = try scan(in: dir, chunk, bytes)
+            let message = bytes.isEmpty ? "\(chunk) in \(url.lastPathComponent) is damaged."
+                : "Part 0/0/0/0 of the data in \(url.lastPathComponent) is damaged."
+            #expect(throws: FormatoReadError.unsupported(message), "\(bytes.count) bytes") { try HSPYReader.readStored(url: url) }
+            // The chunks beside it still read.
+            #expect(try HSPYReader.read(url: url).array.read(start: [2, 2, 0, 0], count: [1, 2, 16, 16]).bytes.contains { $0 != 0 })
+        }
+        let json = try #require(String(data: Data(contentsOf: ZSPYPin.url("scan").appendingPathComponent(header)), encoding: .utf8))
+        let headers = [("\"zarr_format\": 2", "\"zarr_format\": 1"), ("\"chunks\"", "\"chunk\""), ("\"shape\"", "\"shap\""), ("{", "["),
+                       ("            2,\n", "            0,\n"), ("        2,\n", "        0,\n"), ("        3,\n", "        -3,\n")]
+        var changed = 0
+        for (old, new) in headers where json.contains(old) {
+            changed += 1
+            let url = try scan(in: dir, header, Data(json.replacingOccurrences(of: old, with: new).utf8))
+            let refusal = try HSPYReader.experiments(url: url)[0].refusal?.errorDescription
+            #expect(refusal?.contains("Experiments/scan/data/.zarray in \(url.lastPathComponent) is damaged.") == true, "\(new): \(refusal ?? "")")
+        }
+        #expect(changed == 6)
+        // Without a compressor a chunk is as long as its elements.
+        let start = try #require(json.range(of: "{\n        \"blocksize\"")?.lowerBound), end = try #require(json.range(of: "},")?.upperBound)
+        let plain = try scan(in: dir, header, Data(json.replacingCharacters(in: start ..< end, with: "null,").utf8))
+        #expect(throws: FormatoReadError.unsupported("Part 0/0/0/0 of the data in \(plain.lastPathComponent) is damaged.")) {
+            try HSPYReader.readStored(url: plain)
+        }
+        // Sizes no memory holds: refused, not tried.
+        for (old, new) in [("        16,\n", "        9223372036854775807,\n"), ("        2,\n", "        4611686018427387904,\n")] {
+            let url = try scan(in: dir, header, Data(json.replacingOccurrences(of: old, with: new).utf8))
+            #expect(try HSPYReader.experiments(url: url)[0].refusal?.errorDescription?.contains("impossible size") == true, "\(new)")
+        }
+        #expect(throws: HSPYError.self) { try HSPYReader.experiments(url: scan(in: dir, ".zgroup", nil)) }
+        #expect(throws: FormatoReadError.self) { try HSPYReader.experiments(url: scan(in: dir, ".zattrs", Data("{".utf8))) }
+    }
+
+    @Test func aDamagedArchiveIsNamedNotRead() throws {
+        let dir = try hspyScratchDirectory(); defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("a.zspy")
+        let good = try Data(contentsOf: ZSPYPin.url("map"))
+        try good.prefix(good.count - 30).write(to: url)
+        #expect(throws: FormatoReadError.unsupported("a.zspy is not a zip archive, or it is cut off.")) { try HSPYReader.experiments(url: url) }
+        // An archive of nothing, and a file that is none.
+        try (Data("PK\u{5}\u{6}".utf8) + Data(count: 18)).write(to: url)
+        #expect(throws: HSPYError.notHyperSpyFile("a.zspy")) { try HSPYReader.experiments(url: url) }
+        try Data("text".utf8).write(to: url)
+        #expect(throws: HDF5FileError.self) { try HSPYReader.experiments(url: url) }
+        // Bytes changed one at a time in the list of files: an error or the file's values, never a crash.
+        let source = try Data(contentsOf: ZSPYPin.url("large"))
+        for at in stride(from: source.count - 900, to: source.count, by: 7) {
+            var bytes = source
+            bytes[at] ^= 0xFF
+            try bytes.write(to: url)
+            _ = try? HSPYReader.readStored(url: url)
+        }
+    }
+
+    // MARK: Zstandard
+
+    /// The frames of the reference library with what they hold: its SHA-256.
+    private func frames() throws -> [(frame: Data, size: Int, sha256: String)] {
+        let all = try Data(contentsOf: ZSPYPin.folder.appendingPathComponent("frames.bin"))
+        var at = 0, frames: [(Data, Int, String)] = []
+        while at < all.count {
+            let head = all.subdata(in: at ..< at + 40)
+            let lengths = head.withUnsafeBytes { ($0.littleEndian(UInt32.self, at: 0), $0.littleEndian(UInt32.self, at: 4)) }
+            at += 40
+            frames.append((all.subdata(in: at ..< at + Int(lengths.0)), Int(lengths.1), head[8...].map { String(format: "%02x", $0) }.joined()))
+            at += Int(lengths.0)
+        }
+        return frames
+    }
+
+    private func decoded(_ frame: Data, room: Int, _ decoder: ZstandardDecoder) -> Data? {
+        var out = Data(count: room)
+        let count = frame.withUnsafeBytes { source in out.withUnsafeMutableBytes { decoder.decompress(source, into: $0) } }
+        return count.map { out.prefix($0) }
+    }
+
+    @Test func zstandardFramesDecodeToWhatWasPacked() throws {
+        let frames = try frames(), decoder = ZstandardDecoder()
+        #expect(try frames.count == ZSPYPin.load().frames && frames.count == 48)
+        for (n, (frame, size, sha256)) in frames.enumerated() {
+            #expect(decoded(frame, room: size, decoder).map(HSPYGolden.sha256) == sha256, "frame \(n), \(size) bytes")
+            // Room to spare takes the wide copies up to the end; too little is refused.
+            #expect(decoded(frame, room: size + 100, decoder).map(HSPYGolden.sha256) == sha256, "frame \(n), \(size) bytes")
+            #expect(decoded(frame, room: size - 1, decoder) == nil, "frame \(n)")
+            #expect(decoded(frame + [0], room: size, decoder) == nil, "frame \(n)")
+            for cut in [1, 2, 3, frame.count / 2, frame.count - 5] where cut > 0 && cut < frame.count {
+                #expect(decoded(frame.prefix(frame.count - cut), room: size, decoder)?.count != size, "frame \(n), \(cut) cut off")
+            }
+        }
+        // One stored block of 5 bytes in a frame that names its size.
+        let frame = Data([0x28, 0xB5, 0x2F, 0xFD, 0x20, 5, 0x29, 0, 0] + Array("bytes".utf8))
+        #expect(decoded(frame, room: 5, decoder) == Data("bytes".utf8))
+        var wrong = frame
+        wrong[5] = 6
+        #expect(decoded(wrong, room: 6, decoder) == nil)
+    }
+}

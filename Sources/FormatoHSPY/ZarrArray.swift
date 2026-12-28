@@ -1,0 +1,239 @@
+//
+//  ZarrArray.swift
+//  Role: one array of a Zarr store, format 2 (`.zarray` and its chunks), read a part at a time: only the chunks the part touches are
+//        opened, and of a Blosc chunk only the blocks it touches are decoded, side by side on every core.
+//        HyperSpy packs up to 100 MB of patterns into a chunk, so a single pattern must not cost a whole one.
+//        A chunk without a file holds the array's fill value. Not read: filters, chunks in Fortran order, other compressors.
+//        Tests: ZSPYTests.
+//
+
+import Foundation
+import FormatoCore
+
+nonisolated struct ZarrArray: FormatoLazyArray {
+    /// What `.zarray` says.
+    struct Header: Equatable {
+        var shape: [Int], chunks: [Int]
+        /// NumPy's name of the element type (`<u2`), "" for a record.
+        var dtype: String
+        /// Nil for chunks stored as they are.
+        var compressor: String?
+        var filters: [String]
+        var fill: JSONValue
+        var isFortran: Bool
+        /// Between a chunk's numbers in its name.
+        var separator: String
+
+        init?(_ json: JSONValue) {
+            guard json["zarr_format"] == .integer(2), let shape = json["shape"]?.integers, let chunks = json["chunks"]?.integers,
+                  chunks.count == shape.count, shape.allSatisfy({ $0 >= 0 }), chunks.allSatisfy({ $0 > 0 }) else { return nil }
+            self.shape = shape
+            self.chunks = chunks
+            dtype = json["dtype"]?.text ?? ""
+            func id(_ codec: JSONValue) -> String { codec["id"]?.text ?? "an unnamed codec" }
+            switch json["compressor"] ?? .null {
+            case .null: compressor = nil
+            case let codec: compressor = id(codec)
+            }
+            if case .list(let codecs)? = json["filters"] { filters = codecs.map(id) } else { filters = [] }
+            fill = json["fill_value"] ?? .null
+            isFortran = json["order"]?.text == "F" && shape.count > 1
+            separator = json["dimension_separator"]?.text ?? "."
+        }
+    }
+
+    let shape: [Int]
+    let dataType: FormatoDataType
+    private let files: ZarrFiles
+    /// The array's folder in the store and the name of the store's file, for errors.
+    private let path: String
+    private let store: String
+    private let header: Header
+    private let stored: FormatoDataType
+    private let isSwapped: Bool
+    private let fill: [UInt8]
+    private let chunkBytes: Int
+    /// Most decoded chunks held at once, in bytes, when one is not already more.
+    private static let budget = 128 << 20
+
+    init(files: ZarrFiles, path: String, store: String, header: Header) throws {
+        func refuse(_ what: String) -> FormatoReadError { .unsupported("The data in \(store) is stored \(what), which FormatoKit does not read.") }
+        guard let element = ZarrArray.element(header.dtype) else { throw FormatoReadError.unsupportedDataType("\(path) in \(store)") }
+        guard header.filters.isEmpty else { throw refuse("behind the filter \(header.filters[0])") }
+        guard !header.isFortran else { throw refuse("in Fortran order") }
+        guard header.compressor == nil || header.compressor == "blosc" else { throw refuse("with the compressor \(header.compressor ?? "")") }
+        self.files = files
+        self.path = path
+        self.store = store
+        self.header = header
+        shape = header.shape
+        stored = element.stored
+        dataType = element.given
+        isSwapped = element.isSwapped
+        guard (try? FormatoArray.elementCount(shape)) != nil, let elements = try? FormatoArray.elementCount(header.chunks),
+              elements <= Int.max / stored.byteSize else { throw refuse("at an impossible size") }
+        chunkBytes = elements * stored.byteSize
+        guard let fill = ZarrArray.bytes(of: header.fill, element.stored, isHalf: element.given != element.stored) else {
+            throw refuse("with a fill value of another type")
+        }
+        self.fill = isSwapped ? fill.reversed() : fill
+    }
+
+    /// The type a NumPy name stands for: as stored, as given (float16 as float32), and whether its bytes are in the other order.
+    static func element(_ dtype: String) -> (stored: FormatoDataType, given: FormatoDataType, isSwapped: Bool)? {
+        let types: [String: FormatoDataType] = ["i1": .int8, "u1": .uint8, "i2": .int16, "u2": .uint16, "i4": .int32, "u4": .uint32, "i8": .int64,
+                                                "u8": .uint64, "f2": .uint16, "f4": .float32, "f8": .float64]
+        let name = String(dtype.dropFirst())
+        guard let order = dtype.first, "<>|".contains(order), let type = types[name] else { return nil }
+        return (type, name == "f2" ? .float32 : type, order == ">" && type.byteSize > 1)
+    }
+
+    /// The fill value's bytes, little-endian. An array without one leaves missing chunks open: zeros.
+    private static func bytes(of fill: JSONValue, _ type: FormatoDataType, isHalf: Bool) -> [UInt8]? {
+        func little(_ value: some FixedWidthInteger) -> [UInt8] { withUnsafeBytes(of: value.littleEndian) { Array($0) } }
+        let number: Double
+        switch fill {
+        case .null, .integer(0): return [UInt8](repeating: 0, count: type.byteSize)
+        case .integer(let value):
+            switch type {
+            case .int8, .uint8, .int16, .uint16, .int32, .uint32, .int64, .uint64:
+                guard !isHalf else { return nil }
+                let bytes = little(value), size = type.byteSize
+                return Array(bytes[..<size])
+            default: number = Double(value)
+            }
+        case .real(let value): number = value
+        case .text("NaN"): number = .nan
+        case .text("Infinity"): number = .infinity
+        case .text("-Infinity"): number = -.infinity
+        default: return nil
+        }
+        switch type {
+        case .float32: return little(Float(number).bitPattern)
+        case .float64: return little(number.bitPattern)
+        default: return nil
+        }
+    }
+
+    // MARK: Reading
+
+    /// The part of one chunk that a read asks for.
+    private struct Piece {
+        var name: String
+        /// The first element in the chunk and in the result, and the size of the part.
+        var source: [Int], target: [Int], size: [Int]
+    }
+
+    func read(start: [Int], count: [Int]) throws -> FormatoArray {
+        try FormatoArray.validateSlab(start: start, count: count, shape: shape)
+        var out = try FormatoArray.zeros(count, stored)
+        if !count.contains(0) {
+            let chunks = header.chunks, first = zip(start, chunks).map { $0 / $1 }
+            let last = shape.indices.map { (start[$0] + count[$0] - 1) / chunks[$0] }
+            var index = first, pieces: [Piece] = [], isDone = false
+            let batch = min(max(1, ZarrArray.budget / chunkBytes), 4096)
+            while !isDone {
+                let edge = shape.indices.map { index[$0] * chunks[$0] }
+                let low = zip(start, edge).map { max($0, $1) }
+                let high = shape.indices.map { edge[$0] + min(start[$0] + count[$0] - edge[$0], chunks[$0]) }
+                pieces.append(Piece(name: index.map(String.init).joined(separator: header.separator),
+                                    source: zip(low, edge).map { $0 - $1 }, target: zip(low, start).map { $0 - $1 },
+                                    size: zip(high, low).map { $0 - $1 }))
+                // The next chunk, the last dimension fastest.
+                var axis = shape.count - 1
+                while axis >= 0, index[axis] == last[axis] { index[axis] = first[axis]; axis -= 1 }
+                if axis >= 0 { index[axis] += 1 } else { isDone = true }
+                if isDone || pieces.count == batch {
+                    try FormatoCancellation.check(FormatoCancellation.task)
+                    try out.withUnsafeMutableBytes { try read(pieces, count, into: $0) }
+                    pieces = []
+                }
+            }
+        }
+        if isSwapped { out.swapBytes(ofElements: stored.byteSize) }
+        return try FormatoArray(dataType: dataType, shape: count, bytes: dataType == stored ? out : out.widenedHalves())
+    }
+
+    /// A chunk that is open: its file, and for a compressed one the memory it decodes to.
+    private struct Open: @unchecked Sendable {
+        let file: ZarrFile
+        let blosc: BloscChunk?
+        let memory: UnsafeMutableRawPointer?
+    }
+
+    private func read(_ pieces: [Piece], _ count: [Int], into target: UnsafeMutableRawBufferPointer) throws {
+        guard let out = target.baseAddress else { return }
+        var open: [Open?] = []
+        defer { for chunk in open { chunk?.memory?.deallocate() } }
+        var jobs: [(piece: Int, block: Int)] = []
+        let size = stored.byteSize
+        for piece in pieces {
+            guard let file = try files.file(path + "/" + piece.name) else {
+                open.append(nil)
+                guard fill.contains(where: { $0 != 0 }) else { continue }
+                runs(piece, count) { _, to, length in for byte in to * size ..< (to + length) * size { target[byte] = fill[byte % size] } }
+                continue
+            }
+            guard header.compressor != nil else {
+                guard file.range.count == chunkBytes else { throw damaged(piece) }
+                open.append(Open(file: file, blosc: nil, memory: nil))
+                continue
+            }
+            guard let blosc = BloscChunk(file.bytes), blosc.size == chunkBytes else { throw damaged(piece) }
+            if let compressor = blosc.unreadCompressor {
+                throw FormatoReadError.unsupported("The data in \(store) is compressed with \(compressor), which FormatoKit does not read.")
+            }
+            var isNeeded = [Bool](repeating: false, count: blosc.blocks)
+            runs(piece, count) { from, _, length in
+                for block in from * size / blosc.blockSize ... ((from + length) * size - 1) / blosc.blockSize { isNeeded[block] = true }
+            }
+            jobs += isNeeded.indices.filter { isNeeded[$0] }.map { (open.count, $0) }
+            // Only the pages of the blocks that are decoded are ever touched.
+            open.append(Open(file: file, blosc: blosc, memory: .allocate(byteCount: chunkBytes, alignment: 16)))
+        }
+        let chunks = open, tasks = jobs
+        let failed = UnsafeMutablePointer<Bool>.allocate(capacity: tasks.count)
+        failed.initialize(repeating: false, count: tasks.count)
+        defer { failed.deallocate() }
+        // Every iteration writes its own block, or its own piece, and its own flag.
+        nonisolated(unsafe) let flags = failed, result = out
+        DispatchQueue.concurrentPerform(iterations: tasks.count) { n in
+            let (piece, block) = tasks[n]
+            guard let chunk = chunks[piece], let blosc = chunk.blosc, let memory = chunk.memory else { return }
+            flags[n] = !blosc.decode(block, into: memory, with: ZstandardDecoder())
+        }
+        if let n = tasks.indices.first(where: { failed[$0] }) { throw damaged(pieces[tasks[n].piece]) }
+        DispatchQueue.concurrentPerform(iterations: pieces.count) { n in
+            guard let chunk = chunks[n], let source = chunk.memory.map({ UnsafeRawPointer($0) }) ?? chunk.file.bytes.baseAddress else { return }
+            runs(pieces[n], count) { from, to, length in
+                (result + to * size).copyMemory(from: source + from * size, byteCount: length * size)
+            }
+        }
+    }
+
+    private func damaged(_ piece: Piece) -> FormatoReadError { .unsupported("Part \(piece.name) of the data in \(store) is damaged.") }
+
+    /// Calls `body` with the first element in the chunk, the first in the result, and the length of every run of elements that lie one
+    /// after another in both.
+    private func runs(_ piece: Piece, _ count: [Int], _ body: (Int, Int, Int) -> Void) {
+        var axis = shape.count - 1, length = piece.size[axis]
+        var from = 1, to = 1                                            // the steps of `axis` in the chunk and in the result
+        while axis > 0, piece.size[axis] == header.chunks[axis], piece.size[axis] == count[axis] {
+            from *= header.chunks[axis]
+            to *= count[axis]
+            axis -= 1
+            length *= piece.size[axis]
+        }
+        func walk(_ dimension: Int, _ source: Int, _ target: Int) {
+            guard dimension < axis else {
+                body((source * header.chunks[axis] + piece.source[axis]) * from, (target * count[axis] + piece.target[axis]) * to, length)
+                return
+            }
+            for n in 0 ..< piece.size[dimension] {
+                walk(dimension + 1, source * header.chunks[dimension] + piece.source[dimension] + n,
+                     target * count[dimension] + piece.target[dimension] + n)
+            }
+        }
+        walk(0, 0, 0)
+    }
+}

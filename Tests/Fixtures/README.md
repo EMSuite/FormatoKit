@@ -5,7 +5,7 @@ the index is rewritten in the same commit (CI runs `index.py --check`). A regene
 commit, with the reason and a CHANGELOG line.
 
 One row per tracked file under `Tests/*/Fixtures/`: its size, the script under `tools/` that writes it (or *copied*),
-and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1198 files.
+and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1232 files.
 
 The generators run in the one Python environment of `tools/requirements.txt` (`tools/README.md`). The tests never run
 Python: they read these committed files, so `swift test` needs none of it.
@@ -706,6 +706,40 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoHSPYTests/Fixtures/reader/refused-version-1.1.hspy` | 6.0 KB | `tools/hspy-reader/generate.py` | HyperSpy 2.5.0, RosettaSciIO 0.14.0, exspy 0.3.2, pyxem 0.21.0 |
 | `FormatoHSPYTests/Fixtures/reader/spectrum-f64.hspy` | 22.5 KB | `tools/hspy-reader/generate.py` | HyperSpy 2.5.0, RosettaSciIO 0.14.0, exspy 0.3.2, pyxem 0.21.0 |
 | `FormatoHSPYTests/Fixtures/reader/stack-i32.hspy` | 26.1 KB | `tools/hspy-reader/generate.py` | HyperSpy 2.5.0, RosettaSciIO 0.14.0, exspy 0.3.2, pyxem 0.21.0 |
+| `FormatoHSPYTests/Fixtures/zspy/codecs.zspy` | 327.8 KB | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/frames.bin` | 114.7 KB | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/large.zspy` | 9.7 KB | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/map.zspy` | 29.7 KB | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/packed.zspy` | 6.2 KB | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/refusals.zspy` | 64.0 KB | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/.zattrs` | 63 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/.zgroup` | 24 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/.zmetadata` | 3.5 KB | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/.zgroup` | 24 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/.zattrs` | 48 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/.zgroup` | 24 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/attributes/.zattrs` | 43 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/attributes/.zgroup` | 24 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/axis-0/.zattrs` | 169 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/axis-0/.zgroup` | 24 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/axis-1/.zattrs` | 169 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/axis-1/.zgroup` | 24 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/axis-2/.zattrs` | 194 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/axis-2/.zgroup` | 24 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/axis-3/.zattrs` | 194 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/axis-3/.zgroup` | 24 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/data/.zarray` | 412 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/data/0/0/0/0` | 255 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/data/1/1/0/0` | 204 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/learning_results/.zgroup` | 24 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/metadata/.zgroup` | 24 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/metadata/General/.zattrs` | 23 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/metadata/General/.zgroup` | 24 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/metadata/Signal/.zattrs` | 45 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/metadata/Signal/.zgroup` | 24 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/scan.zspy/Experiments/scan/original_metadata/.zgroup` | 24 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/truth.json` | 36.8 KB | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
+| `FormatoHSPYTests/Fixtures/zspy/v3.zspy/zarr.json` | 80 B | `tools/zspy/make_fixtures.py` | planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0 |
 | `FormatoMIBTests/Fixtures/app-U08-2x2.data.gz` | 10.4 KB | `tools/mib/generate.py` | planted; pins the first consumer's pinned reader (via `tools/mib/app-scaffold.swift`) |
 | `FormatoMIBTests/Fixtures/app-U08-2x2.hdr` | 18 B | `tools/mib/generate.py` | planted; pins the first consumer's pinned reader (via `tools/mib/app-scaffold.swift`) |
 | `FormatoMIBTests/Fixtures/app-U08-2x2.mib.gz` | 2.5 KB | `tools/mib/generate.py` | planted; pins the first consumer's pinned reader (via `tools/mib/app-scaffold.swift`) |

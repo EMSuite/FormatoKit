@@ -258,46 +258,13 @@ private nonisolated struct NPYConvertedArray: FormatoLazyArray {
 
     func read(start: [Int], count: [Int]) throws -> FormatoArray {
         var bytes = try stored.read(start: start, count: count).bytes
-        if swapped {
-            bytes.withUnsafeMutableBytes { raw in
-                switch element.stored.byteSize {
-                case 2: swap(raw, UInt16.self)
-                case 4: swap(raw, UInt32.self)
-                default: swap(raw, UInt64.self)
-                }
-            }
-        }
+        if swapped { bytes.swapBytes(ofElements: element.stored.byteSize) }
         switch element {
         case .plain: break
         case .bool: bytes.withUnsafeMutableBytes { raw in for i in raw.indices where raw[i] != 0 { raw[i] = 1 } }
-        case .half:
-            var wide = try FormatoArray.zeros(count, .float32)
-            wide.withUnsafeMutableBytes { out in
-                bytes.withUnsafeBytes { raw in
-                    for i in 0 ..< raw.count / 2 {
-                        out.storeBytes(of: NPYConvertedArray.single(raw.littleEndian(UInt16.self, at: 2 * i)).littleEndian, toByteOffset: 4 * i, as: UInt32.self)
-                    }
-                }
-            }
-            bytes = wide
+        case .half: bytes = bytes.widenedHalves()
         }
         return try FormatoArray(dataType: dataType, shape: count, bytes: bytes)
-    }
-
-    private func swap<T: FixedWidthInteger>(_ raw: UnsafeMutableRawBufferPointer, _: T.Type) {
-        for at in stride(from: 0, to: raw.count, by: MemoryLayout<T>.size) {
-            raw.storeBytes(of: raw.loadUnaligned(fromByteOffset: at, as: T.self).byteSwapped, toByteOffset: at, as: T.self)
-        }
-    }
-
-    /// The bits of a float16 as the bits of the float32 with the same value.
-    private static func single(_ half: UInt16) -> UInt32 {
-        let sign = UInt32(half & 0x8000) << 16, exponent = UInt32(half >> 10) & 0x1F, fraction = UInt32(half & 0x3FF)
-        switch exponent {
-        case 0: return sign | (Float(fraction) * 0x1p-24).bitPattern
-        case 31: return sign | 0x7F80_0000 | fraction << 13
-        default: return sign | (exponent + 112) << 23 | fraction << 13
-        }
     }
 }
 

@@ -228,7 +228,7 @@ public nonisolated enum HSPYError: Error, Sendable, Equatable, LocalizedError {
         case .slabByteCount(let expected, let found): "The slab holds \(found) bytes where its shape needs \(expected)."
         case .incomplete(let written, let expected): "\(written) of the \(expected) values were written."
         case .finished: "The HyperSpy file was already published or abandoned."
-        case .notHyperSpyFile(let name): "\(name) is an HDF5 file but not a HyperSpy file."
+        case .notHyperSpyFile(let name): "\(name) is not a HyperSpy file."
         case .unsupportedVersion(let version): "HyperSpy file layout \(version) is not read; 1.2 and later are."
         case .noExperiment(let name): "\(name) holds no HyperSpy signal with data."
         case .unknownExperiment(let name): "The HyperSpy file holds no signal named \"\(name)\"."
