@@ -183,7 +183,18 @@ import FormatoHSPY
 
     /// A 256 MiB cube written in 1 MiB slabs from one reused buffer: the footprint grows by a few slabs at most, never by the
     /// cube (a writer that kept its slabs, or a file built in memory, would grow by 256 MiB). FORMATO_HSPY_BIG=1 runs it at 4 GiB.
-    @Test func aLargeCubeIsWrittenHoldingOneSlab() throws {
+    ///
+    /// On the Mac in a process of its own: the footprint is the whole process's, and other suites run beside this one (a full run
+    /// once counted 120 MB of theirs). iPadOS has no such process, so there the test shares its own with the others.
+    #if os(macOS)
+    @Test func aLargeCubeIsWrittenHoldingOneSlab() async {
+        await #expect(processExitsWith: .success) { try HSPYStreamWriterTests.writeALargeCubeHoldingOneSlab() }
+    }
+    #else
+    @Test func aLargeCubeIsWrittenHoldingOneSlab() throws { try Self.writeALargeCubeHoldingOneSlab() }
+    #endif
+
+    static func writeALargeCubeHoldingOneSlab() throws {
         let big = ProcessInfo.processInfo.environment["FORMATO_HSPY_BIG"] != nil
         let rows = big ? 4096 : 256, columns = 256, channels = 2048          // uint16: 256 MiB, or 4 GiB
         let slab = columns * channels * 2
