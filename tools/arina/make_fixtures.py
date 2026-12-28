@@ -9,7 +9,9 @@
 #   wide     3 x 4 scan in two data files (7 + 5 patterns), uint32 behind bitshuffle + LZ4, the scan shape stored by the detector
 #            and one masked pixel (2^32 - 1). Patterns 24 rows x 40 columns, so no axis can be swapped
 #   square   3 x 3 scan, uint16 behind LZ4 (filter 32004), no scan shape stored, and the companion `square.h5` with the scan step
-#   strong   2 x 2 scan, uint32 with a saturation value above 65535 and counts to match: RosettaSciIO wraps them, the kit keeps them
+#   strong   2 x 2 scan, uint32 with a saturation value above 65535, counts to match and a masked pixel: RosettaSciIO wraps them, the
+#            kit keeps them
+#   lines    the patterns of `wide` recorded with two triggers of six images each, no scan shape stored: 2 x 6
 #   stopped  3 x 3 scan of which 5 patterns were written, one of them uncompressed (its filter mask set): the rest read as zeros
 #   plain    2 x 2 scan, uint32 without compression, narrowed to uint16: a data file without chunks, and one with a chunk per pattern
 #   odd      5 patterns without a scan shape: refused until one is given
@@ -48,7 +50,7 @@ def patterns(count, height, width, top, dtype):
     return np.stack(frames).astype(dtype)
 
 
-def write_master(name, links, saturation, patterns, scan=None, mask=None):
+def write_master(name, links, saturation, patterns, scan=None, mask=None, images=None):
     with h5py.File(out / f"{name}_master.h5", "w") as f:
         f["entry/definition"] = b"NXmx"
         detector = f.create_group("entry/instrument/detector")
@@ -56,7 +58,9 @@ def write_master(name, links, saturation, patterns, scan=None, mask=None):
         detector["saturation_value"] = np.int64(saturation)
         detector["detectorSpecific/photon_energy"] = 200000.0
         detector["detectorSpecific/data_collection_date"] = b"2026-02-03T14:50:52.341+01:00"
-        detector["detectorSpecific/ntrigger"] = np.uint64(patterns)
+        detector["detectorSpecific/ntrigger"] = np.uint64(patterns // (images or 1))
+        if images:
+            detector["detectorSpecific/nimages"] = np.uint64(images)
         if mask is not None:
             detector["detectorSpecific/pixel_mask"] = mask
         if scan:
@@ -97,7 +101,9 @@ write("square", square, [0, 9], lz4, 930)
 with h5py.File(out / "square.h5", "w") as f:
     f.create_group("STEM Metadata").attrs["Pixel Size"] = np.array([0.125])
 strong = patterns(4, 16, 16, 100000, np.uint32)
-write("strong", strong, [0, 4], bitshuffle, 1 << 20)
+strong[:, 5, 6] = 0xFFFFFFFF
+write("strong", strong, [0, 4], bitshuffle, 1 << 20, mask=(strong[0] == 0xFFFFFFFF).astype(np.uint32))
+write_master("lines", ["wide_data_000001.h5", "wide_data_000002.h5"], 16656, 12, images=6)
 write("odd", patterns(5, 8, 8, 100, np.uint16), [0, 5], bitshuffle, 930)
 write("zstd", patterns(4, 16, 16, 900, np.uint16), [0, 4], hdf5plugin.Bitshuffle(cname="zstd"), 930)
 plain = patterns(4, 16, 16, 900, np.uint32)

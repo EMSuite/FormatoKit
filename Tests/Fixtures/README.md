@@ -5,7 +5,7 @@ the index is rewritten in the same commit (CI runs `index.py --check`). A regene
 commit, with the reason and a CHANGELOG line.
 
 One row per tracked file under `Tests/*/Fixtures/`: its size, the script under `tools/` that writes it (or *copied*),
-and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1126 files.
+and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1127 files.
 
 The generators run in the one Python environment of `tools/requirements.txt` (`tools/README.md`). The tests never run
 Python: they read these committed files, so `swift test` needs none of it.
@@ -23,6 +23,7 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoArinaTests/Fixtures/crowded_master.h5` | 15.1 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/cut_data_000001.h5` | 6.8 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/cut_master.h5` | 13.6 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoArinaTests/Fixtures/lines_master.h5` | 13.9 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/many_master.h5` | 17.4 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/most_data_000001.h5` | 3.4 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/most_master.h5` | 13.6 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
@@ -41,8 +42,8 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoArinaTests/Fixtures/square_master.h5` | 13.6 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/stopped_data_000001.h5` | 7.6 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/stopped_master.h5` | 13.6 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
-| `FormatoArinaTests/Fixtures/strong_data_000001.h5` | 7.1 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
-| `FormatoArinaTests/Fixtures/strong_master.h5` | 13.6 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoArinaTests/Fixtures/strong_data_000001.h5` | 7.2 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoArinaTests/Fixtures/strong_master.h5` | 13.9 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/sum_data_000001.h5` | 3.4 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/sum_master.h5` | 13.6 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/tera_data_000001.h5` | 3.4 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |

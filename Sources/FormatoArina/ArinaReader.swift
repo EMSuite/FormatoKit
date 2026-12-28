@@ -5,7 +5,8 @@
 //        a square scan when no shape is known, counts stored as uint32 read as uint16, and the scan step from the companion
 //        `<name>.h5`'s "STEM Metadata". The compressed chunks decode in FormatoHDF5 (LZ4Filters.swift).
 //        BEYOND THE REFERENCE: the scan shape the detector stored (`entry/instrument/scanning`, newer firmware), also when the scan
-//        was stopped and the files hold fewer patterns (the rest are zeros), the beam energy, the date and the pixel mask.
+//        was stopped and the files hold fewer patterns (the rest are zeros), or a trigger per scan line (`ntrigger` x `nimages`), the
+//        beam energy, the date and the pixel mask.
 //        DEVIATIONS: uint32 counts stay uint32 when the detector's saturation value does not fit uint16 (or is not stated), where
 //        RosettaSciIO's cast wraps them; the axes are named slow scan first (y, x, qy, qx), the order the frames are stored in; a
 //        link to a data file outside the master's folder is refused.
@@ -52,7 +53,7 @@ public nonisolated enum ArinaError: Error, Sendable, Equatable, LocalizedError {
 public nonisolated struct ArinaReader: Sendable {
     /// How the scan shape was found.
     public enum ScanSource: Sendable, Equatable {
-        /// The detector stored it.
+        /// The detector stored it: its scan, or a trigger per scan line and the images after each.
         case detector
         /// Assumed square, as RosettaSciIO does: right for a square scan only.
         case assumedSquare
@@ -142,9 +143,8 @@ public nonisolated struct ArinaReader: Sendable {
             guard holds([], at: path), let value = try? master.readDataset(path) else { return nil }
             return value.doubles().first
         }
-        func positions(_ name: String) -> Int? {
-            number("/entry/instrument/scanning/" + name).flatMap(Int.init(exactly:)).flatMap { $0 > 0 ? $0 : nil }
-        }
+        func positions(_ path: String) -> Int? { number(path).flatMap(Int.init(exactly:)).flatMap { $0 > 0 ? $0 : nil } }
+        let specific = ArinaReader.detector + "/detectorSpecific"
         let scan: (rows: Int, columns: Int)
         let side = Int(Double(patterns).squareRoot().rounded())
         if let scanShape {
@@ -152,17 +152,21 @@ public nonisolated struct ArinaReader: Sendable {
                 throw ArinaError.scanMismatch(rows: scanShape.rows, columns: scanShape.columns, patterns: patterns)
             }
             (scan, scanSource) = (scanShape, .given)
-        } else if let rows = positions("n_slow"), let columns = positions("n_fast") {
+        } else if let rows = positions("/entry/instrument/scanning/n_slow"), let columns = positions("/entry/instrument/scanning/n_fast") {
             let (all, overflow) = rows.multipliedReportingOverflow(by: columns)
             guard !overflow, all >= patterns else { throw ArinaError.scanMismatch(rows: rows, columns: columns, patterns: patterns) }
             (scan, scanSource) = ((rows, columns), .detector)
+        } else if let lines = positions(specific + "/ntrigger"), let images = positions(specific + "/nimages"), lines > 1, images > 1,
+                  lines.multipliedReportingOverflow(by: images) == (patterns, false) {
+            // One trigger per scan line and a series of images after each; a trigger per pattern says nothing about the lines.
+            (scan, scanSource) = ((lines, images), .detector)
         } else if side.multipliedReportingOverflow(by: side) == (patterns, false) {
             (scan, scanSource) = ((side, side), .assumedSquare)
         } else {
             throw ArinaError.unknownScan(patterns: patterns)
         }
 
-        let maskPath = ArinaReader.detector + "/detectorSpecific/pixel_mask"
+        let maskPath = specific + "/pixel_mask"
         if holds(Array(first.shape.dropFirst()), at: maskPath), let mask = try? master.readDataset(maskPath) {
             maskedPixels = mask.doubles().enumerated().compactMap { $0.element == 0 ? nil : $0.offset }
         } else {
@@ -181,11 +185,11 @@ public nonisolated struct ArinaReader: Sendable {
                                               provenance: FormatoProvenance(file: name, source: source, rule: rule)))
         }
         set("General.original_filename", .text(name), from: "the file's name", "original_filename")
-        if let energy = number(ArinaReader.detector + "/detectorSpecific/photon_energy"), energy > 0 {
+        if let energy = number(specific + "/photon_energy"), energy > 0 {
             set("Acquisition_instrument.TEM.beam_energy", .number(energy / 1000), "kV",
-                from: ArinaReader.detector + "/detectorSpecific/photon_energy", "eV / 1000")
+                from: specific + "/photon_energy", "eV / 1000")
         }
-        let datePath = ArinaReader.detector + "/detectorSpecific/data_collection_date"
+        let datePath = specific + "/data_collection_date"
         if holds([], at: datePath), let stamp = (try? master.readStrings(datePath))?.first {
             let parts = stamp.split(separator: "T")
             if parts.count == 2 {

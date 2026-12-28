@@ -55,6 +55,9 @@ struct ArinaTests {
         #expect(try signal.array.read(start: [2, 3, 3, 4], count: [1, 1, 1, 1]).doubles()[0] < 7)
         #expect(try ArinaReader(path: Self.master("wide")).maskedPixels == [3 * 40 + 5, 23 * 40 + 39])
         #expect(try ArinaReader(path: Self.master("odd"), scanShape: (1, 5)).maskedPixels.isEmpty, "a file without a mask")
+        let strong = try ArinaReader(path: Self.master("strong"))
+        #expect(strong.maskedPixels == [5 * 16 + 6])
+        #expect(try strong.signal.array.read(start: [1, 1, 5, 6], count: [1, 1, 1, 1]).doubles() == [4_294_967_295])
     }
 
     @Test func testTheScanShape() throws {
@@ -66,6 +69,10 @@ struct ArinaTests {
         #expect(throws: ArinaError.self) { try ArinaReader(path: Self.master("odd"), scanShape: (.max, 5)) }
         #expect(try ArinaReader(path: Self.master("wide"), scanShape: (2, 6)).signal.array.shape == [2, 6, 24, 40])
         #expect(try ArinaReader(path: Self.master("wide")).storedPatterns == 12)
+        // Two triggers of six images: the scan's lines.
+        let lines = try ArinaReader(path: Self.master("lines"))
+        #expect(lines.signal.array.shape == [2, 6, 24, 40])
+        #expect(lines.scanSource == .detector)
     }
 
     /// A scan stopped after 9 of its 4 x 6 positions keeps the shape the detector stored, never the square its patterns happen to
