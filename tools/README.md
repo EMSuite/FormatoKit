@@ -57,6 +57,7 @@ names it. A regenerated fixture that changes is its own commit, with the reason 
 | `hdf5-bool` | `generate.py` | h5py's boolean attribute (`h5py-bool.h5`, its facts) and h5py's reading of the kit-written one (`setBoolAttribute`) |
 | `hspy-writer` | `generate.py`, `check.py`, `check_h3.py`, `requirements.txt` | pin H2: the layout HyperSpy 2.5.0 writes for 18 planted signals (`hyperspy-layout.json`), and HyperSpy's and RosettaSciIO's reading of the kit-written files (`check.py <folder>`, after `FORMATO_HSPY_OUT=<folder> swift test -c release --filter HSPYWriterTests`; a Mac and nightly step). Pin H3: RosettaSciIO 0.14.0's reading of each committed MSA, DM4 and Velox fixture (and the public DM and Velox files where `References/` is present) equals its reading of the .hspy the kit writes from it, data `array_equal` and axes to the bit (`check_h3.py <folder>`, after `FORMATO_HSPY_OUT=<folder> swift test -c release --filter HSPYTwoRoadsTests`; a Mac and nightly step). Its own environment, `References/hspy-venv` from `tools/hspy-writer/requirements.txt` (HyperSpy, exspy and pyxem are not in the main one) |
 | `hspy-reader` | `generate.py` | pin H4: the .hspy files HyperSpy 2.5.0 saves (pin H2's small signals, small chunks, three types as three experiments, a lazy save, exspy's `EDS_SEM_TM002`, the refusals) and RosettaSciIO 0.14.0's reading of them (`Fixtures/reader/reader-truth.json`). The environment of `hspy-writer` |
+| `hdf5-virtual` | `generate.py` | a virtual dataset of 120 mappings and h5py's reading of it |
 | `hdf5-write` | `generate.py` | HDF5 root-attribute fixtures and h5py pins |
 | `mib` | `generate.py`, `app-scaffold.swift` | Quantum Detectors MIB frames and refusals |
 | `msa` | `pins.py` | RosettaSciIO's MSA reading of its public test files |
@@ -97,7 +98,9 @@ regenerated: `tools/step-1` is `dm-velox-pins` (and `units` for `pint_factors.py
 tools/test.sh                   # the gate: swift test -c release, warning-checked
 tools/consumer-check/run.sh     # separate packages that compile and run against the public API only
 tools/build-docs.sh             # the DocC site
-tools/xcframework/build.sh      # the libhdf5 xcframeworks
+tools/xcframework/build.sh      # the macOS libhdf5 xcframeworks (from the vendored dylibs)
+tools/xcframework/build-ios.sh  # Frameworks/FormatoLibHDF5iOS.xcframework, libhdf5 for iPad (from source; needs CMake)
+tools/hdf5-ios/digest.py        # h5py's side of FileDigestTests: one file's values on the Mac, on the iPad and in h5py
 ```
 
 ## Benchmarks

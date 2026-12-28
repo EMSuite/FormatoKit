@@ -31,12 +31,13 @@ let binaryTargets: [Target] = xcframeworks.map { framework in
             url: "https://github.com/EMSuite/FormatoKit/releases/download/\(xcframeworkRelease)/\(framework.name)\(xcframeworkRebuild).xcframework.zip",
             checksum: framework.checksum)
 }
+// iPadOS: libhdf5 with libaec and libsz inside, ios-arm64 and ios-arm64-simulator, built from source by tools/xcframework/build-ios.sh and
+// committed, so it needs no release asset and the three macOS zips stay as they are.
+let iOSLibHDF5 = "FormatoLibHDF5iOS"
 
 let package = Package(
     name: "FormatoKit",
-    // iOS (FormatoKit#195): the readers that need no libhdf5 build for it (FormatoCore, DM, TIFF, MRC, MSA, TIA, EMPAD, MIB, EDS, Ripple);
-    // the HDF5 targets and what stands on them (EMD, HSPY, EBSD, Formato, FormatoPeek) are macOS only until the XCFrameworks
-    // carry iOS slices (FormatoKit#196).
+    // iOS (FormatoKit#195, #196): every library builds for it; libhdf5 comes from Frameworks/FormatoLibHDF5iOS.xcframework there.
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
         .library(name: "FormatoCore", targets: ["FormatoCore"]),
@@ -67,11 +68,13 @@ let package = Package(
         .library(name: "FormatoRipple", targets: ["FormatoRipple"]),
     ],
     targets: binaryTargets + [
+        .binaryTarget(name: iOSLibHDF5, path: "Frameworks/\(iOSLibHDF5).xcframework"),
         // The data model every reader returns: arrays, axes, units, metadata with provenance, lazy signals; cancellation.
         .target(name: "FormatoCore", swiftSettings: settings),
         // HDF5: the process-wide HDF5 lock and quit barrier (HDF5Serial), the shipped libhdf5, the slab writer under the hspy writer.
         .target(name: "FormatoHDF5",
-                dependencies: ["FormatoCore"] + xcframeworks.map { .target(name: $0.name, condition: .when(platforms: [.macOS])) },
+                dependencies: ["FormatoCore"] + xcframeworks.map { .target(name: $0.name, condition: .when(platforms: [.macOS])) }
+                    + [.target(name: iOSLibHDF5, condition: .when(platforms: [.iOS]))],
                 swiftSettings: settings),
         // Gatan DigitalMicrograph .dm3 / .dm4: DM4Experiment (inherited reader) and the signal adapter.
         .target(name: "FormatoDM", dependencies: ["FormatoCore"], swiftSettings: settings),
@@ -152,7 +155,7 @@ let package = Package(
         .testTarget(name: "FormatoEDSTests", dependencies: ["FormatoEDS", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
         .testTarget(name: "FormatoPeekTests", dependencies: ["FormatoPeek", "FormatoCore", "FormatoHDF5", "FormatoHSPY", "FormatoTIA", "FormatoKitTestSupport"],
                     swiftSettings: settings),
-        .testTarget(name: "FormatoLoaderTests", dependencies: ["Formato", "FormatoCore", "FormatoEDS", "FormatoHSPY", "FormatoTIA"],
+        .testTarget(name: "FormatoLoaderTests", dependencies: ["Formato", "FormatoCore", "FormatoEDS", "FormatoHDF5", "FormatoHSPY", "FormatoTIA"],
                     swiftSettings: settings),
         // The comparisons with the pinned RosettaSciIO, Pint and tifffile values and the inherited golden baseline, byte for byte
         // (`swift test -c release --parallel --skip FormatoKitParityTests` leaves them out). Fixtures stay in the old test folders.

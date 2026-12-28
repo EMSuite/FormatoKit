@@ -5,7 +5,7 @@ the index is rewritten in the same commit (CI runs `index.py --check`). A regene
 commit, with the reason and a CHANGELOG line.
 
 One row per tracked file under `Tests/*/Fixtures/`: its size, the script under `tools/` that writes it (or *copied*),
-and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1125 files.
+and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1127 files.
 
 The generators run in the one Python environment of `tools/requirements.txt` (`tools/README.md`). The tests never run
 Python: they read these committed files, so `swift test` needs none of it.
@@ -635,6 +635,8 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoHDF5Tests/Fixtures/root-attributes/not-a-string.h5` | 880 B | `tools/hdf5-write/generate.py` | h5py 3.16.0 |
 | `FormatoHDF5Tests/Fixtures/root-attributes/not-hdf5.h5` | 100 B | `tools/hdf5-write/generate.py` | h5py 3.16.0 |
 | `FormatoHDF5Tests/Fixtures/root-attributes/variable-length.h5` | 6.0 KB | `tools/hdf5-write/generate.py` | h5py 3.16.0 |
+| `FormatoHDF5Tests/Fixtures/virtual/pins.json` | 338 B | `tools/hdf5-virtual/generate.py` | h5py 3.16.0 |
+| `FormatoHDF5Tests/Fixtures/virtual/virtual-120.h5` | 47.2 KB | `tools/hdf5-virtual/generate.py` | h5py 3.16.0 |
 | `FormatoHSPYTests/Fixtures/hyperspy-layout.json` | 112.3 KB | `tools/hspy-writer/generate.py` | HyperSpy 2.5.0, RosettaSciIO 0.14.0, exspy 0.3.2, pyxem 0.21.0 |
 | `FormatoHSPYTests/Fixtures/reader/EDS_SEM_TM002.hspy` | 30.3 KB | *copied* | third party: exspy 0.3.2's public example (`exspy/data`, GPL-3.0), copied unchanged by `tools/hspy-reader/generate.py`; its sha256 is the wheel's (`reader-truth.json`, checked by `HSPYReaderTests`) |
 | `FormatoHSPYTests/Fixtures/reader/chunked-edges.hspy` | 32.2 KB | `tools/hspy-reader/generate.py` | HyperSpy 2.5.0, RosettaSciIO 0.14.0, exspy 0.3.2, pyxem 0.21.0 |

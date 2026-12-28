@@ -136,12 +136,13 @@ attributes to the file, root or BraggVectors group.
 
 ## Requirements
 
-macOS 15 or later on Apple silicon, Swift 6.2 tools (Xcode 26 or later). iOS is not supported: FormatoCore uses Foundation's
-macOS-only `XMLDocument`, and FormatoHDF5 and FormatoEMD load the shipped arm64 macOS libhdf5 at run time. The shipped binaries are
-arm64 only: an Intel Mac cannot load them.
+macOS 15 or later on Apple silicon, or iPadOS 18 or later; Swift 6.2 tools (Xcode 26 or later). Every library builds for iPad and the
+iPad Simulator. The shipped binaries are arm64 only: an Intel Mac cannot load them.
 **libhdf5 is inside the package** (HDF5 2.1.1 with libsz and libaec, arm64, as three binary-target XCFrameworks that Xcode embeds and signs in an app), so `swift build`
 and `swift test` need nothing installed. The Velox reader looks for libhdf5 in this order: the path in the
 `FORMATO_HDF5_PATH` environment variable, the host app's `Frameworks` folder, the shipped copy (the `FormatoLibHDF5` framework), then the loader's path.
+On iPad libhdf5 is one framework with libaec and libsz inside, `Frameworks/FormatoLibHDF5iOS.xcframework`, built from the same HDF5 and libaec sources by
+`tools/xcframework/build-ios.sh`; Xcode embeds and signs it, and it carries a privacy manifest for the file-timestamp calls HDF5 makes.
 
 ## Licence
 
