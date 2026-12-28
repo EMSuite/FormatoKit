@@ -132,6 +132,47 @@ struct ArinaTests {
         #expect(throws: ArinaError.notAMaster("square.h5")) { try ArinaReader(path: Self.folder.appendingPathComponent("square.h5").path) }
     }
 
+    /// The last files of a stopped scan may never have been written: it opens when that is asked for, and names them.
+    @Test func testAScanWithoutItsLastFilesOpensWhenAsked() throws {
+        try Self.withCopies(["wide_master.h5", "wide_data_000001.h5"]) { folder in
+            let path = Self.master("wide", in: folder)
+            let reader = try ArinaReader(path: path, opensWithoutLastFiles: true), whole = try ArinaReader(path: Self.master("wide"))
+            #expect(reader.missingFiles == ["wide_data_000002.h5"])
+            #expect(reader.scanSource == .detector)
+            #expect(reader.signal.array.shape == [3, 4, 24, 40])
+            #expect(reader.storedPatterns == 7)
+            let bytes = try reader.signal.load().data.bytes, there = 7 * 24 * 40 * 2
+            #expect(try bytes.prefix(there) == whole.signal.load().data.bytes.prefix(there))
+            #expect(bytes.dropFirst(there).allSatisfy { $0 == 0 })
+            #expect(try ArinaReader(path: path, scanShape: (3, 4), opensWithoutLastFiles: true).missingFiles.count == 1)
+        }
+        #expect(try ArinaReader(path: Self.master("wide"), opensWithoutLastFiles: true).missingFiles.isEmpty)
+        // The first file missing, or all of them.
+        try Self.withCopies(["wide_master.h5", "wide_data_000002.h5"]) { folder in
+            #expect(throws: ArinaError.missingDataFiles(["wide_data_000001.h5"])) {
+                try ArinaReader(path: Self.master("wide", in: folder), opensWithoutLastFiles: true)
+            }
+            try FileManager.default.removeItem(at: folder.appendingPathComponent("wide_data_000002.h5"))
+            #expect(throws: ArinaError.missingDataFiles(["wide_data_000001.h5", "wide_data_000002.h5"])) {
+                try ArinaReader(path: Self.master("wide", in: folder), opensWithoutLastFiles: true)
+            }
+        }
+        // One missing between two that are there: which patterns it held is not known.
+        try Self.withCopies(["many_master.h5", "wide_data_000001.h5"]) { folder in
+            let data = folder.appendingPathComponent("wide_data_000001.h5")
+            for n in [1, 3] { try FileManager.default.copyItem(at: data, to: folder.appendingPathComponent("many_data_00000\(n).h5")) }
+            let missing = [2] + Array(4 ... 40)
+            #expect(throws: ArinaError.missingDataFiles(missing.map { "many_data_0000" + ($0 < 10 ? "0" : "") + "\($0).h5" })) {
+                try ArinaReader(path: Self.master("many", in: folder), scanShape: (40, 6), opensWithoutLastFiles: true)
+            }
+        }
+        // Nothing states the shape: the patterns that are left must not be taken for a square.
+        try Self.withCopies(["plain_master.h5", "plain_data_000001.h5"]) { folder in
+            let path = Self.master("plain", in: folder)
+            #expect(throws: ArinaError.missingDataFiles(["plain_data_000002.h5"])) { try ArinaReader(path: path, opensWithoutLastFiles: true) }
+        }
+    }
+
     /// A folder with copies of the named fixtures, removed after `body`.
     static func withCopies(_ files: [String], _ body: (URL) throws -> Void) throws {
         let copies = FileManager.default.temporaryDirectory.appendingPathComponent("arina-\(UUID().uuidString)")

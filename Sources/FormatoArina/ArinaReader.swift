@@ -71,6 +71,8 @@ public nonisolated struct ArinaReader: Sendable {
     /// Scan rows, scan columns, pattern rows, pattern columns.
     public let signal: FormatoLazySignal
     public let scanSource: ScanSource
+    /// The data files at the scan's end that are not there; empty unless `opensWithoutLastFiles` was asked for. Their patterns read as zeros.
+    public let missingFiles: [String]
     /// The patterns recorded before the scan ended: the ones written to the files, not the length the files state, which can be the
     /// whole scan's from the start. Fewer than the scan has positions when it was stopped: the rest read as zeros. The patterns
     /// are taken to be written in order, one chunk each, as the detector does: after a gap, or with several to a chunk, the
@@ -106,7 +108,11 @@ public nonisolated struct ArinaReader: Sendable {
     ///   - path: The `_master.h5` file.
     ///   - scanShape: Rows and columns of the scan, for a file that does not state them and is not square. With more positions than
     ///     there are patterns it is a scan that was stopped, and refused when the detector stored another shape.
-    public init(path: String, scanShape: (rows: Int, columns: Int)? = nil) throws {
+    ///   - opensWithoutLastFiles: Open a scan whose last data files are not there. The master names every file that was planned, and
+    ///     a scan that was stopped may never have written the last ones. The same is true of a scan that was not copied whole, and of a
+    ///     folder the app may not look into: the files do not tell these apart, so ask first. A file missing before the last one
+    ///     that is there stays an error, and so does a scan whose shape would have to be guessed from the patterns that are left.
+    public init(path: String, scanShape: (rows: Int, columns: Int)? = nil, opensWithoutLastFiles: Bool = false) throws {
         let url = URL(fileURLWithPath: path)
         let name = formatoDisplayFileName(path)
         let master = try ArinaReader.open(path)
@@ -124,7 +130,13 @@ public nonisolated struct ArinaReader: Sendable {
             if !FileManager.default.fileExists(atPath: file.path) { missing.append(link.file) }
             sources.append((file, link.object))
         }
-        guard missing.isEmpty else { throw ArinaError.missingDataFiles(missing) }
+        missingFiles = missing
+        // Only the last ones: what is left is the scan's beginning.
+        let there = sources.prefix { FileManager.default.fileExists(atPath: $0.url.path) }
+        guard missing.isEmpty || opensWithoutLastFiles && !there.isEmpty && there.count + missing.count == sources.count else {
+            throw ArinaError.missingDataFiles(missing)
+        }
+        sources = Array(there)
         let stacks = try ArinaStacks(sources)
         guard let first = stacks.all.first, first.shape.count == 3, first.shape[1] > 0, first.shape[2] > 0 else {
             throw ArinaError.malformed("\(sets[0]) is not a stack of patterns")
@@ -182,6 +194,8 @@ public nonisolated struct ArinaReader: Sendable {
                   patterns > images, (try? holdingAll((lines, images))) != nil {
             // The files are more than one series long: with a trigger per pattern, or with one series, the triggers name no line.
             (scan, scanSource) = (((patterns - 1) / images + 1, images), .triggers)
+        } else if !missing.isEmpty {
+            throw ArinaError.missingDataFiles(missing)
         } else if side.multipliedReportingOverflow(by: side) == (patterns, false) {
             (scan, scanSource) = ((side, side), .assumedSquare)
         } else {
