@@ -75,12 +75,12 @@ import FormatoCore
 
     @Test func testFEIPixelSizeAndMapping() throws {
         let asym = try load("fei-helios-asym.tif")
-        #expect(asym.axes[0].scale == 1.5e-09)   // height takes PixelWidth
-        #expect(asym.axes[1].scale == 2.5e-09)
+        #expect(asym.axes[0].scale == 2.5e-09)   // PixelHeight
+        #expect(asym.axes[1].scale == 1.5e-09)   // PixelWidth
         #expect(asym.axes.allSatisfy { $0.units == "m" })
         let ir = try load("fei-irbeam.tif")
-        #expect(ir.axes[0].scale == 1e-05)      // HFW / ResolutionX
-        #expect(ir.axes[1].scale == 3e-05)      // VFW / ResolutionY
+        #expect(ir.axes[0].scale == 3e-05)      // VFW / ResolutionY
+        #expect(ir.axes[1].scale == 1e-05)      // HFW / ResolutionX
         let fei = try load("fei-helios.tif")
         #expect(fei.metadata["Acquisition_instrument.SEM.beam_energy"]?.value == .number(200.0))
         #expect(fei.metadata["General.date"]?.value == .text("2026-10-14"))

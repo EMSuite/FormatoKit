@@ -148,16 +148,16 @@ import FormatoTIFF
         return (try #require(axes.first { $0.name == "width" }), try #require(axes.first { $0.name == "height" }))
     }
 
-    /// FEI SEM: the consumer puts PixelWidth on x; tifffile (RosettaSciIO 049e7d70) puts the width's scale on the height axis,
-    /// so the two readings agree on square pixels and swap on non-square ones, under [Scan] and under the [IRBeam] fallback.
-    @Test func testFEIPixelWidthIsXWhereTIFFSignalsSwapsIt() throws {
+    /// FEI SEM: PixelWidth is the width's scale in both readings, on square and other pixels, under [Scan] and under the [IRBeam]
+    /// fallback (FormatoKit#216: `TIFFSignals` had the two change places, as RosettaSciIO before 0.16.0).
+    @Test func testFEIPixelWidthIsTheWidthsScaleInBothReadings() throws {
         let square = try TIFFAppImage.read(path: Self.path("fei-square")), signalSquare = try Self.signalAxes("fei-square")
         #expect(square.x?.scale == 1e-08 && square.y?.scale == 1e-08 && signalSquare.width.scale == 1e-08 && signalSquare.height.scale == 1e-08)
         for name in ["fei-non-square", "fei-non-square-MM-34680", "fei-irbeam-fallback"] {
             let image = try TIFFAppImage.read(path: Self.path(name)), axes = try Self.signalAxes(name)
             let x = try #require(image.x), y = try #require(image.y)
             #expect(x.scale != y.scale && x.units == "m" && y.units == "m", "\(name)")
-            #expect(axes.width.scale == y.scale && axes.height.scale == x.scale, "\(name): TIFFSignals swaps the two scales")
+            #expect(axes.width.scale == x.scale && axes.height.scale == y.scale, "\(name)")
         }
         let image = try TIFFAppImage.read(path: Self.path("fei-non-square"))
         #expect(image.x?.scale == 2.5e-09 && image.y?.scale == 5e-09)
