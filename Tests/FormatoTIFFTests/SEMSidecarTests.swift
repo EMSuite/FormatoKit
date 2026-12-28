@@ -73,8 +73,9 @@ struct SEMSidecarTests {
         let file = try read(Self.oldJEOL)
         #expect(abs(try #require(file.pixelSizeNM) - 14.28571) < 1e-9 && file.pixelSizeSource == "JEOL PIXEL_SIZE" && file.width == nil)
         #expect(file.axis(pictureWidth: 1280) != nil)
-        // Ten thousand times too wide for the photograph a magnification refers to: not this picture's scale.
-        #expect(file.axis(pictureWidth: 40_000) == nil)
+        // The file states no width, so the photograph the magnification refers to (128 mm) tells a picture saved again at another width.
+        for width in [320, 640, 2560, 5120, 40_000] { #expect(file.axis(pictureWidth: width) == nil, "\(width)") }
+        #expect(try read(Self.oldJEOL.replacingOccurrences(of: "$CM_MAG 7000\r\n", with: "")).axis(pictureWidth: 1280) == nil)
     }
 
     @Test func aMicroSignInAnyEncodingIsRead() throws {

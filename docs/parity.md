@@ -29,7 +29,7 @@ every one of these, as D17 prescribes for readers.
 |---|---|---|---|---|---|---|---|
 | DigitalMicrograph | dm3, dm4 | no | `FormatoDM` `DMFile`, `DM4Datacube` | **partial** | test_digitalmicrograph.py: allclose, approx, array_equal, explicit rtol/atol/decimal in places | study | complex, RGB, bool, big-endian refused; metadata mapping partial; scan pixel size of EELS/EDS spectrum images (`xAxis`, `yAxis`, 0.11.0) and of 4D scans pinned to the bit; a rank-3 stack with "Scan shape X/Y" tags reads as 4D (py4DSTEM's reshape, planted, exact); more than four dimensions and a DM3 pixel array declaring length 0 refused by name |
 | EMD | emd, de5 | yes | `FormatoEMD` `VeloxImageSignals`, `VeloxSpectrumImageSignals`, `VeloxSpectrumSignals` (0.9.0) | **partial** | test_emd_ncem.py, test_emd_prismatic.py, test_emd_velox.py: allclose, almost_equal, array_equal, deep_almost_equal (allclose), equal, explicit rtol/atol/decimal in places | study | Velox: images, spectrum images (live and real time per detector from the SI group, 0.11.0; `Sample.elements` on every EDS signal), single spectra (with `Sample.elements`), "DevelopersKit" accepted; complex DPC and FFT images as their two float32 parts (FormatoKit#204); `lazy=True` SI, `load_SI_image_stack` not. NCEM/Berkeley EMD, prismatic and DE5: missing (useful) |
-| TIFF | tif, tiff | yes (some dims) | `FormatoTIFF` `TIFFSignals`, `TIFFAppImage` | **partial** | test_tiff.py: allclose, deep_almost_equal (allclose), equal, explicit rtol/atol/decimal in places | study | uncompressed, LZW, Deflate and PackBits strips and tiles (Predictor 2 and 3; exact vs tifffile 2026.9.20); FEI, Gatan, ImageJ, plain, tifffile shaped series (0.11.0); Zeiss SEM, TVIPS, JEOL SightX axes under `readWithVendorAxes` (metadata mappings not ported); OME, SubIFD series, generic pyramids, Zeiss SEM, TVIPS, Olympus SIS, JEOL SightX, Hamamatsu, compression other than LZW, tiles refused by name |
+| TIFF | tif, tiff | yes (some dims) | `FormatoTIFF` `TIFFSignals`, `TIFFAppImage` | **partial** | test_tiff.py: allclose, deep_almost_equal (allclose), equal, explicit rtol/atol/decimal in places | study | uncompressed, LZW, Deflate and PackBits strips and tiles (Predictor 2 and 3; exact vs tifffile 2026.9.20); FEI, Gatan, ImageJ, plain, tifffile shaped series (0.11.0); Zeiss SEM, TVIPS, JEOL SightX axes under `readWithVendorAxes` (metadata mappings not ported); OME, SubIFD series, generic pyramids, Zeiss SEM, TVIPS, Olympus SIS, JEOL SightX, Hamamatsu, other compressions refused by name |
 | MRC | mrc, ali | no | `FormatoMRC` `MRCReader`, `MRCAppImage` | **partial** | test_mrc.py, test_mrcz.py: almost_equal, array_almost_equal, array_equal, deep_almost_equal (allclose), equal, explicit rtol/atol/decimal in places | study | modes 0,1,2,6,12 and 4 refused (complex); DE movie options (`virtual_images`, `external_images`, `scan_file`), `navigation_shape`, `metadata_file` missing |
 | EMPAD | xml | no | `FormatoEMPAD` `EMPADReader` | **partial** | test_empad.py: allclose | study | `remove_nans` default false only; with several `scan_parameters` blocks, `scan_resolution_x/y` come from the `mode="acquire"` block wherever it sits (the app's rule; 049e7d70 does not read them), `series_count` from the last block (049e7d70's XML dictionary keeps the last, measured) |
 | QuantumDetector | mib | no | `FormatoMIB` `MIBReader` | **present** | test_quantumdetector.py: allclose | study | R64 raw refused as rsciio does; under `MIBConvention.appScanXY` a header without, or against, its detector width and height reads by the assembly (the app convention; RosettaSciIO refuses it); in the app convention a `.hdr` without ScanX/ScanY takes Frames per Trigger as the row length (RosettaSciIO's inference), and `MIBReader(set:)` reads Merlin's multi-file save (`default1.mib` … beside `default.hdr`) as one scan, as LiberTEM does |
@@ -126,7 +126,8 @@ never written (RosettaSciIO tests `"General.item"`, a typo, as RosettaSciIO does
   dimensions longer than 1 with no axis in eV or keV and no spectrum format or signal. Refused by name: Data Order Swapped, RGB and complex.
 - **DM EELS line scans and lone spectra (Electron-Microscopy-Studio#535).** `DM4Experiment.readEELSSpectrumImage` also reads [energy, x],
   [x, energy] and [energy]: a line is `ny` 1, a spectrum 1 x 1. The energy axis is the one in eV (RosettaSciIO takes the first dimension of a
-  "Spectrum" as energy and does not look at units; equal wherever the file names eV, exact on planted files). Both axes in eV, none in eV, a
+  "Spectrum" as energy and does not look at units; equal wherever the file names eV, exact on planted files, and on real ones: 3 lone
+  spectra and a line of 512 in momentum; no real line scan across a specimen was found). Both axes in eV, none in eV, a
   camera picture and Data Order Swapped are refused by name instead of guessed.
 - **TIFF LZW (equal since FormatoKit#90).** Compression 5 as TIFF 6.0 §13 defines it (Adobe, 1992; the LZW of Welch, *Computer* 17(6), 1984):
   codes MSB first, 9 to 12 bits, ClearCode and EndOfInformation, the width growing one code early, as libtiff and imagecodecs' `lzw_decode`
@@ -137,7 +138,8 @@ never written (RosettaSciIO tests `"General.item"`, a typo, as RosettaSciIO does
   tested exact). Refused by name: the pre-6.0 old-style LZW, a strip that decodes short, any other compression (JPEG, ZSTD, ...).
 - **TIFF tiles, Deflate and PackBits (equal, FormatoKit#6).** Tiled pages (TIFF 6.0 §15; edge tiles cut), Deflate (8 and 32946, RFC 1950/1951;
   Predictors 2 and 3; the Adler-32 checked) and PackBits (§9), in strips or tiles and either byte order: bytes equal to tifffile's on the
-  files of `tools/tiff-layouts`. A stream that ends early, runs past its rows or fails its checksum is refused.
+  files of `tools/tiff-layouts`. A Deflate stream that ends early, fails its checksum, or holds more than its rows (beyond the padding of a
+  last strip) is refused; tifffile drops what is past the rows.
 - **TIFF shaped series (equal since 0.11.0).** tifffile's `series_shaped` (the description `{"shape": [...]}` that `imwrite(array)` stores, with
   `axes`, `name`, `truncated` and any user keys, or the old `shape=(...)`), `check_shape`, `reshape_axes`, the contiguous (one IFD, the data
   after it) and appended-series cases, and `pyramidize_series(reduced=True)`: 48 tifffile-written files under `Tests/FormatoTIFFTests/Fixtures/shaped`
@@ -416,13 +418,14 @@ rules were checked on the files themselves: the scale each gives against the len
 | JEOL, `$CM_PIXEL_SIZE` (older) | in mm | JSM-6490 at x 7000: 14.3 nm, its 2 µm bar 139 to 140 pixels long (140 expected) |
 
 On all of them pixel size x magnification x width is 120 to 128 mm, the photograph a magnification refers to. A scale for which it is
-outside 1 cm to 1 m is in another unit and is not given; nor is one for a picture of another width than the file states. `sources.tsv` in
+outside 1 cm to 1 m is in another unit and is not given; nor is one for a picture of another width than the file states. Older JEOL files
+state no width: for them it must be 90 to 180 mm, which a picture saved again at half or twice its width is not. `sources.tsv` in
 `tools/real-files` lists the files.
 
 ## Real files
 
 `tools/real-files/pins.py` and the `RealFilesTests` compare the kit with RosettaSciIO 0.16.0 and Pillow on every file of a folder. On 328
-public files (28 Dec 2026): every image, stack, spectrum image, line scan and spectrum of 13 DM files, both Ripple pairs (of the
+public files (28 Dec 2026; `sources.tsv` lists 31 of them, the ones that show something the others do not): every image, stack, spectrum image, line scan and spectrum of 13 DM files, both Ripple pairs (of the
 2.1 GB one the header and 12 MB from its start, middle and end are the real ones) and 3 BMPs equal;
 of 310 TIFFs 200 read and 110 refused by name (Zeiss SEM and Olympus SIS, whose axes are opt-in or not ported, 1-bit, YCbCr and
 ZSTD pages). Of the 200, two raise in RosettaSciIO, and two kinds differ: an FEI file with pixels that are not square has its two

@@ -149,6 +149,12 @@ public nonisolated struct TIFFPageLayout: Sendable, Equatable {
                     throw TIFFError.truncated("A strip of the page lies outside the file.")
                 }
             }
+            // Strips that share bytes make a small file decode for hours; no writer stores them so.
+            let (stored, overlong) = layout.stripByteCounts.prefix(strips).reduce((0, false)) { total, count in
+                let next = total.0.addingReportingOverflow(count)
+                return (next.partialValue, total.1 || next.overflow)
+            }
+            guard !overlong, stored <= fileSize else { throw TIFFError.unsupportedLayout("The strips of the page overlap: together they hold more bytes than the file.") }
             return layout
         }
         for s in 0..<strips {
@@ -171,6 +177,7 @@ public nonisolated struct TIFFPageLayout: Sendable, Equatable {
                 compression: compression, predictor: predictor, rows: height, rowsPerStrip: rowsPerStrip, width: width,
                 samples: samples, bytesPerSample: bytesPerSample, bigEndian: bigEndian, strips: stripOffsets.count,
                 tileWidth: tileWidth, only: rows) { s in
+                    try FormatoCancellation.check(FormatoCancellation.task)
                     let count = stripByteCounts[s]
                     var strip = Data(count: count)
                     let got = count == 0 ? 0 : strip.withUnsafeMutableBytes { pread(fd, $0.baseAddress!, count, off_t(stripOffsets[s])) }
@@ -250,7 +257,7 @@ public nonisolated struct TIFFSignals: Sendable {
         try self.init(path: path, options: TIFFReadOptions())
     }
 
-    /// Reads the file under `options`. Layout refusals (compression, tiles, unsupported sample layouts) hold under every
+    /// Reads the file under `options`. Layout refusals (other compressions, unsupported sample layouts) hold under every
     /// option.
     public init(path: String, options: TIFFReadOptions) throws {
         let file = try TIFFFile(path: path)

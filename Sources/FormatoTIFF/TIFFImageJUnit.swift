@@ -23,6 +23,7 @@ package nonisolated enum TIFFImageJUnit {
     /// The unit symbol for an ImageJ `unit=` text that names a length or a reciprocal length beyond doubt, else nil: inch and cm (print
     /// sizes), "pixel", "A" (also the ampere) and any word that is not listed.
     package static func symbol(_ text: String) -> String? {
+        guard text.utf8.count <= 64 else { return nil }   // no unit is longer, and a crafted one costs time
         var name = unescaped(text).trimmingCharacters(in: .whitespaces)
         var isReciprocal = false
         if name.hasPrefix("1/") {

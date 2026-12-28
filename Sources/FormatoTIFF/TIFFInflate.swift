@@ -3,9 +3,10 @@
 //  Role: the two other lossless schemes microscope software and Python write: Deflate (TIFF Compression 8, "Adobe Deflate", and 32946, the
 //        older number of the same zlib stream) and PackBits (32773, TIFF 6.0 section 9).
 //
-//  Both decode into a buffer of the size the rows need and stop there: a damaged or crafted strip can neither grow the output nor run on.
-//  A Deflate stream that ends before its rows do, breaks a rule of the format, or whose checksum (Adler-32, RFC 1950) does not match the
-//  pixels is refused, as zlib refuses it in tifffile.
+//  Both decode into a buffer of the size the rows need: a damaged or crafted strip cannot grow the output. A Deflate stream is followed
+//  to its end, so that its checksum can be compared, but only as far as `padding` past the rows (a last strip is sometimes stored whole);
+//  one that runs on further, ends before its rows do, breaks a rule of the format, or whose checksum (Adler-32, RFC 1950) does not match
+//  the pixels is refused.
 //
 
 import Compression
@@ -13,13 +14,10 @@ import Foundation
 
 nonisolated extension TIFFCompression {
 
-    /// The most bytes past the rows that a stream is followed for, to reach its checksum (a last strip is sometimes padded to a full one).
-    private static let mostPadding = 64 << 20
-
     /// A zlib stream (RFC 1950: two header bytes, deflate, Adler-32) decoded with the Compression framework's raw deflate: its first
     /// `expected` bytes, or all of it when it holds fewer. The rest of a longer stream is decoded and dropped, so that its checksum is
-    /// compared too: a changed byte often makes a stream longer.
-    static func inflate(_ input: Data, expected: Int) throws -> Data {
+    /// compared too: a changed byte often makes a stream longer. More than `padding` bytes past the rows are refused.
+    static func inflate(_ input: Data, expected: Int, padding allowed: Int = 4096) throws -> Data {
         let source = [UInt8](input)
         guard source.count > 2, source[0] & 0x0F == 8, (Int(source[0]) << 8 | Int(source[1])) % 31 == 0, source[1] & 0x20 == 0 else {
             throw Failure(reason: "its Deflate-compressed pixels are corrupt (a block does not open with a zlib header)")
@@ -60,15 +58,16 @@ nonisolated extension TIFFCompression {
                 sum.add(UnsafeBufferPointer(rows), count: written)
             }
             var scratch = [UInt8](repeating: 0, count: ended ? 0 : 1 << 16)
-            while !ended, padding < mostPadding {
+            while !ended {
                 try scratch.withUnsafeMutableBufferPointer { more in
                     let step = try fill(more)
                     ended = step.ended
                     padding += step.count
                     sum.add(UnsafeBufferPointer(more), count: step.count)
                 }
+                guard padding <= allowed else { throw Failure(reason: "its Deflate-compressed pixels are corrupt (a block holds more than its rows)") }
             }
-            guard !ended || checksumFollows(sum.value, in: src, near: src.count - stream.pointee.src_size) else {
+            guard checksumFollows(sum.value, in: src, near: src.count - stream.pointee.src_size) else {
                 throw Failure(reason: "its Deflate-compressed pixels are corrupt (their checksum does not match)")
             }
         }

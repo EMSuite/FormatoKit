@@ -41,7 +41,7 @@ public nonisolated enum BMPImage {
 
     public static func readStored(path: String, colour: TIFFAppImage.ColourReading = .refuse) throws -> TIFFAppImage.StoredImage {
         let data: Data
-        do { data = try Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) } catch {
+        do { data = try Data(contentsOf: URL(fileURLWithPath: path)) } catch {
             throw FormatoReadError.cannotOpen(formatoDisplayFileName(path), error.localizedDescription)
         }
         return try readStored(data: data, fileName: formatoDisplayFileName(path), colour: colour)

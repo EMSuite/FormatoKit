@@ -40,6 +40,9 @@ nonisolated enum TIFFCompression {
     /// and hold, more than the machine has.
     private static var mostBytes: Int { Int(clamping: ProcessInfo.processInfo.physicalMemory / 2) }
 
+    /// The most bytes past its rows that a last strip is followed for.
+    private static let mostPadding = 64 << 20
+
     private static func name(_ compression: Int) -> String {
         switch compression {
         case 1: "uncompressed"
@@ -90,7 +93,10 @@ nonisolated enum TIFFCompression {
             switch compression {
             case 1: decoded = stored
             case 5: decoded = try lzwDecode(stored, expected: need)
-            case 8, 32946: decoded = try inflate(stored, expected: need)
+            case 8, 32946:
+                // A last strip may be stored with all the rows of a full one.
+                let (rest, tooMany) = (blockWidth * samples * bytesPerSample).multipliedReportingOverflow(by: rowsPerStrip - blockRows)
+                decoded = try inflate(stored, expected: need, padding: max(4096, need, tooMany ? 0 : min(rest, mostPadding)))
             case 32773: decoded = try unpackBits(stored, expected: need)
             default: throw Failure(reason: "its pixels are compressed with scheme \(compression), which is not read")
             }

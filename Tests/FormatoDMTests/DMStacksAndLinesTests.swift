@@ -56,7 +56,7 @@ struct DMStacksAndLinesTests {
     @Test func whatIsAStackIsToldFromTheTags() throws {
         let objects = try DM4Experiment.list(path: Self.path)
         #expect(objects.filter(\.isImageStack).map(\.index) == [1, 2, 3, 15, 16])
-        for index in [4, 7, 13, 14, 17] {
+        for index in [4, 7, 13, 14, 17, 19] {
             #expect(refusal { try DM4Experiment.imageStack(path: Self.path, index: index) }.contains("is not an image stack"), "\(index)")
         }
         #expect(refusal { try DM4Experiment.imageStack(path: Self.path, index: 15) }.contains("Data Order Swapped"))
@@ -107,7 +107,7 @@ struct DMStacksAndLinesTests {
     }
 
     @Test func anEnergyAxisThatCannotBeToldIsRefused() {
-        for (index, words) in [(9, "both axes in eV"), (10, "no axis in eV"), (11, "camera picture"), (12, "Data Order Swapped"), (1, "role is unknown"), (14, "role is eds")] {
+        for (index, words) in [(9, "both axes in eV"), (10, "no axis in eV"), (11, "camera picture"), (12, "Data Order Swapped"), (1, "role is unknown"), (14, "role is eds"), (18, "cathodoluminescence")] {
             let message = refusal { try DM4Experiment.readEELSSpectrumImage(path: Self.path, index: index) }
             #expect(message.contains(words), "\(index): \(message)")
         }
@@ -132,7 +132,11 @@ struct DMStacksAndLinesTests {
 
     @Test func aCutFileIsRefused() throws {
         let data = try Data(contentsOf: URL(fileURLWithPath: Self.path))
-        for length in stride(from: 0, to: data.count, by: 101) { readAll(data.prefix(length)) }
+        for length in stride(from: 0, to: data.count, by: 101) {
+            let cut = data.prefix(length)
+            #expect((try? DM4Experiment.list(data: cut)) == nil, "cut to \(length)")
+            readAll(cut)
+        }
         // Shorter since it was opened: the frame says so.
         let short = data.prefix(try DM4Experiment.list(data: data)[0].dataOffset + 20)
         let object = try DM4Experiment.list(data: data)[0]

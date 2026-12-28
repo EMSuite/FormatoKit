@@ -4,7 +4,8 @@
 //        stored bit depth (Electron-Microscopy-Studio#536). Opening walks the tags only; a frame reads that frame's bytes only.
 //
 //  WHAT IS A STACK: an image object with three dimensions longer than 1, fastest first [x, y, frame] (dimensions of length 1 are
-//  dropped, as the 2D reader drops them), that is not a spectrum image: no axis in eV or keV, no "Spectrum" or "Spectrum image"
+//  dropped, as the 2D reader drops them), whose first two are of one kind (lengths, or reciprocal lengths and angles: else it is a line of
+//  diffraction patterns), and that is not a spectrum image: no axis in eV or keV, no "Spectrum" or "Spectrum image"
 //  format, no EELS, EDS or CL signal. RosettaSciIO reads the same object as (frame, y, x) with the frame as its navigation axis;
 //  frame `i` here is its `data[i]`, and the axes are its axes (`offset` = -origin * scale).
 //
@@ -75,7 +76,15 @@ public nonisolated extension DM4ImageObject {
     var isImageStack: Bool {
         guard dimensions.filter({ $0 > 1 }).count == 3, dimensions.allSatisfy({ $0 > 0 }), role != .thumbnail, role != .eels, role != .eds else { return false }
         if metaDataFormat == "Spectrum image" || metaDataFormat == "Spectrum" || !DMFile.signalType(of: self).isEmpty { return false }
-        return !axes.contains { ["ev", "kev"].contains($0?.units.lowercased() ?? "") }
+        if axes.contains(where: { ["ev", "kev"].contains($0?.units.lowercased() ?? "") }) { return false }
+        // A line of diffraction patterns, [x in nm, detector in 1/nm, detector in 1/nm], is no stack: its first two axes make no picture.
+        let frame = dimensions.indices.filter { dimensions[$0] > 1 }.prefix(2).map { axes.indices.contains($0) ? axes[$0]?.units ?? "" : "" }
+        return frame.contains("") || Self.isReciprocal(frame[0]) == Self.isReciprocal(frame[1])
+    }
+
+    /// Whether a unit is one of diffraction space: a reciprocal length or an angle.
+    private static func isReciprocal(_ units: String) -> Bool {
+        units.contains("1/") || units.contains("-1") || units.contains("\u{207B}") || units.hasSuffix("rad")
     }
 }
 

@@ -52,4 +52,9 @@ struct TIFFImageJUnitTests {
             #expect(TIFFImageJUnit.symbol(text) == nil, "\(text)")
         }
     }
+
+    /// A crafted unit of millions of broken escapes is refused at once.
+    @Test func aVeryLongUnitIsNoUnit() {
+        #expect(TIFFImageJUnit.symbol(String(repeating: "\\u", count: 2_000_000)) == nil)
+    }
 }

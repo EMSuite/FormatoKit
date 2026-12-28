@@ -125,6 +125,8 @@ struct TIFFLayoutsTests {
         #expect(try TIFFCompression.inflate(stream, expected: 2) == Data("aa".utf8), "a stream longer than its rows")
         #expect(try TIFFCompression.inflate(stream, expected: 9) == Data("aaaa".utf8), "a stream shorter than its rows gives what it holds")
         #expect(try TIFFCompression.inflate(stream + Data([0]), expected: 4) == Data("aaaa".utf8), "the pad byte of an odd strip")
+        #expect(try TIFFCompression.inflate(stream + Data(count: 100), expected: 4) == Data("aaaa".utf8), "a padded strip")
+        #expect(throws: failure, "a block that holds more than its rows and their padding") { try TIFFCompression.inflate(stream, expected: 2, padding: 1) }
         #expect(throws: failure) { try TIFFCompression.inflate(stream.dropLast(4), expected: 4) }
         #expect(throws: failure) { try TIFFCompression.unpackBits(Data([5, 1, 2]), expected: 6) }
         #expect(throws: failure) { try TIFFCompression.unpackBits(Data([0xFE]), expected: 3) }
@@ -133,5 +135,24 @@ struct TIFFLayoutsTests {
         let plain = Data([0xAA, 0xAA, 0xAA, 0x80, 0x00, 0x2A, 0xAA, 0xAA, 0xAA, 0xAA, 0x80, 0x00, 0x2A, 0x22] + [UInt8](repeating: 0xAA, count: 10))
         #expect(try TIFFCompression.unpackBits(packed, expected: 24) == plain)
         #expect(try TIFFCompression.unpackBits(Data([0x80]) + packed, expected: 24) == plain, "-128 is skipped")
+    }
+
+    /// Every strip on the same bytes: a file of 1 MB would decode for an hour. Refused before a strip is read.
+    @Test func stripsThatShareTheirBytesAreRefused() throws {
+        var data = try Data(contentsOf: URL(fileURLWithPath: Self.path("deflate-f32")))
+        let reader = try TIFFFile(data: data, path: "shared.tif")
+        let page = try #require(reader.directories.first), counts = try #require(page[279]), offsets = try #require(page[273]?.integers)
+        #expect(offsets.count > 1)
+        // Each strip claims everything from its start to the end of the file.
+        let size = counts.raw.count / counts.count
+        for (i, offset) in offsets.enumerated() {
+            let claim = UInt64(data.count - Int(offset))
+            for byte in 0..<size { data[counts.valueOffset + i * size + byte] = UInt8(truncatingIfNeeded: claim >> UInt64(8 * byte)) }
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("shared-\(UUID().uuidString).tif")
+        try data.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(throws: TIFFError.self) { try TIFFSignals(path: url.path).signal(series: 0).load() }
+        #expect(Self.read(data) == nil)
     }
 }

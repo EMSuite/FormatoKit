@@ -21,6 +21,9 @@ struct RealFilesTests {
         for line in lines.sorted() where !line.hasPrefix("equal") { print(line) }
         print("RealFiles: \(lines.count) TIFFs, \(lines.count { $0.hasPrefix("equal") }) equal, \(lines.count { $0.hasPrefix("refused") }) refused")
         #expect(!lines.contains { $0.hasPrefix("DIFFERENT") })
+        // A refusal names a layout or maker that is not read; a truncated, corrupt or unknown file among real ones is a fault of the kit.
+        let expected = ["not ported yet", "is compressed (Compression", "PhotometricInterpretation", "of 1 bits", "series of pages that differ"]
+        for line in lines where line.hasPrefix("refused") { #expect(expected.contains { line.contains($0) }, "\(line)") }
     }
 
     private static func compare(_ file: RealFile) -> String {

@@ -13,6 +13,8 @@
 //  WHEN THE SCALE IS NOT USED: the picture is not as wide as the file states (it was resized or cropped), the pixel size is not a positive
 //        number of a known length unit, or it does not fit the magnification: pixel size x magnification x width is the width of the
 //        photograph the magnification refers to, 120 to 128 mm in every public file, and a value outside 1 cm to 1 m means another unit.
+//        Older JEOL files do not state the width. For them only a photograph of 90 to 180 mm is accepted, which a picture saved again at
+//        half or twice its width is not; without a magnification either, the scale is not used.
 //
 
 import Foundation
@@ -192,10 +194,11 @@ public nonisolated struct SEMSidecar: Sendable, Equatable {
         date.map { MetadataReading([$0, time].compactMap { $0 }.joined(separator: " "), note: AcquisitionMetadata.localTimeNote + ", as written") }
     }
 
-    /// Whether the pixel size, the magnification and the width describe a photograph (see the header); true where one is not known.
-    private static func fits(_ pixelNM: Double?, _ magnification: Double?, _ width: Int?) -> Bool {
+    /// Whether the pixel size, the magnification and the width describe a photograph `millimetres` wide (see the header); true where one
+    /// is not known.
+    private static func fits(_ pixelNM: Double?, _ magnification: Double?, _ width: Int?, _ millimetres: ClosedRange<Double> = 10...1000) -> Bool {
         guard let pixelNM, let magnification, let width else { return pixelNM != nil }
-        return (10...1000).contains(pixelNM * 1e-6 * magnification * Double(width))
+        return millimetres.contains(pixelNM * 1e-6 * magnification * Double(width))
     }
 
     /// Half a pixel in `bar`, in percent, to one digit.
@@ -205,8 +208,12 @@ public nonisolated struct SEMSidecar: Sendable, Equatable {
 
     /// The axis of a picture `width` pixels wide, nil where this file gives no scale for it.
     public func axis(pictureWidth: Int) -> TIFFAppImage.Axis? {
-        guard let pixelSizeNM, width == nil || width == pictureWidth,
-              Self.fits(pixelSizeNM, metadata.magnification?.value, pictureWidth) else { return nil }
+        guard let pixelSizeNM else { return nil }
+        if let width {
+            guard width == pictureWidth else { return nil }
+        } else {
+            guard let magnification = metadata.magnification?.value, Self.fits(pixelSizeNM, magnification, pictureWidth, 90...180) else { return nil }
+        }
         return TIFFAppImage.Axis(origin: 0, scale: pixelSizeNM, units: "nm")
     }
 

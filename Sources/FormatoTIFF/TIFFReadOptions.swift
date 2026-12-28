@@ -11,7 +11,7 @@ public nonisolated enum TIFFVendorBranches: Sendable, Equatable {
     case refuse
     /// Read the file through the generic page path, as a TIFF without the vendor's tags is read: the axes come from the
     /// standard tags only, and the signal carries the metadata entry `FormatoKit.policy.vendor_branch` naming the branch.
-    /// Layout refusals (compression, tiles, unsupported sample layouts) still refuse.
+    /// Layout refusals (other compressions, unsupported sample layouts) still refuse.
     case readAsGeneric
     /// Read the file with the axes RosettaSciIO's branch gives it: the pixel size of a Zeiss SEM (tag 34118), TVIPS
     /// (tag 37706, else the resolution tags) or JEOL SightX (the description's TEM MAG or DIFF mode over the resolution

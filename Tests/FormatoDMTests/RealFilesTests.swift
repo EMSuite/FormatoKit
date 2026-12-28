@@ -2,7 +2,7 @@
 //  RealFilesTests.swift
 //  Every DM3 and DM4 file of a folder of real files against RosettaSciIO 0.16.0, exact (tools/real-files/pins.py; off unless
 //  FORMATO_REAL_FILES names the folder): 2D images, image stacks frame by frame, EELS spectrum images, line scans and spectra. An
-//  object the kit refuses is printed with its reason, and one it reads must be equal.
+//  object that is refused or differs fails the test.
 //
 
 import Foundation
@@ -21,7 +21,7 @@ struct RealFilesTests {
             for (object, pin) in zip(objects, pinned) {
                 let what = "\(file.path) object \(object.index) \(object.dimensions) \(pin.dtype)"
                 do { print("RealFiles: \(what): \(try Self.compare(file.url.path, object, pin, what))") } catch {
-                    print("RealFiles: \(what): refused, \((error as? DM4Error)?.errorDescription ?? "\(error)")")
+                    Issue.record("\(what): refused, \((error as? DM4Error)?.errorDescription ?? "\(error)")")
                 }
             }
         }

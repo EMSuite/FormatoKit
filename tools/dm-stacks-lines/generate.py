@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Planted DM4 file with image stacks, EELS line scans and lone EELS spectra, and RosettaSciIO's reading of it, for
-FormatoDMTests/DM4ImageStackTests.swift and DM4EELSLineScanTests.swift (Electron-Microscopy-Studio#535, #536; FormatoKit#77).
+FormatoDMTests/DMStacksAndLinesTests.swift (Electron-Microscopy-Studio#535, #536; FormatoKit#77).
 
     References/venv/bin/python -I -B tools/dm-stacks-lines/generate.py
 
@@ -71,6 +71,9 @@ def objects():
         entry("Series, order swapped", 2, [3, 2, 4], [NM, NM, (0.0, 1.0, "")], swapped=1),
         entry("Series of masks", 14, [3, 2, 4], [NM, NM, (0.0, 1.0, "")]),
         entry("One picture", 2, [3, 2], [NM, NM]),
+        # 18: a line of cathodoluminescence spectra; 19: a line of diffraction patterns
+        entry("Cathodoluminescence line", 2, [5, 4], [EV, NM], signal="CL"),
+        entry("Line of diffraction patterns", 2, [4, 3, 5], [NM, (0.0, 0.1, "1/nm"), (0.0, 0.1, "1/nm")]),
     ]
 
 
