@@ -28,8 +28,7 @@
 //
 //  DIFFERENCES from `TIFFSignals`: Float32 pixels from `read` (not the stored type); RGB only as an exact grey render; a stack or a
 //  second page refused (TIFFSignals reads series); BigTIFF refused; a vendor branch (Zeiss, TVIPS, ...) is not refused by
-//  name; WhiteIsZero and a colour palette refused (TIFFSignals reads the stored values); FEI SEM: PixelWidth is the x scale (tifffile
-//  puts the width's scale on the height axis, so the two agree only on square pixels); a DM scale of 0 is no axis (not a
+//  name; WhiteIsZero and a colour palette refused (TIFFSignals reads the stored values); a DM scale of 0 is no axis (not a
 //  calibrated one); a non-numeric FEI value leaves both axes uncalibrated; an axis without a unit is nil. A tag whose value
 //  lies outside the file is `truncated` here (`TIFFFile` checks every value); the consumer's lazy walker reads it as absent.
 //
@@ -590,7 +589,7 @@ public nonisolated enum TIFFAppImage {
     }
 
     /// FEI SEM: [Scan] PixelWidth/PixelHeight in metres; only when [Scan] lacks them, [IRBeam] HFW/VFW over [Image]
-    /// ResolutionX/Y. A value that is not a number leaves both axes uncalibrated. PixelWidth is x (see the header).
+    /// ResolutionX/Y. A value that is not a number leaves both axes uncalibrated. PixelWidth is x.
     private static func fei(_ sections: [String: [String: String]]) -> (Axis?, Axis?) {
         func metres(_ x: Double, _ y: Double) -> (Axis?, Axis?) {
             (calibratedAxis(origin: 0, scale: x, units: "m"), calibratedAxis(origin: 0, scale: y, units: "m"))

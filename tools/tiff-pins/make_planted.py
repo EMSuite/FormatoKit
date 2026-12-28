@@ -420,7 +420,7 @@ def make_files():
     add("fei-helios-asym.tif", bo, False, [{"tags": tags, "strips": [bytes(v for r in px for v in r)]}], {
         "kind": "read", "in_scope": True, "pages": 1,
         "series": [{"tifffile_axes": "YX", "shape": [2, 3], "dtype": "uint8", "pixels": px,
-                    "axes": YX(2, 3, 1.5e-09, 2.5e-09, 0.0, 0.0, "m", "m"),
+                    "axes": YX(2, 3, 2.5e-09, 1.5e-09, 0.0, 0.0, "m", "m"),
                     "metadata": [md("General.original_filename", "fei-helios-asym.tif"), md("Signal.signal_type", ""),
                                  md("Acquisition_instrument.SEM.beam_energy", 30.0, "fei_metadata.Beam.HV"),
                                  md("Acquisition_instrument.SEM.Stage.x", 0.001, "fei_metadata.Stage.StageX"),
@@ -435,18 +435,17 @@ def make_files():
                                  md("General.date", "2026-10-14", "fei_metadata.User.Date"),
                                  md("General.time", "11:22:33", "fei_metadata.User.Time"),
                                  md("General.authors", "planted2", "fei_metadata.User.User")]}],
-        "note": "Every key of RosettaSciIO's mapping_fei, and PixelWidth != PixelHeight: the height axis takes PixelWidth "
-                "(1.5e-09, the 'x' entry), the width axis takes PixelHeight (2.5e-09): the _order_axes_by_name cross-over."})
+        "note": "Every key of RosettaSciIO's mapping_fei, and PixelWidth != PixelHeight: the width axis takes PixelWidth "
+                "(1.5e-09), the height axis PixelHeight (2.5e-09), as since RosettaSciIO 0.16.0 (pins.py, exchange_fei_scales)."})
 
     ini3 = "[IRBeam]\nHFW=3e-05\nVFW=6e-05\n[Image]\nResolutionX=3\nResolutionY=2\n"
     tags = common_tags(bo, 3, 2, 8, sample_format=1) + [(34682, T_ASCII, asc(ini3))]
     add("fei-irbeam.tif", bo, False, [{"tags": tags, "strips": [bytes(v for r in px for v in r)]}], {
         "kind": "read", "in_scope": True, "pages": 1,
         "series": [{"tifffile_axes": "YX", "shape": [2, 3], "dtype": "uint8", "pixels": px,
-                    "axes": YX(2, 3, 1e-05, 3e-05, 0.0, 0.0, "m", "m"),
+                    "axes": YX(2, 3, 3e-05, 1e-05, 0.0, 0.0, "m", "m"),
                     "metadata": [md("General.original_filename", "fei-irbeam.tif"), md("Signal.signal_type", "")]}],
-        "note": "No [Scan]: x = IRBeam.HFW / Image.ResolutionX = 1e-05, y = VFW / ResolutionY = 3e-05; the height axis takes x "
-                "(1e-05), the width axis y (3e-05)."})
+        "note": "No [Scan]: the width axis takes IRBeam.HFW / Image.ResolutionX = 1e-05, the height axis VFW / ResolutionY = 3e-05."})
 
     # --- 9. a tag zoo (classic, big-endian) -------------------------------------------------------------------------
     bo = ">"
