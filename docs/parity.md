@@ -11,8 +11,8 @@ Renishaw, TriVista, `hspy`/`zspy`, and test files). The single-spectrum, MSA, DM
 held to the tolerance the Python package's own tests use; readers, I/O, indices and metadata are exact); "read" means a reader exists
 without that gate.
 
-**Totals (the 38 plugins; `emd` is one plugin with the Velox variant read and NCEM, prismatic, DE5 missing): 2 present, 10 partial,
-25 missing.** Present: MIB, MSA. Partial: DigitalMicrograph, EMD, TIFF, MRC, EMPAD, HSPY (written and read; ragged, complex and non-uniform signals refused), TIA (.ser alone and with its .emi), Bruker, EDAX, JEOL (SEM-EDS, against RosettaSciIO 0.15.0; below), Ripple (read, against RosettaSciIO 0.16.0; below). By priority of the 25 missing: 0 study, 5 useful, 20 not planned.
+**Totals (the 38 plugins; `emd` is one plugin with the Velox variant read and NCEM, prismatic, DE5 missing): 2 present, 13 partial,
+23 missing.** Present: MIB, MSA. Partial: DigitalMicrograph, EMD, TIFF, MRC, EMPAD, HSPY (written and read; ragged, complex and non-uniform signals refused), TIA (.ser alone and with its .emi), Bruker, EDAX, JEOL (SEM-EDS, against RosettaSciIO 0.15.0; below), Ripple, Arina and Blockfile (read, against RosettaSciIO 0.16.0; below). By priority of the 23 missing: 0 study, 3 useful, 20 not planned. TVIPS counts as missing: its reader exists but has only met synthetic files.
 Beside the 38 the kit has rows with no RosettaSciIO plugin (below): py4DSTEM EMD/BraggVectors, the EMD bundle writers, `HDF5Reader`, PNG
 text chunks, the TIFF app image.
 
@@ -34,8 +34,8 @@ every one of these, as D17 prescribes for readers.
 | EMPAD | xml | no | `FormatoEMPAD` `EMPADReader` | **partial** | test_empad.py: allclose | study | `remove_nans` default false only; with several `scan_parameters` blocks, `scan_resolution_x/y` come from the `mode="acquire"` block wherever it sits (the app's rule; 049e7d70 does not read them), `series_count` from the last block (049e7d70's XML dictionary keeps the last, measured) |
 | QuantumDetector | mib | no | `FormatoMIB` `MIBReader` | **present** | test_quantumdetector.py: allclose | study | R64 raw refused as rsciio does; under `MIBConvention.appScanXY` a header without, or against, its detector width and height reads by the assembly (the app convention; RosettaSciIO refuses it); in the app convention a `.hdr` without ScanX/ScanY takes Frames per Trigger as the row length (RosettaSciIO's inference), and `MIBReader(set:)` reads Merlin's multi-file save (`default1.mib` … beside `default.hdr`) as one scan, as LiberTEM does |
 | MSA | msa, ems, mas, emsa | yes (some dims) | `FormatoMSA` `MSAReader`, `MSAWriter` (0.9.0) | **present** | test_msa.py: allclose, deep_almost_equal (allclose) | study | read and write byte-pinned; deviations in the MSA section |
-| Arina | h5 | no | — | **missing** | test_arina.py:  | useful | Dectris Arina 4D detector HDF5; a 4D-STEM source |
-| Blockfile | blo | yes (some dims) | — | **missing** | test_blockfile.py: allclose, deep_almost_equal (allclose), equal, explicit rtol/atol/decimal in places | useful | NanoMegas ASTAR 4D-STEM blockfile (read and write) |
+| Arina | h5 | no | `FormatoArina` `ArinaReader` (FormatoKit#95) | **partial** | test_arina.py:  | useful | read, exact against RosettaSciIO 0.16.0 and h5py on three public scans and planted files (the 4D-STEM scans section); no virtual binning or flat field, which RosettaSciIO offers |
+| Blockfile | blo | yes (some dims) | `FormatoBlockfile` `BlockfileReader` (FormatoKit#96) | **partial** | test_blockfile.py: allclose, deep_almost_equal (allclose), equal, explicit rtol/atol/decimal in places | useful | read, exact against RosettaSciIO 0.16.0 on a public scan and planted files (the 4D-STEM scans section); the stored virtual image is not read; not written |
 | Bruker | bcf, spx | no | `FormatoEDS` `BrukerEDSReader` (FormatoKit#148) | **partial** | test_bruker.py: allclose, array_equal, deep_almost_equal (allclose), explicit rtol/atol/decimal in places | useful | exact against RosettaSciIO 0.15.0 on its public .bcf and .spx files (the SEM-EDS section); the default options only (`select_type`, `index`, `downsample`, `cutoff_at_kV` not offered); counts held sparse |
 | Delmic | h5, hdf5 | no | — | **missing** | test_delmic.py: allclose, almost_equal | not planned | cathodoluminescence SEM HDF5 |
 | DENS | dens | no | — | **missing** | test_dens.py: allclose | not planned | heating-holder log (DENSsolutions) |
@@ -62,7 +62,7 @@ every one of these, as D17 prescribes for readers.
 | Tofwerk | h5 | no | — | **missing** | test_tofwerk.py: allclose, approx, array_equal | not planned | ToF mass spectrometry |
 | Topspin | app5 | no | — | **missing** | test_topspin.py:  | not planned | NMR |
 | TriVista | tvf | no | — | **missing** | test_trivista.py: allclose, explicit rtol/atol/decimal in places, isclose | not planned | Raman TVF |
-| TVIPS | tvips | yes | — | **missing** | test_tvips.py: allclose, explicit rtol/atol/decimal in places | useful | TVIPS 4D-STEM frames (read and write) |
+| TVIPS | tvips | yes | `FormatoTVIPS` `TVIPSReader` (FormatoKit#97), unproven | **missing** | test_tvips.py: allclose, explicit rtol/atol/decimal in places | useful | a reader exact against RosettaSciIO 0.16.0 on synthetic files; no recording from a camera was available, so the format is not claimed; not written |
 | USID | h5, hdf5 | yes | — | **missing** | test_usid.py: allclose | not planned | scanning-probe/PFM HDF5 layout |
 | ZSPY | zspy | yes | — | **missing** | test_zspy.py: allclose, array_equal, equal | not planned | Zarr; no Zarr reader in Swift, HSPY covers the use |
 
@@ -403,6 +403,18 @@ none), the metadata under `Acquisition_instrument.TEM` in RosettaSciIO's order, 
 | Function | Reference | Test | Tolerance | Notes |
 | --- | --- | --- | --- | --- |
 | `RippleReader.read`, `parseHeader` | `rsciio.ripple.file_reader` 0.16.0 | `RippleReaderTests` on six planted pairs (`tools/ripple/make_fixtures.py`, `ripple-truth.json`): an EDS spectrum image RosettaSciIO wrote, a big-endian float32 EELS one behind an offset, an int32 image stack with CR LF lines, comments and Bruker's `data-Length`, an int64 line scan, a uint8 image, an INCA header | exact (type, shape, sha256 of the data, axes to the bit, metadata and header in order) | Deviations, refused by name where RosettaSciIO reads a broken signal or raises from NumPy: an extent below 1, a negative offset, `record-by dont-care` with a depth above 1, a file of one value, a `.raw` shorter than the header says (checked before any read), a header over 16 MiB. Numbers parse with Swift's `Int` and `Double` (no `_` separators; hexadecimal floats refused). RosettaSciIO's `None` units are FormatoCore's empty units. Not written (RosettaSciIO's `file_writer` is not ported). Not yet checked on a real AZtec or INCA export (FormatoKit#189 stays open for it) |
+
+## 4D-STEM scans (`FormatoArina`, `FormatoBlockfile`, `FormatoTVIPS`; FormatoKit#95, #96, #97)
+
+Every reader returns one lazy signal at its stored type, scan rows first, and reads only the patterns asked for. Tolerance: exact.
+The public files are not in the repository; they were read on 2026-12-28 by both sides, and shape, type and the sha256 of the data compared.
+
+| Function | Reference | Checked on | Deviations and limits |
+| --- | --- | --- | --- |
+| `ArinaReader` | RosettaSciIO 0.16.0 `arina.file_reader`; h5py 3.16.0 with hdf5plugin 7.1.0 for the decoders | public scans: Zenodo 24289982 `CuTd_m0` (256 x 256 x 192 x 192, uint32, bitshuffle+LZ4; whole scan), 8320619 (SmB6, 1000 x 1000 x 96 x 96, uint16, ten data files; the first 60 scan rows and three slabs, h5py), 24444990 `scan_707` (256 x 256 x 192 x 192, LZ4; the first 24 scan rows and three slabs, h5py). Planted: `ArinaTests` | The scan shape the detector stored is used where RosettaSciIO assumes a square; else a square is assumed and `scanSource` says so. uint32 counts become uint16, as RosettaSciIO casts them, only when the stored saturation value fits; else they stay uint32. A masked pixel (all bits set) stays at the largest value, as in RosettaSciIO: the detector's mask is not applied. Axes are named y, x, qy, qx. Beam energy and date are read. No binning, flat field or `navigation_shape` guess from metadata; a data file outside the master's folder is refused |
+| `BlockfileReader` | RosettaSciIO 0.16.0 `blockfile.file_reader`; LiberTEM 0.16.0 `blo.py` for 16 bits | public scan: Zenodo 15183021 `NiTi.blo` (431 MB; whole scan, axes and metadata). Planted: `BlockfileTests` | The newer files (signature 0x0103) with 16-bit patterns were checked on a planted file only. Always four dimensions; another signature is refused where RosettaSciIO warns; the date is UTC. The pattern axes are in cm on the camera, as the file states them, not reciprocal |
+| `TVIPSReader` | RosettaSciIO 0.16.0 `tvips.file_reader`; LiberTEM 0.16.0 `tvips.py` for version 1 and the scan in the frame headers | **synthetic files only** (`TVIPSTests`) | Not claimed until a real recording has been read (FormatoKit#97). Any part opens the series; a cut-off last frame is left out; no "auto" scan from the rotator index; beam current and defocus are not reported, because the two references name those header fields differently |
+| `LZ4Filters` (HDF5 filters 32008 and 32004) | hdf5plugin 7.1.0 through h5py 3.16.0 | `LZ4FilterTests` on `Fixtures/lz4`: 1 to 8 byte elements, short last blocks, chosen block sizes, noise, a constant chunk, damaged chunks; and the scans above | decode only; Zstandard inside bitshuffle is refused |
 
 ## Peek (0.10.0)
 

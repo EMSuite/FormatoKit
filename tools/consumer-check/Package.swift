@@ -31,6 +31,9 @@ let package = Package(
             .product(name: "FormatoEBSD", package: formatoKit),
             .product(name: "FormatoEDS", package: formatoKit),
             .product(name: "FormatoRipple", package: formatoKit),
+            .product(name: "FormatoArina", package: formatoKit),
+            .product(name: "FormatoBlockfile", package: formatoKit),
+            .product(name: "FormatoTVIPS", package: formatoKit),
         ]),
     ],
     swiftLanguageModes: [.v6]
