@@ -5,7 +5,7 @@
 //        a square scan when no shape is known, counts stored as uint32 read as uint16, and the scan step from the companion
 //        `<name>.h5`'s "STEM Metadata". The compressed chunks decode in FormatoHDF5 (LZ4Filters.swift).
 //        BEYOND THE REFERENCE: the scan shape the detector stored (`entry/instrument/scanning`, newer firmware), also when the scan
-//        was stopped and the files hold fewer patterns (the rest are zeros), else a trigger per scan line (`ntrigger` x `nimages`),
+//        was stopped and the files hold fewer patterns (the rest are zeros), else a trigger per scan line (`ntrigger`, `nimages`),
 //        the beam energy, the date and the pixel mask.
 //        DEVIATIONS: uint32 counts stay uint32 when the detector's saturation value does not fit uint16 (or is not stated), where
 //        RosettaSciIO's cast wraps them; the axes are named slow scan first (y, x, qy, qx), the order the frames are stored in; a
@@ -31,6 +31,8 @@ public nonisolated enum ArinaError: Error, Sendable, Equatable, LocalizedError {
     case unknownScan(patterns: Int)
     /// The scan shape, given or stored by the detector, has fewer positions than there are patterns.
     case scanMismatch(rows: Int, columns: Int, patterns: Int)
+    /// The given shape is larger than the scan, and the detector stored another one.
+    case otherScan(rows: Int, columns: Int, detectorRows: Int, detectorColumns: Int)
 
     public var errorDescription: String? {
         switch self {
@@ -43,6 +45,8 @@ public nonisolated enum ArinaError: Error, Sendable, Equatable, LocalizedError {
         case .unknownScan(let patterns): return "The file does not say how its \(patterns) patterns make a scan."
         case .scanMismatch(let rows, let columns, let patterns):
             return "A scan of \(rows) by \(columns) positions does not match the \(patterns) patterns in the files."
+        case .otherScan(let rows, let columns, let detectorRows, let detectorColumns):
+            return "The detector recorded a scan of \(detectorRows) by \(detectorColumns) positions, not of \(rows) by \(columns)."
         }
     }
 }
@@ -55,8 +59,9 @@ public nonisolated struct ArinaReader: Sendable {
     public enum ScanSource: Sendable, Equatable {
         /// The detector stored the scan's rows and columns.
         case detector
-        /// Taken from the detector's triggers, as one per scan line with the images after each. The file does not say what the triggers
-        /// were for: they can also be repeats of one position, or whole scans.
+        /// Taken from the detector's triggers, as one per scan line with the images after each: as many lines as were begun, because more
+        /// triggers can have been planned than the scan has lines. The file does not say what the triggers were for: they can also be
+        /// repeats of one position, or whole scans.
         case triggers
         /// Assumed square, as RosettaSciIO does: right for a square scan only.
         case assumedSquare
@@ -152,10 +157,10 @@ public nonisolated struct ArinaReader: Sendable {
         }
         func positions(_ path: String) -> Int? { number(path).flatMap(Int.init(exactly:)).flatMap { $0 > 0 ? $0 : nil } }
         let specific = ArinaReader.detector + "/detectorSpecific"
-        /// `shape` when it has a position for every pattern: exactly as many, or more.
-        func holdingAll(_ shape: (rows: Int, columns: Int), exactly: Bool = false) throws -> (rows: Int, columns: Int) {
+        /// `shape` when it has a position for every pattern.
+        func holdingAll(_ shape: (rows: Int, columns: Int)) throws -> (rows: Int, columns: Int) {
             let (all, overflow) = shape.rows.multipliedReportingOverflow(by: shape.columns)
-            guard shape.rows > 0, shape.columns > 0, !overflow, all == patterns || all > patterns && !exactly else {
+            guard shape.rows > 0, shape.columns > 0, !overflow, all >= patterns else {
                 throw ArinaError.scanMismatch(rows: shape.rows, columns: shape.columns, patterns: patterns)
             }
             return shape
@@ -167,13 +172,16 @@ public nonisolated struct ArinaReader: Sendable {
         let scan: (rows: Int, columns: Int)
         let side = Int(Double(patterns).squareRoot().rounded())
         if let scanShape {
-            (scan, scanSource) = (try holdingAll(scanShape, exactly: stored.map { $0 != scanShape } ?? false), .given)
+            (scan, scanSource) = (try holdingAll(scanShape), .given)
+            if let stored, stored != scan, scan.rows * scan.columns > patterns {
+                throw ArinaError.otherScan(rows: scan.rows, columns: scan.columns, detectorRows: stored.rows, detectorColumns: stored.columns)
+            }
         } else if let stored {
             (scan, scanSource) = (try holdingAll(stored), .detector)
         } else if let lines = positions(specific + "/ntrigger"), let images = positions(specific + "/nimages"), lines > 1, images > 1,
-                  patterns > images, let shape = try? holdingAll((lines, images)) {
-            // More than one series was recorded: with a trigger per pattern, or with one series, the triggers name no line.
-            (scan, scanSource) = (shape, .triggers)
+                  patterns > images, (try? holdingAll((lines, images))) != nil {
+            // The files are more than one series long: with a trigger per pattern, or with one series, the triggers name no line.
+            (scan, scanSource) = (((patterns - 1) / images + 1, images), .triggers)
         } else if side.multipliedReportingOverflow(by: side) == (patterns, false) {
             (scan, scanSource) = ((side, side), .assumedSquare)
         } else {

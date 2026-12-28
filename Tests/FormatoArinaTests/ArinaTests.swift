@@ -81,6 +81,8 @@ struct ArinaTests {
         let series = try ArinaReader(path: Self.master("series"))
         #expect(series.signal.array.shape == [3, 3, 16, 16])
         #expect(series.scanSource == .assumedSquare)
+        // Nor of more patterns than the triggers account for.
+        #expect(try ArinaReader(path: Self.master("beyond")).scanSource == .assumedSquare)
     }
 
     /// A scan stopped after 9 of its 4 x 6 positions keeps the shape the detector stored, never the square its patterns happen to
@@ -97,15 +99,18 @@ struct ArinaTests {
             #expect(try reader.signal.array.read(start: start, count: count) == whole.slab(start: start, count: count), "\(start)")
         }
         #expect(try ArinaReader(path: Self.master("partial"), scanShape: (4, 6)).signal.load().data == whole, "reopened with its saved shape")
-        // The same with the shape in the triggers alone: nine patterns would also make a square.
+        // The same with the line in the triggers alone, of which a million were planned: nine patterns would also make a square.
         let halted = try ArinaReader(path: Self.master("halted"))
         #expect(halted.scanSource == .triggers)
         #expect(halted.storedPatterns == 9)
-        #expect(try halted.signal.load().data == whole)
+        #expect(try halted.signal.load().data == whole.slab(start: [0, 0, 0, 0], count: [2, 6, 16, 16]))
         #expect(try ArinaReader(path: Self.master("halted"), scanShape: (3, 4)).signal.array.shape == [3, 4, 16, 16], "the triggers bind nobody")
         // A larger shape than the detector's is not this scan, stopped or not.
-        #expect(throws: ArinaError.scanMismatch(rows: 5, columns: 5, patterns: 9)) { try ArinaReader(path: Self.master("partial"), scanShape: (5, 5)) }
-        #expect(throws: ArinaError.scanMismatch(rows: 6, columns: 6, patterns: 12)) { try ArinaReader(path: Self.master("wide"), scanShape: (6, 6)) }
+        #expect(throws: ArinaError.otherScan(rows: 5, columns: 5, detectorRows: 4, detectorColumns: 6)) {
+            try ArinaReader(path: Self.master("partial"), scanShape: (5, 5))
+        }
+        let other = #expect(throws: ArinaError.self) { try ArinaReader(path: Self.master("wide"), scanShape: (6, 6)) }
+        #expect(other?.localizedDescription == "The detector recorded a scan of 3 by 4 positions, not of 6 by 6.")
         #expect(try ArinaReader(path: Self.master("partial"), scanShape: (3, 3)).signal.load().data.bytes == nine)
         #expect(throws: ArinaError.scanMismatch(rows: 2, columns: 2, patterns: 5)) { try ArinaReader(path: Self.master("crowded")) }
         #expect(try ArinaReader(path: Self.master("crowded"), scanShape: (5, 1)).signal.array.shape == [5, 1, 8, 8])
