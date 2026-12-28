@@ -1,4 +1,5 @@
-# FormatoKit CI: the gate (tools/test.sh = `swift test -c release`, warning-checked) and the consumer check.
+# FormatoKit CI: the gate (tools/test.sh = `swift test -c release`, warning-checked), the consumer check and an iPad Simulator build,
+# in one job on every pull request.
 #
 # The package declares macOS 15 and tools 6.2; the macos-26 image with Xcode 26.6 (Swift 6.3) is pinned below, as in docs.yml.
 # The gate and the consumer check use the locally built libhdf5 XCFrameworks (FORMATO_LOCAL_XCFRAMEWORKS); the `xcframework-url`
@@ -96,6 +97,18 @@ jobs:
         run: tools/test.sh
       - name: Consumer check (public API only, Debug, no warnings, libhdf5 from the package)
         run: tools/consumer-check/run.sh
+      # Every library, for the iPad apps (FormatoKit#195, #196), in this job, so it needs no second Mac; also after a red test, so one run
+      # says both. GitHub's runner has the iOS Simulator platform, an org Mac runner's user does not.
+      - name: Build every library for iPad (Simulator, not run)
+        if: ${{ !cancelled() && runner.environment == 'github-hosted' }}
+        run: |
+          set -euo pipefail
+          for scheme in FormatoCore FormatoDM FormatoTIFF FormatoMRC FormatoMSA FormatoTIA FormatoEMPAD FormatoMIB FormatoEDS FormatoRipple \
+            FormatoHDF5 FormatoEMD FormatoHSPY FormatoEBSD Formato FormatoPeek; do
+            echo "::group::$scheme"
+            xcodebuild -scheme "$scheme" -destination 'generic/platform=iOS Simulator' -quiet build
+            echo "::endgroup::"
+          done
 
   xcframework-url:
     name: libhdf5 XCFrameworks resolve by URL
@@ -115,14 +128,14 @@ jobs:
           swift build -c release --product FormatoHDF5
 
   ios:
-    name: iOS build (after merge)
-    # Every library, for the iPadOS app (FormatoKit#195, #196). Not on pull requests, and on GitHub's runner: the Mac is for the gate.
-    if: github.event_name != 'pull_request'
+    name: iPad build (after merge, when `test` ran on an org Mac)
+    # An org Mac's user has no iOS platform: the iPad build that `test` skipped there is made here, on GitHub's runner.
+    if: github.event_name != 'pull_request' && vars.MACEM_MAC_RUNNER
     runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - name: Build every library for iOS (Simulator, not run)
+      - name: Build every library for iPad (Simulator, not run)
         run: |
           set -euo pipefail
           for scheme in FormatoCore FormatoDM FormatoTIFF FormatoMRC FormatoMSA FormatoTIA FormatoEMPAD FormatoMIB FormatoEDS FormatoRipple \
