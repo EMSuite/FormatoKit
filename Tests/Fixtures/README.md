@@ -5,7 +5,7 @@ the index is rewritten in the same commit (CI runs `index.py --check`). A regene
 commit, with the reason and a CHANGELOG line.
 
 One row per tracked file under `Tests/*/Fixtures/`: its size, the script under `tools/` that writes it (or *copied*),
-and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1114 files.
+and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1125 files.
 
 The generators run in the one Python environment of `tools/requirements.txt` (`tools/README.md`). The tests never run
 Python: they read these committed files, so `swift test` needs none of it.
@@ -973,6 +973,17 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoTIFFTests/Fixtures/app-image/white-is-zero.tif` | 134 B | `tools/acq-metadata/generate.py` | planted; pins the consumer's readers |
 | `FormatoTIFFTests/Fixtures/app-image/wrong-magic.tif` | 134 B | `tools/acq-metadata/generate.py` | planted; pins the consumer's readers |
 | `FormatoTIFFTests/Fixtures/app-image/zero-height.tif` | 134 B | `tools/acq-metadata/generate.py` | planted; pins the consumer's readers |
+| `FormatoTIFFTests/Fixtures/bmp/colour-24.bmp` | 174 B | `tools/bmp/generate.py` | planted; truth Pillow 12.3.0 |
+| `FormatoTIFFTests/Fixtures/bmp/colours-in-a-table-of-4.bmp` | 110 B | `tools/bmp/generate.py` | planted; truth Pillow 12.3.0 |
+| `FormatoTIFFTests/Fixtures/bmp/grey-24.bmp` | 174 B | `tools/bmp/generate.py` | planted; truth Pillow 12.3.0 |
+| `FormatoTIFFTests/Fixtures/bmp/grey-32-masks.bmp` | 206 B | `tools/bmp/generate.py` | planted; truth Pillow 12.3.0 |
+| `FormatoTIFFTests/Fixtures/bmp/grey-32.bmp` | 194 B | `tools/bmp/generate.py` | planted; truth Pillow 12.3.0 |
+| `FormatoTIFFTests/Fixtures/bmp/grey-8-os2.bmp` | 834 B | `tools/bmp/generate.py` | planted; truth Pillow 12.3.0 |
+| `FormatoTIFFTests/Fixtures/bmp/grey-8-top-down.bmp` | 1.1 KB | `tools/bmp/generate.py` | planted; truth Pillow 12.3.0 |
+| `FormatoTIFFTests/Fixtures/bmp/grey-8-v5.bmp` | 1.2 KB | `tools/bmp/generate.py` | planted; truth Pillow 12.3.0 |
+| `FormatoTIFFTests/Fixtures/bmp/grey-8.bmp` | 1.1 KB | `tools/bmp/generate.py` | planted; truth Pillow 12.3.0 |
+| `FormatoTIFFTests/Fixtures/bmp/greys-in-a-table-of-4.bmp` | 110 B | `tools/bmp/generate.py` | planted; truth Pillow 12.3.0 |
+| `FormatoTIFFTests/Fixtures/bmp/pins.json` | 2.1 KB | `tools/bmp/generate.py` | planted; truth Pillow 12.3.0 |
 | `FormatoTIFFTests/Fixtures/colour/colour-II.tif` | 329 B | `tools/tiff-colour/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; truth NumPy 2.5.4 rgb.max(axis=-1) |
 | `FormatoTIFFTests/Fixtures/colour/colour-MM.tif` | 296 B | `tools/tiff-colour/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; truth NumPy 2.5.4 rgb.max(axis=-1) |
 | `FormatoTIFFTests/Fixtures/colour/colour-lzw.tif` | 635 B | `tools/tiff-colour/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; truth NumPy 2.5.4 rgb.max(axis=-1) |
