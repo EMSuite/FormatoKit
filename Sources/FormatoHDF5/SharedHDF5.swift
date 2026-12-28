@@ -102,6 +102,17 @@ package nonisolated struct SharedHDF5: @unchecked Sendable {
     package typealias H5LgetInfo2 = @convention(c) (hid_t, UnsafePointer<CChar>?, UnsafeMutableRawPointer?, hid_t) -> herr_t
     package typealias H5OgetInfoByName3 = @convention(c) (hid_t, UnsafePointer<CChar>?, UnsafeMutableRawPointer?, UInt32, hid_t) -> herr_t
     package let h5lgetInfo2: H5LgetInfo2?, h5ogetInfoByName3: H5OgetInfoByName3?
+    // Where an external link points (HDF5Reader.externalLink). Nil when the library lacks it.
+    package typealias H5LgetVal = @convention(c) (hid_t, UnsafePointer<CChar>?, UnsafeMutableRawPointer?, Int, hid_t) -> herr_t
+    package let h5lgetVal: H5LgetVal?
+    // One chunk's stored bytes (HDF5SlabReader.compressedFrames). Nil when the library lacks them.
+    package typealias H5DgetChunkStorageSize = @convention(c) (hid_t, UnsafePointer<hsize_t>?, UnsafeMutablePointer<hsize_t>?) -> herr_t
+    package typealias H5DreadChunk = @convention(c) (hid_t, hid_t, UnsafePointer<hsize_t>?, UnsafeMutablePointer<UInt32>?,
+                                                     UnsafeMutableRawPointer?, UnsafeMutablePointer<Int>?) -> herr_t
+    package typealias H5PgetFilter = @convention(c) (hid_t, UInt32, UnsafeMutablePointer<UInt32>?, UnsafeMutablePointer<Int>?,
+                                                     UnsafeMutablePointer<UInt32>?, Int, UnsafeMutablePointer<CChar>?,
+                                                     UnsafeMutablePointer<UInt32>?) -> Int32
+    package let h5dgetChunkStorageSize: H5DgetChunkStorageSize?, h5dreadChunk: H5DreadChunk?, h5pgetFilter: H5PgetFilter?
     // Enumeration types read back (FormatoKit#141: the writers' tests compare a boolean attribute's type with h5py's).
     package typealias H5TgetSuper = @convention(c) (hid_t) -> hid_t
     package typealias H5TgetNmembers = @convention(c) (hid_t) -> Int32
@@ -209,8 +220,13 @@ package nonisolated struct SharedHDF5: @unchecked Sendable {
             throw HDF5DatacubeError.libraryUnavailable(
                 "\(loadedPath) is libhdf5 \(major).\(minor).\(release); FormatoKit reads with \(pinnedVersion.major).\(pinnedVersion.minor).x only")
         }
-        // h5py's LZF filter (32000), which AZtec's .h5oina patterns use and this libhdf5 lacks: decode only (LZFFilter.swift).
-        if let register = dlsym(handle, "H5Zregister") { LZFFilter.register(with: unsafeBitCast(register, to: LZFFilter.Register.self)) }
+        // The filters this libhdf5 lacks, decode only: h5py's LZF (32000), which AZtec's .h5oina patterns use (LZFFilter.swift), and
+        // DECTRIS's LZ4 (32004) and bitshuffle + LZ4 (32008; LZ4Filters.swift).
+        if let symbol = dlsym(handle, "H5Zregister") {
+            let register = unsafeBitCast(symbol, to: HDF5DecodeFilter.Register.self)
+            LZFFilter.register(with: register)
+            LZ4Filters.register(with: register)
+        }
         let auto = try symbol("H5Eset_auto2", as: H5EsetAuto2.self)
         _ = auto(0, nil, nil)     // a probe that finds nothing is an answer, not a stack dump
         return SharedHDF5(
@@ -267,6 +283,10 @@ package nonisolated struct SharedHDF5: @unchecked Sendable {
             datasetCreateClass: try global("H5P_CLS_DATASET_CREATE_ID_g"),
             h5lgetInfo2: dlsym(handle, "H5Lget_info2").map { unsafeBitCast($0, to: H5LgetInfo2.self) },
             h5ogetInfoByName3: dlsym(handle, "H5Oget_info_by_name3").map { unsafeBitCast($0, to: H5OgetInfoByName3.self) },
+            h5lgetVal: dlsym(handle, "H5Lget_val").map { unsafeBitCast($0, to: H5LgetVal.self) },
+            h5dgetChunkStorageSize: dlsym(handle, "H5Dget_chunk_storage_size").map { unsafeBitCast($0, to: H5DgetChunkStorageSize.self) },
+            h5dreadChunk: dlsym(handle, "H5Dread_chunk2").map { unsafeBitCast($0, to: H5DreadChunk.self) },
+            h5pgetFilter: dlsym(handle, "H5Pget_filter2").map { unsafeBitCast($0, to: H5PgetFilter.self) },
             h5tgetSuper: try symbol("H5Tget_super", as: H5TgetSuper.self),
             h5tgetNmembers: try symbol("H5Tget_nmembers", as: H5TgetNmembers.self),
             h5tgetMemberName: try symbol("H5Tget_member_name", as: H5TgetMemberName.self),

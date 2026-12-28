@@ -121,4 +121,76 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
             }
         }
     }
+
+    // MARK: Compressed frames
+
+    /// How a stack of frames is compressed, when it is stored one frame per chunk with one of `LZ4Filters`.
+    package enum FrameCompression: Sendable, Equatable {
+        case lz4
+        case bitshuffle([UInt32])
+
+        /// The frame's bytes in a `malloc`ed buffer the caller frees; nil for a damaged chunk.
+        package func decode(_ chunk: UnsafeRawBufferPointer) -> (UnsafeMutableRawPointer, Int)? {
+            switch self {
+            case .lz4: return LZ4Filters.decodeLZ4(chunk)
+            case .bitshuffle(let values): return values.withUnsafeBufferPointer { LZ4Filters.decodeBitshuffle(chunk, values: $0) }
+            }
+        }
+    }
+
+    /// The compression of a rank-3 dataset stored little-endian with one frame per chunk; nil for any other layout, which
+    /// `read` takes.
+    package func frameCompression() -> FrameCompression? {
+        HDF5Serial.run {
+            guard file >= 0, shape.count == 3, let getFilter = h5.h5pgetFilter, h5.h5dreadChunk != nil, h5.h5dgetChunkStorageSize != nil
+            else { return nil }
+            let type = h5.h5dgetType(dataset)
+            defer { _ = h5.h5tclose(type) }
+            let plist = h5.h5dgetCreatePlist(dataset)
+            guard plist >= 0 else { return nil }
+            defer { _ = h5.h5pclose(plist) }
+            var chunk = [hsize_t](repeating: 0, count: 3)
+            // Little-endian (H5T_ORDER_LE, 0), chunked (H5D_CHUNKED, 2), one frame each, one filter.
+            guard h5.h5tgetOrder(type) == 0, h5.h5tgetSize(type) == dataType.byteSize, h5.h5pgetLayout(plist) == 2,
+                  h5.h5pgetChunk(plist, 3, &chunk) == 3, chunk == [1, hsize_t(shape[1]), hsize_t(shape[2])],
+                  h5.h5pgetNfilters(plist) == 1 else { return nil }
+            var flags: UInt32 = 0, count = 8
+            var values = [UInt32](repeating: 0, count: 8)
+            switch getFilter(plist, 0, &flags, &count, &values, 0, nil, nil) {
+            case LZ4Filters.lz4: return .lz4
+            case LZ4Filters.bitshuffle where count <= 8: return .bitshuffle(Array(values[..<count]))
+            default: return nil
+            }
+        }
+    }
+
+    /// The stored bytes of `count` frames from `first`, read in one hold of the HDF5 lock, for a dataset that has a
+    /// `frameCompression`: decoding them needs no lock. Nil when a frame was never written or is stored uncompressed.
+    package func compressedFrames(first: Int, count: Int) throws -> [Data]? {
+        try HDF5Serial.run {
+            guard file >= 0 else { throw HDF5FileError.invalidArgument("the reader is closed") }
+            guard first >= 0, count >= 0, shape.count == 3, count <= shape[0], first <= shape[0] - count else {
+                throw HDF5FileError.invalidArgument("frames \(first) to \(first + count) are outside \(path) of shape \(shape)")
+            }
+            guard let sizeOf = h5.h5dgetChunkStorageSize, let readChunk = h5.h5dreadChunk else { return nil }
+            var out: [Data] = []
+            out.reserveCapacity(count)
+            for frame in first ..< first + count {
+                let offset: [hsize_t] = [hsize_t(frame), 0, 0]
+                var stored: hsize_t = 0
+                guard sizeOf(dataset, offset, &stored) >= 0 else { throw HDF5RootAttributes.hdf5Failure("reading \(path)", h5) }
+                guard stored > 0 else { return nil }
+                guard stored <= hsize_t(HDF5Reader.defaultMaximumBytes) else {
+                    throw HDF5FileError.limitExceeded("frame \(frame) of \(path) is stored in more than \(HDF5Reader.defaultMaximumBytes) bytes")
+                }
+                var data = Data(count: Int(stored)), mask: UInt32 = 0, size = Int(stored)
+                guard data.withUnsafeMutableBytes({ readChunk(dataset, 0, offset, &mask, $0.baseAddress, &size) }) >= 0 else {
+                    throw HDF5RootAttributes.hdf5Failure("reading \(path)", h5)
+                }
+                guard mask == 0 else { return nil }
+                out.append(data)
+            }
+            return out
+        }
+    }
 }
