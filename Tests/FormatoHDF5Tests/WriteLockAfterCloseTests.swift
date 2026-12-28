@@ -62,6 +62,7 @@ import FormatoHDF5
         #expect(throws: Never.self) { _ = try HDF5RootAttributes.read([], from: file) }
     }
 
+    #if os(macOS)   // starts child processes, which an iPad app cannot
     @Test(.enabled(if: ProcessInfo.processInfo.environment["FORMATO_CHILD_RACE"] != nil,
                    "starts 300 children outside HDF5Serial; set FORMATO_CHILD_RACE to run it alone"))
     func testChildrenStartedDuringWritesLeaveNoLock() throws {
@@ -97,4 +98,5 @@ import FormatoHDF5
         let failed = lockFailures.count
         #expect(failed == 0, "\(failed) of \(cycles) cycles failed: \(lockFailures.first ?? "")")
     }
+    #endif
 }
