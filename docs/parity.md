@@ -499,7 +499,7 @@ py4DSTEM have them too, through h5py. The kit's libhdf5 is patched (`tools/xcfra
   what lies outside is read, as h5py reads it), and an attribute whose type needs more bytes than it holds.
 
 Checked with `tools/hdf5-fuzz` (AddressSanitizer and libFuzzer on Linux, from the 213 HDF5 fixtures of up to 400 KB) on 28 Dec 2026: with the final
-patches 224,000 damaged files were read and 1,031,000 were changed (a group, a dataset and an attribute written, a link deleted) without a crash
+patches 173,000 damaged files were read and 923,000 were changed (a group, a dataset and an attribute written, a link deleted) without a crash
 or a hang, about half of them with HDF5's checksums ignored, so that the damage gets past them.
 What that does not show: faults nobody has met yet, and damage that leaves a valid file with other numbers in it. HDF5 has checksums only in its newer
 file layouts and, for the data, only with the Fletcher-32 filter.
