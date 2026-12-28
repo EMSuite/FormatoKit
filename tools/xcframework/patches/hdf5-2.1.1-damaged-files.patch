@@ -16,19 +16,16 @@
      FUNC_LEAVE_NOAPI(ret_value)
 --- a/src/H5HGcache.c
 +++ b/src/H5HGcache.c
-@@ -354,9 +354,14 @@
-                 if (idx > max_idx)
-                     max_idx = idx;
-             }
--            else
-+            else {
-                 need = heap->obj[idx].size;
+@@ -336,6 +336,12 @@
+                 HGOTO_ERROR(H5E_HEAP, H5E_OVERFLOW, NULL, "ran off end of input buffer while decoding");
+             H5F_DECODE_LENGTH(f, p, heap->obj[idx].size);
  
-+                /* The free space object includes its own header: a smaller one would never move p on */
-+                if (need < H5HG_SIZEOF_OBJHDR(f))
-+                    HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, NULL, "free space object is smaller than its header");
-+            }
++            /* A size that does not fit the heap could wrap around below, and the free space object includes its
++             * own header: with either, p might never move on
++             */
++            if (heap->obj[idx].size > heap->size || (0 == idx && heap->obj[idx].size < H5HG_SIZEOF_OBJHDR(f)))
++                HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, NULL, "bad heap object size");
 +
-             /* Make sure the extra padding doesn't cause us to overrun
-              * the buffer
-              */
+             /* Object
+              *
+              * Points to beginning of object, INCLUDING the header.

@@ -97,7 +97,7 @@ refused when it is `XPERCHAN` or `OFFSET`; (2) the writer checks `format` before
 process; the kit does not; (4) metadata numbers print as Python floats (a Python int metadata value would print without `.0`); an
 axis scale or offset of exactly 1 or 0 on a spectrum read from a file that has no `XPERCHAN` or `OFFSET` prints as the int RosettaSciIO's
 reader defaults to; (5) the header comment names `creator` (default "FormatoKit"), not RosettaSciIO's version; (6) `General.time` is
-never written (RosettaSciIO tests `"General.item"`, a typo, as RosettaSciIO does; kept); (7) a file that ends without `#ENDOFDATA` and with
+never written (RosettaSciIO tests `"General.item"`, a typo, as RosettaSciIO does; kept); (7) a file that ends without a keyword line below its data (`#ENDOFDATA`) and with
 fewer points than its `NPOINTS` is refused as cut off, and `MSAReader.read(path:)` refuses a file without a single point; RosettaSciIO reads
 a shorter spectrum and an empty one (`MSAReader.parse` still gives the empty one).
 
@@ -417,16 +417,17 @@ one file of each format, and `formato-check damage` (`tools/README.md`) to any f
 | MSA | cut in its data or without data: refused (deviation 7 above) | RosettaSciIO reads what is there |
 | MRC, EDAX `.spc` | a header that states no pixels or no channels: refused | RosettaSciIO returns an empty array |
 | Channel Text File (`.ctf`) | a header without a point below it: refused (`noPoints`) | orix ends in an `IndexError` |
-| JEOL `.pts` | cut in its events: its complete sweeps, and a sentence in `EDSFile.notes` | RosettaSciIO the same, with a warning in its log |
+| JEOL `.pts` | cut in its events, or a map that was stopped early: its complete sweeps, and a sentence in `EDSFile.notes` | RosettaSciIO the same, with a warning in its log when an incomplete sweep is left out |
 | NORDIF `.dat` | cut: the patterns that are there, and a note. It has no header, so any bytes are pixels | kikuchipy the same, with a warning |
 | Merlin `.mib` | cut between two frames: the frames that are there; refused with `.appScanXY`, which asks the `.hdr` | RosettaSciIO the same as the first |
 | EDAX `.up1`, hexagonal `.up2` | cut: the patterns that are there, because the header does not say how many there were | kikuchipy the same |
-| `.ang`, `.ctf` | cut in the digits of the last number: read with that number | orix the same |
+| `.ang`, `.ctf`, MSA | cut in the digits of the last number, so that every number is there: read with the shorter one | orix and RosettaSciIO the same |
 
-Bytes overwritten in the middle of a file were tried on every fixture of up to 400 KB, 100 places in each. The readers that do not use libhdf5
-refuse or read all of them. In HDF5 files two faults of libhdf5 2.1.1 itself end the process or never return (EMSuite/FormatoKit#214); with
-`tools/xcframework/patches/hdf5-2.1.1-damaged-files.patch` none of 11,801 damaged HDF5 files does. The libhdf5 the kit ships for macOS is not
-patched yet.
+Bytes overwritten in the middle of a file were tried on every fixture of up to 400 KB, 100 places in each, four and eight bytes wide. The readers
+that do not use libhdf5 refuse or read all of them. In HDF5 files two faults of libhdf5 2.1.1 itself end the process or never return
+(EMSuite/FormatoKit#214); with `tools/xcframework/patches/hdf5-2.1.1-damaged-files.patch`, 40 places in each fixture, none does. The libhdf5 the kit
+ships for macOS is not patched yet. One cost stays with the patch: libhdf5 clears a buffer of the length a text states before it finds that
+the text is shorter, so a damaged length can take up to 4 GB for a moment.
 
 ## Peek (0.10.0)
 

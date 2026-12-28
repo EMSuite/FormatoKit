@@ -2,7 +2,7 @@
 //  ScanCheck.swift
 //  Role: compares every pixel of a scan that was generated from a formula with that formula, a few scan positions at a time, so a file of 32 GB is checked whole in the memory of one block. Not a product.
 //
-//  The formula (the suite's generator `testfiles.py` holds the same lines), all integers. Scan position (sy, sx) of (Ry, Rx), pixel (qy, qx) of (Qy, Qx),
+//  The formula is all that a generator of such files needs, in integers. Scan position (sy, sx) of (Ry, Rx), pixel (qy, qx) of (Qy, Qx),
 //  Q the larger of Qy and Qx, X = 2 qx + 1 - Qx and Y = 2 qy + 1 - Qy (twice the distance from the centre):
 //    ramp  = (3 sy + 5 sx + 7 qy + 11 qx) mod 251             a wrong stride, order or byte swap shows in every pixel
 //    beam  = 1000 where X^2 + Y^2 <= (Q / 8)^2                 the central beam

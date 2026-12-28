@@ -680,11 +680,10 @@ nonisolated enum HDF5Ops {
             let (bytes, overflow) = elements.multipliedReportingOverflow(by: MemoryLayout<UnsafeMutablePointer<CChar>?>.size)
             guard !overflow, bytes <= maximumBytes else { throw HDF5FileError.limitExceeded("reading \(name) needs more than \(maximumBytes) bytes") }
             var pointers = [UnsafeMutablePointer<CChar>?](repeating: nil, count: elements)
-            // Freed only after a read that succeeded: one that failed may leave bytes of the file where the pointers go.
+            defer { for p in pointers { if let p { _ = h5.h5freeMemory(p) } } }
             guard pointers.withUnsafeMutableBytes({ read($0.baseAddress) }) >= 0 else {
                 throw HDF5RootAttributes.hdf5Failure("reading \(name)", h5)
             }
-            defer { for p in pointers { if let p { _ = h5.h5freeMemory(p) } } }
             return try pointers.map { p in
                 guard let p else { return "" }
                 return try decode(UnsafeRawBufferPointer(start: p, count: strlen(p)), name, maximumStringBytes: maximumStringBytes)

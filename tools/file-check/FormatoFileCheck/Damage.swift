@@ -15,8 +15,8 @@ package nonisolated enum Damage: Sendable, Equatable, CustomStringConvertible {
     case zeros
     /// Another file under this name: a line of text.
     case text
-    /// `value` written over the four bytes at `offset`.
-    case bytes(offset: Int, value: UInt32)
+    /// The lowest `width` bytes of `value` written over those at `offset`.
+    case bytes(offset: Int, value: UInt64, width: Int)
 
     package var description: String {
         switch self {
@@ -24,7 +24,7 @@ package nonisolated enum Damage: Sendable, Equatable, CustomStringConvertible {
         case .cut(let n): "cut to \(n) bytes"
         case .zeros: "all zeros"
         case .text: "text instead"
-        case .bytes(let offset, let value): "0x\(String(value, radix: 16)) at byte \(offset)"
+        case .bytes(let offset, let value, let width): "0x\(String(value, radix: 16)) in \(width) bytes at byte \(offset)"
         }
     }
 
@@ -40,9 +40,9 @@ package nonisolated enum Damage: Sendable, Equatable, CustomStringConvertible {
         case .cut(let n): return Data(whole.prefix(n))
         case .zeros: return Data(count: whole.count)
         case .text: return Data("This is a note about the sample, not a measurement.\n".utf8)
-        case .bytes(let offset, let value):
+        case .bytes(let offset, let value, let width):
             var out = Data(whole)
-            for k in 0..<4 where offset + k < out.count { out[out.startIndex + offset + k] = UInt8(truncatingIfNeeded: value >> (8 * UInt32(k))) }
+            for k in 0..<width where offset + k < out.count { out[out.startIndex + offset + k] = UInt8(truncatingIfNeeded: value >> (8 * UInt64(k))) }
             return out
         }
     }
@@ -64,9 +64,14 @@ package nonisolated enum Damage: Sendable, Equatable, CustomStringConvertible {
             return Int((z ^ (z >> 31)) % UInt64(bound))
         }
         // The largest unsigned and signed number, a negative one, nothing, a large number that still multiplies, one too many.
-        let values: [UInt32] = [.max, 0x7FFF_FFFF, 0x8000_0000, 0, 0x0001_0000, 0xFF]
-        for k in 0..<overwrites where size > 4 {
-            out.append(.bytes(offset: next(k % 2 == 0 ? min(size, 4096) : size), value: values[next(values.count)]))
+        let values: [UInt64] = [0xFFFF_FFFF, 0x7FFF_FFFF, 0x8000_0000, 0, 0x0001_0000, 0xFF]
+        // The same for the sizes that take eight bytes, and one that wraps around to zero when a header of 16 bytes is added.
+        let long: [UInt64] = [.max, 0x7FFF_FFFF_FFFF_FFFF, 0x8000_0000_0000_0000, 0xFFFF_FFFF_FFFF_FFF0, 0x0000_0001_0000_0000]
+        for k in 0..<overwrites where size > 8 {
+            let offset = next(k % 2 == 0 ? min(size, 4096) : size)
+            // Those sizes lie on multiples of eight in the formats that have them.
+            out.append(k % 4 < 2 ? .bytes(offset: offset, value: values[next(values.count)], width: 4)
+                : .bytes(offset: offset / 8 * 8, value: long[next(long.count)], width: 8))
         }
         return out
     }

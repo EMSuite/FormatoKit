@@ -40,10 +40,12 @@ package nonisolated enum FileCheck {
         package let seconds: Double
     }
 
-    /// Whether `words` say something to a person: Foundation's stand-in for an error without a description names the type and a number.
+    /// Whether `words` say something to a person. Foundation's stand-in for an error without a description names the type and a number, and
+    /// its JSON errors say only that "the data" is not in the correct format.
     package static func areWords(_ words: String) -> Bool {
         !words.isEmpty
-            && words.range(of: #"The operation could(n.t| not) be completed\. \([A-Za-z0-9_.() ]+ error -?\d+\.\)"#, options: .regularExpression) == nil
+            && words.range(of: #"The operation could(n.t| not) be completed|The data( couldn.t be read because it)? is(n.t| not) in the correct format"#,
+                           options: .regularExpression) == nil
     }
 
     /// Every way of opening `url` that its extension allows, in a fixed order, each read to the end. `started` is told the name of

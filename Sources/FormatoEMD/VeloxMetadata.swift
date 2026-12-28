@@ -216,7 +216,7 @@ public nonisolated struct VeloxMetadata: Sendable {
     }
 
     public static func parse(jsonData: Data) throws -> VeloxMetadata {
-        guard let root = try JSONSerialization.jsonObject(with: jsonData) as? [String: Any] else {
+        guard let root = (try? JSONSerialization.jsonObject(with: jsonData)) as? [String: Any] else {
             throw VeloxEMDError.missingMetadata("a JSON object as metadata")
         }
         return parse(root: root, detectorKeyOrder: detectorKeyOrder(jsonData: jsonData))

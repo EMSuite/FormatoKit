@@ -70,7 +70,7 @@ public nonisolated struct MIBReader: Sendable {
 
     private init(parts: [String], hdrPath: URL?, navigationShape: [Int]?, firstFrame: Int?, lastFrame: Int?,
                  convention: MIBConvention, keepStoredType: Bool) throws {
-        guard let path = parts.first else { throw MIBError.cannotOpen("no MIB file") }
+        guard let path = parts.first else { throw MIBError.malformed("no file was named") }
         // A set's parts are mapped without keeping a descriptor each (a save can have more parts than a process may hold open);
         // their sizes are checked by path, for the parts a read touches.
         let mappings = try parts.map { try MIBMapping(path: $0, anyHeaderSize: convention == .appScanXY, keepDescriptor: parts.count == 1) }

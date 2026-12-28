@@ -242,7 +242,8 @@ public nonisolated enum MSAReader {
                         dataSection = true
                     }
                 } else if first == "#" {
-                    if text[start..<stop].starts(with: "#ENDOFDATA".unicodeScalars) { ended = true }
+                    // However `#ENDOFDATA` is written, a keyword line below the points shows that they are all there.
+                    if !y.isEmpty || text[start..<stop].starts(with: "#ENDOFDATA".unicodeScalars) { ended = true }
                 } else {
                     // `line.replace(",", " ").strip().split()`: token ranges, converted one by one (a plain decimal through strtod,
                     // anything else through the Python float rules). The line's "\n" is a space, so it ends no token here.

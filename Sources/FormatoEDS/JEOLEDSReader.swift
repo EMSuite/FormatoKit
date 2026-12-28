@@ -409,9 +409,10 @@ public nonisolated enum JEOLEDSReader {
             return try readEvents(stream, sweeps: sweep, width: width, height: height, widthNorm: widthNorm, heightNorm: heightNorm,
                                   channels: channels, progress: progress)
         }
-        // The map stopped early, or the file is cut: RosettaSciIO warns that the incomplete last sweep is left out.
+        // The map was stopped early, or the file is cut. RosettaSciIO warns of an incomplete last sweep only.
         if events.sweeps < sweep {
-            notes.append("\(name) holds \(events.sweeps) complete sweeps of the \(sweep) its header states; an incomplete one is left out.")
+            notes.append("\(name) holds \(events.sweeps) complete \(events.sweeps == 1 ? "sweep" : "sweeps") of the \(sweep) its header states"
+                + (events.leftOver ? "; an incomplete one is left out." : "."))
         }
         let accumulated = events.counts, em = events.em, hasEM = events.hasEM
         var builder = try EDSSparseSpectrumImageBuilder(ny: height, nx: width, channels: channels)
@@ -476,6 +477,8 @@ public nonisolated enum JEOLEDSReader {
         package var hasEM: Bool
         /// How many complete sweeps were summed.
         package var sweeps: Int
+        /// Whether events of an incomplete sweep follow them, which are not summed.
+        package var leftOver: Bool
     }
 
     /// A (pixel, channel) key, `pixel * channels + channel`, and its X-rays.
@@ -490,21 +493,21 @@ public nonisolated enum JEOLEDSReader {
         var accumulated = SweepCounts()
         var em = [UInt32](repeating: 0, count: width * height)
         var hasEM = false
-        var start = 0, complete = 0
+        var start = 0, complete = 0, leftOver = false
         for _ in 0...max(sweeps, 0) {
             try Task.checkCancellation()
             let frame = readFrame(stream, from: start, width: width, height: height, widthNorm: widthNorm, heightNorm: heightNorm,
                                   channels: channels)
             hasEM = hasEM || frame.hasEM
             if frame.length == 0 { break }
-            guard frame.valid else { break }
+            guard frame.valid else { leftOver = true; break }
             accumulated.add(sortedKeys: frame.keys.sorted())
             for (p, v) in frame.em { em[p] &+= v }
             start += frame.length
             complete += 1
             progress?(Double(start) / Double(words))
         }
-        return Events(counts: accumulated.total(), em: em, hasEM: hasEM, sweeps: complete)
+        return Events(counts: accumulated.total(), em: em, hasEM: hasEM, sweeps: complete, leftOver: leftOver)
     }
 
     package struct Frame {

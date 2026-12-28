@@ -62,7 +62,7 @@ private let files: [DamagedFile] = [
     // The scan is as many whole frames as the file holds unless the .hdr is asked (the app's convention, which refuses), as RosettaSciIO.
     DamagedFile(path: "FormatoMIBTests/Fixtures/processed12-trigger.mib.gz", beside: ["processed12-trigger.hdr"], allowed: [("MIBReader", cut)]),
     DamagedFile(path: "FormatoMIBTests/Fixtures/app-U16.mib.gz", beside: ["app-U16.hdr"], overwrites: 20, allowed: [("MIBReader", cut)]),
-    DamagedFile(path: "FormatoEMPADTests/Fixtures/override.xml", beside: ["scan_x3_y2.raw.gz"]),
+    DamagedFile(path: "FormatoEMPADTests/Fixtures/override.xml", beside: ["scan_x3_y2.raw.gz"], overwrites: 20),
     DamagedFile(path: "FormatoEBSDTests/Fixtures/ebsd-edax-binary.up2", overwrites: 20),
     // A version 1 file states no scan, and a hexagonal one is counted by its length, as kikuchipy reads both.
     DamagedFile(path: "FormatoEBSDTests/Fixtures/ebsd-edax-binary.up1", overwrites: 20, allowed: [("EDAXBinaryReader", cut)]),
@@ -111,6 +111,33 @@ private let files: [DamagedFile] = [
         #expect(error?.localizedDescription.contains("peak grid") == true)
     }
 
+    /// Velox metadata that is no longer JSON is refused in the kit's words, not in Foundation's.
+    @Test(arguments: ["velox-complex/fei_example_complex_fft.emd", "spectra/sp-stream.emd"]) func damagedVeloxMetadataIsRefusedInWords(_ name: String) throws {
+        var bytes = try Data(contentsOf: tests.appendingPathComponent("FormatoEMDTests/Fixtures/" + name))
+        for text in [#"{"Core""#, #"{"bincount""#] {
+            while let found = bytes.range(of: Data(text.utf8)) { bytes[found.lowerBound] = UInt8(ascii: "x") }
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("damaged-json-\(UUID().uuidString).emd")
+        try bytes.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let said = FileCheck.ways(url: url).compactMap { if case .refused(let words) = $0.answer { words } else { nil } }
+        #expect(said.contains { $0.contains(name.hasPrefix("spectra") ? "bincount" : "JSON object") })
+        #expect(said.allSatisfy(FileCheck.areWords), "\(said.joined(separator: "\n"))")
+    }
+
+    /// Texts of variable length whose heap address is damaged: refused, and nothing of the read that failed is freed twice.
+    @Test(arguments: [0, 1, 3]) func textsWithADamagedHeapAddressAreRefused(_ element: Int) throws {
+        var bytes = try Data(contentsOf: tests.appendingPathComponent("FormatoHDF5Tests/Fixtures/low-level/assorted.h5"))
+        // `/strings/variable` lies at byte 12512, 16 bytes a text: its length, the address of its heap, its number there.
+        let address = 12512 + 16 * element + 4
+        bytes.replaceSubrange(address..<(address + 8), with: [0xF0, 0xFF, 0xFF, 0, 0, 0, 0, 0])
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("damaged-texts-\(UUID().uuidString).h5")
+        try bytes.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let error = #expect(throws: HDF5FileError.self) { try HDF5Reader(url: url).readStrings("/strings/variable") }
+        #expect(error?.localizedDescription.contains("/strings/variable") == true)
+    }
+
     /// RosettaSciIO reads a cut spectrum as a shorter one. A file that ends without its last line and without all its points is refused;
     /// one that lacks only the last line reads.
     @Test func aCutSpectrumIsRefusedAndOneWithoutItsLastLineReads() throws {
@@ -121,6 +148,9 @@ private let files: [DamagedFile] = [
         let breaks = whole[..<end.lowerBound].dropLast().indices.filter { whole[$0].isNewline }
         let half = breaks[breaks.count - 5]
         #expect(throws: FormatoReadError.truncated("a.msa")) { try MSAReader.parse(bytes: Data(whole[..<half].utf8), fileName: "a.msa") }
+        // The last line written another way, below one point fewer than the header states.
+        let fewer = String(whole[..<breaks[breaks.count - 1]]) + "\n# EndOfData\n"
+        #expect(try MSAReader.parse(bytes: Data(fewer.utf8), fileName: "a.msa").signal.data.shape == [points[0] - 1])
     }
 
     /// A JEOL map cut in its events reads its complete sweeps, as RosettaSciIO does, and says how many they are.
@@ -131,8 +161,10 @@ private let files: [DamagedFile] = [
         try whole.prefix(whole.count / 2).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         let file = try EDSReader.read(url: url)
-        let note = try #require(file.notes.first)
-        #expect(note.contains("complete sweeps of the"))
+        #expect(file.notes == ["\(url.lastPathComponent) holds 1 complete sweep of the 14 its header states; an incomplete one is left out."])
+        // A map that was stopped after a whole sweep has none to leave out.
+        let stopped = try EDSReader.read(url: source.deletingLastPathComponent().appendingPathComponent("View000_0000006_4frames.pts"))
+        #expect(stopped.notes == ["View000_0000006_4frames.pts holds 4 complete sweeps of the 14 its header states."])
     }
 
     @Test func aMapWithoutPointsIsRefused() throws {
