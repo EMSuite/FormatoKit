@@ -11,7 +11,9 @@ gives the pixel size instead. Reads are lazy and memory-mapped.
 
 4D-STEM movies of Direct Electron cameras (`<name>_movie.mrc` with `<name>_info.txt`, and `<name>_scan_coordinates.csv` for a scan
 that was no raster) through ``DEMovieReader``. It was checked on scans of the maker's software with a simulated camera; no real
-camera's movie was available.
+camera's movie was available. A scan that was stopped keeps its shape, with zeros for the patterns that are missing. A raster that
+left positions out is refused, because the files do not say which. `FormatoLoader` and ``MRCReader`` give such a movie as a plain
+stack.
 
 ## Not read
 

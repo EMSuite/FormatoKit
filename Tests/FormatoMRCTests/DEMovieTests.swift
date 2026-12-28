@@ -96,6 +96,34 @@ struct DEMovieTests {
         #expect(try scan.signal.array.read(start: [1, 1, 0, 0], count: [1, 2, 1, 2]).doubles() == [600, 601, 0, 0])
     }
 
+    /// A recording that was stopped can leave any number of patterns in the header: the file's own count is the one that holds.
+    @Test func theHeadersCountIsNotAsked() throws {
+        let names = ["20241021_00001_movie.mrc", "20241021_00001_info.txt"], at = try Self.copy(names)
+        defer { try? FileManager.default.removeItem(at: at) }
+        let movie = at.appendingPathComponent(names[0]), whole = try DEMovieReader(path: Self.path("20241021_00001")).signal.load().data
+        for stated in [0, 10, 4000] as [UInt32] {
+            var bytes = try Data(contentsOf: movie)
+            withUnsafeBytes(of: stated.littleEndian) { bytes.replaceSubrange(8 ..< 12, with: $0) }
+            try bytes.write(to: movie)
+            let scan = try DEMovieReader(path: movie.path)
+            #expect(scan.storedPatterns == 15, "\(stated)")
+            #expect(try scan.signal.load().data == whole, "\(stated)")
+        }
+    }
+
+    /// The list of positions is the whole scan's, however few patterns were recorded.
+    @Test func aStoppedCustomScanKeepsItsShape() throws {
+        let names = ["20241021_00003_movie.mrc", "20241021_00003_info.txt"], at = try Self.copy(names)
+        defer { try? FileManager.default.removeItem(at: at) }
+        let list = (0 ..< 600).map { "\($0 % 30),\(19 - $0 / 30)\r\n" }.joined()
+        try list.write(to: at.appendingPathComponent("20241021_00003_scan_coordinates.csv"), atomically: true, encoding: .utf8)
+        let scan = try DEMovieReader(path: at.appendingPathComponent(names[0]).path)
+        #expect(scan.storedPatterns == 6)
+        #expect(scan.signal.array.shape == [20, 30, 3, 4])
+        #expect(try scan.signal.array.read(start: [19, 4, 0, 0], count: [1, 3, 1, 1]).doubles() == [400, 500, 0])
+        #expect(try scan.signal.array.read(start: [0, 0, 0, 0], count: [19, 30, 3, 4]).doubles().allSatisfy { $0 == 0 })
+    }
+
     @Test func whatIsNoSuchScanIsRefusedByName() throws {
         let names = ["20241021_00001_movie.mrc", "20241021_00001_info.txt", "20241021_00003_movie.mrc", "20241021_00003_info.txt"]
         let at = try Self.copy(names)
@@ -103,7 +131,7 @@ struct DEMovieTests {
         let movie = at.appendingPathComponent(names[0]).path, info = at.appendingPathComponent(names[1])
         let settings = try String(contentsOf: info, encoding: .utf8)
         func refusal(_ key: String, _ value: String) throws -> DEMovieError? {
-            let lines = settings.split(separator: "\n").map { $0.hasPrefix(key + " ") ? "\(key) = \(value)" : String($0) }
+            let lines = settings.split(separator: "\n").filter { !$0.hasPrefix(key + " ") } + ["\(key) = \(value)"]
             try lines.joined(separator: "\n").write(to: info, atomically: true, encoding: .utf8)
             return #expect(throws: DEMovieError.self) { _ = try DEMovieReader(path: movie) }
         }
@@ -113,9 +141,28 @@ struct DEMovieTests {
         #expect(try refusal("Scan - Size Y", "") == .malformed("20241021_00001_info.txt does not state the scan's size."))
         #expect(try refusal("Scan - Camera Frames Per Point", "2") == .notOnePerPosition(names[0]))
         #expect(try refusal("Autosave Movie Sum Count", "2") == .notOnePerPosition(names[0]))
+        // A raster that left positions out: the patterns' places are not in the files.
+        #expect(try refusal("Scan - Points", "14") == .notOnePerPosition(names[0]))
+        #expect(try refusal("Scan - Subsampling", "2") == .notOnePerPosition(names[0]))
         #expect(throws: DEMovieError.noPositions(name: names[2], scan: "Random")) { _ = try DEMovieReader(path: at.appendingPathComponent(names[2]).path) }
         try FileManager.default.removeItem(at: info)
         #expect(throws: DEMovieError.noInfoFile(names[0])) { _ = try DEMovieReader(path: movie) }
+    }
+
+    /// In a region of interest the region's own steps count, not the ones of the whole scan.
+    @Test func aRegionThatLeftPositionsOutIsRefused() throws {
+        let names = ["20241021_00002_0_movie.mrc", "20241021_00002_info.txt"], at = try Self.copy(names)
+        defer { try? FileManager.default.removeItem(at: at) }
+        let movie = at.appendingPathComponent(names[0]).path, info = at.appendingPathComponent(names[1])
+        let settings = try String(contentsOf: info, encoding: .utf8)
+        func shape(with line: String) throws -> [Int] {
+            try (settings + line + "\n").write(to: info, atomically: true, encoding: .utf8)
+            return try DEMovieReader(path: movie).signal.array.shape
+        }
+        #expect(try shape(with: "Scan - Subsampling = 2\nScan - Points = 8\nScan - ROI Subsampling = 1") == [4, 2, 3, 4])
+        for line in ["Scan - ROI Subsampling = 2", "Scan - ROI Upsampling = 2", "Scan - Points = 7"] {
+            #expect(throws: DEMovieError.notOnePerPosition(names[0]), "\(line)") { _ = try shape(with: line) }
+        }
     }
 
     /// A damaged or planted list of positions is refused before it takes memory.
@@ -123,7 +170,8 @@ struct DEMovieTests {
         let names = ["20241021_00003_movie.mrc", "20241021_00003_info.txt"], at = try Self.copy(names)
         defer { try? FileManager.default.removeItem(at: at) }
         let movie = at.appendingPathComponent(names[0]).path, list = at.appendingPathComponent("20241021_00003_scan_coordinates.csv")
-        for text in ["", "1,2,3\n", "a,b\n", "-1,0\n", "0,99999999999\n", "65535,65535\n0,0\n0,1\n0,2\n0,3\n0,4\n", String(repeating: "0,0\n", count: 4000)] {
+        for text in ["", "1,2,3\n", "a,b\n", "-1,0\n", "0,99999999999\n", "65535,65535\n0,0\n0,1\n0,2\n0,3\n0,4\n",
+                     String(repeating: "0,0,\n", count: 6), String(repeating: "1 2,0\n", count: 6), String(repeating: "0\n", count: 6)] {
             try text.write(to: list, atomically: true, encoding: .utf8)
             #expect(throws: DEMovieError.self, "\(text.prefix(20))") { _ = try DEMovieReader(path: movie) }
         }

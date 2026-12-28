@@ -8,7 +8,10 @@
 //        DEVIATIONS: the pixel sizes are the ones the text states, where RosettaSciIO sets each to 1 (its `axes_scales != -1` keeps
 //        the unset ones); one that is not stated has no unit. A movie that ends early keeps the scan, the missing patterns as zeros
 //        (`storedPatterns`). A movie with more patterns than the scan has positions, or with another number than one for each, is
-//        refused, where RosettaSciIO reads as many as it needs. The camera's virtual and external images are not read.
+//        refused, where RosettaSciIO reads as many as it needs. So is a raster that was not recorded at every position: the settings
+//        do not say which were left out. A scan of one row or column keeps it, where RosettaSciIO drops it, and `Scan - Enable` alone
+//        says whether it is a scan (RosettaSciIO gives a stack when the microscope was in TEM mode). The camera's virtual and
+//        external images are not read.
 //        Tests: DEMovieTests.
 //
 
@@ -26,7 +29,7 @@ public nonisolated enum DEMovieError: Error, Sendable, Equatable, LocalizedError
     case malformed(String)
     /// The movie's patterns and the scan's positions do not go together.
     case scanMismatch(rows: Int, columns: Int, patterns: Int)
-    /// The movie holds several patterns for a scan position, or one for several.
+    /// The movie holds several patterns for a scan position, or one for several, or a raster's positions were not all recorded.
     case notOnePerPosition(String)
 
     public var errorDescription: String? {
@@ -54,7 +57,9 @@ public nonisolated struct DEMovieReader: Sendable {
     public let scanType: String
 
     private static let ending = "_movie.mrc"
-    /// More positions than any scan of these cameras has: a damaged file of coordinates can ask for any number.
+    /// The largest raster the camera's software makes, 8192 x 8192: a damaged file of settings can state any size.
+    private static let largestRaster = 1 << 26
+    /// The most positions taken from a file of coordinates, 4096 x 4096: the order of the patterns is kept in memory.
     private static let mostPositions = 1 << 24
 
     /// The settings file of the movie at `path`, or nil: the movie's own name with `_info.txt`, else, as RosettaSciIO looks for it, the
@@ -95,9 +100,9 @@ public nonisolated struct DEMovieReader: Sendable {
 
         // The movie: an MRC header, then the patterns to the end of the file.
         let file = try FormatoMappedFile(path: path)
-        let (type, height, width, stated, offset) = try DEMovieReader.header(file)
-        let frame = height * width * type.byteSize
-        let patterns = min(stated, FormatoFramedArray.wholeFrames(bytes: file.length - offset, header: 0, frame: frame))
+        let (type, height, width, offset) = try DEMovieReader.header(file)
+        // The number in the header is not asked: a recording that was stopped can leave another one there than the file holds.
+        let patterns = FormatoFramedArray.wholeFrames(bytes: file.length - offset, header: 0, frame: height * width * type.byteSize)
         guard patterns > 0 else { throw DEMovieError.malformed("\(name) holds no whole pattern.") }
 
         // The camera can take several frames at a position or one over several, and its software can add up frames into a pattern.
@@ -112,8 +117,13 @@ public nonisolated struct DEMovieReader: Sendable {
                 throw DEMovieError.malformed("\(formatoDisplayFileName(infoPath)) does not state the scan's size.")
             }
             let positions = rows.multipliedReportingOverflow(by: columns)
-            guard !positions.overflow, patterns <= positions.partialValue else {
+            guard !positions.overflow, positions.partialValue <= DEMovieReader.largestRaster, patterns <= positions.partialValue else {
                 throw DEMovieError.scanMismatch(rows: rows, columns: columns, patterns: patterns)
+            }
+            // One position in so many, or more finely than the size says; `Scan - Points` counts the ones the scan went to.
+            let steps = region ? ["Scan - ROI Subsampling", "Scan - ROI Upsampling"] : ["Scan - Subsampling"]
+            guard steps.allSatisfy({ (number($0) ?? 1) == 1 }), (count("Scan - Points") ?? positions.partialValue) >= positions.partialValue else {
+                throw DEMovieError.notOnePerPosition(name)
             }
             shape = [rows, columns]
         } else {
@@ -159,8 +169,8 @@ public nonisolated struct DEMovieReader: Sendable {
                                           shape: shape + [height, width], order: order))
     }
 
-    /// The type and size of the movie's patterns, their stated number and where the first starts (`MRCReader`'s header rules).
-    private static func header(_ file: FormatoMappedFile) throws -> (type: FormatoDataType, height: Int, width: Int, frames: Int, offset: Int) {
+    /// The type and size of the movie's patterns and where the first starts (`MRCReader`'s header rules).
+    private static func header(_ file: FormatoMappedFile) throws -> (type: FormatoDataType, height: Int, width: Int, offset: Int) {
         guard file.length >= 1024 else { throw MRCError.notMRC("\(file.length) bytes, shorter than an MRC header") }
         // `bytes` points into the mapped file without holding it.
         return try withExtendedLifetime(file) {
@@ -176,14 +186,14 @@ public nonisolated struct DEMovieReader: Sendable {
             let width = field(0), height = field(1), offset = 1024 + field(23)
             guard width > 0, height > 0, width <= 1 << 16, height <= 1 << 16 else { throw MRCError.notMRC("patterns of \(width) by \(height) pixels") }
             guard offset <= file.length else { throw MRCError.truncated }
-            return (type, height, width, field(2), offset)
+            return (type, height, width, offset)
         }
     }
 
     /// The text's `key = value` lines; a line with another number of equal signs is passed over, as RosettaSciIO does.
     private static func settings(path: String) throws -> [String: String] {
         var out: [String: String] = [:]
-        for line in try text(path, limit: 1 << 22).split(whereSeparator: \.isNewline) {
+        for line in String(decoding: try data(path, limit: 1 << 22), as: UTF8.self).split(whereSeparator: \.isNewline) {
             let sides = line.split(separator: "=", omittingEmptySubsequences: false)
             if sides.count == 2 { out[sides[0].trimmingCharacters(in: .whitespaces)] = sides[1].trimmingCharacters(in: .whitespaces) }
         }
@@ -193,23 +203,15 @@ public nonisolated struct DEMovieReader: Sendable {
     /// The scan that the coordinates make, and the pattern at each of its positions (-1 for none).
     private static func scan(_ path: String, patterns: Int) throws -> (shape: [Int], order: [Int]) {
         let name = formatoDisplayFileName(path)
-        // Two numbers and a comma for each pattern: 32 characters are plenty.
-        let lines = try text(path, limit: 1024 + 32 * patterns).split(whereSeparator: \.isNewline)
-        var visited: [(x: Int, y: Int)] = []
-        for line in lines {
-            let sides = line.split(separator: ",", omittingEmptySubsequences: false).map { Int($0.trimmingCharacters(in: .whitespaces)) }
-            guard sides.count == 2, let x = sides[0], let y = sides[1], (0 ..< 1 << 16).contains(x), (0 ..< 1 << 16).contains(y) else {
-                throw DEMovieError.malformed("\(name) holds a line that is no scan position.")
-            }
-            visited.append((x, y))
-        }
-        guard let columns = visited.map(\.x).max().map({ $0 + 1 }), let rows = visited.map(\.y).max().map({ $0 + 1 }) else {
+        // The list holds the whole scan, also when the movie stopped early: its length says nothing about the patterns.
+        let visited = try positions(in: data(path, limit: 16 * mostPositions), name)
+        guard let columns = visited.map(\.x).max().map({ Int($0) + 1 }), let rows = visited.map(\.y).max().map({ Int($0) + 1 }) else {
             throw DEMovieError.malformed("\(name) holds no scan positions.")
         }
         guard patterns <= visited.count else { throw DEMovieError.scanMismatch(rows: rows, columns: columns, patterns: patterns) }
         guard rows * columns <= mostPositions else { throw DEMovieError.malformed("\(name) asks for a scan of \(rows) by \(columns) positions.") }
         var visits = [Int](repeating: 0, count: rows * columns)
-        for position in visited { visits[position.y * columns + position.x] += 1 }
+        for position in visited { visits[Int(position.y) * columns + Int(position.x)] += 1 }
         let most = visits.max() ?? 1
         guard rows * columns * most <= mostPositions else {
             throw DEMovieError.malformed("\(name) asks for a scan of \(rows) by \(columns) positions, up to \(most) times each.")
@@ -217,14 +219,40 @@ public nonisolated struct DEMovieReader: Sendable {
         var order = [Int](repeating: -1, count: rows * columns * most)
         visits = [Int](repeating: 0, count: rows * columns)
         for (pattern, position) in visited.prefix(patterns).enumerated() {
-            let at = position.y * columns + position.x
+            let at = Int(position.y) * columns + Int(position.x)
             order[at * most + visits[at]] = pattern
             visits[at] += 1
         }
         return (most > 1 ? [rows, columns, most] : [rows, columns], order)
     }
 
-    private static func text(_ path: String, limit: Int) throws -> String {
+    /// One position to a line, `x,y`.
+    private static func positions(in list: Data, _ name: String) throws -> [(x: UInt16, y: UInt16)] {
+        /// A whole number between blanks.
+        func number(_ field: Slice<UnsafeRawBufferPointer>) -> UInt16? {
+            let isBlank = { (byte: UInt8) in byte == 32 || byte == 9 }
+            let digits = field.drop(while: isBlank).prefix { !isBlank($0) }
+            guard field[digits.endIndex...].allSatisfy(isBlank) else { return nil }
+            return UInt16(String(decoding: digits, as: UTF8.self))
+        }
+        return try list.withUnsafeBytes { bytes in
+            var out: [(x: UInt16, y: UInt16)] = [], at = 0
+            while at < bytes.count {
+                let end = bytes[at...].firstIndex { $0 == 10 || $0 == 13 } ?? bytes.count
+                if end > at {
+                    guard let comma = bytes[at ..< end].firstIndex(of: 44), let x = number(bytes[at ..< comma]),
+                          let y = number(bytes[(comma + 1) ..< end]) else {
+                        throw DEMovieError.malformed("\(name) holds a line that is no scan position.")
+                    }
+                    out.append((x, y))
+                }
+                at = end + 1
+            }
+            return out
+        }
+    }
+
+    private static func data(_ path: String, limit: Int) throws -> Data {
         let name = formatoDisplayFileName(path)
         let data: Data
         do {
@@ -233,6 +261,6 @@ public nonisolated struct DEMovieReader: Sendable {
             data = try file.read(upToCount: limit + 1) ?? Data()
         } catch { throw FormatoReadError.cannotOpen(name, error.localizedDescription) }
         guard data.count <= limit else { throw DEMovieError.malformed("\(name) is far longer than such a file is.") }
-        return String(decoding: data, as: UTF8.self)
+        return data
     }
 }
