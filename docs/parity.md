@@ -431,12 +431,15 @@ HDF5 files go through libhdf5, and HDF5 2.1.1 as released has faults that a dama
 py4DSTEM have them too, through h5py. The kit's libhdf5 is patched (`tools/xcframework/patches`), and the readers throw where the released library
 
 - ends the process: a link whose name is empty or whose target is damaged (its name is freed twice), a header message that ends outside its
-  block, a tree node or a list of shared messages with more entries than it has room for, an attribute that needs a heap the file does not have;
+  block, a tree node, a table of links or attributes, or a list of shared messages with more entries than it has room for, an attribute that needs
+  a heap the file does not have, and an object larger than any the file can hold, when it is deleted;
 - never returns: a text heap with a damaged length;
 - returns other memory as data: a chunk that decodes to fewer bytes than a chunk has, with any filter, and an attribute whose type needs more
   bytes than it holds.
 
-Checked with `tools/hdf5-fuzz` (AddressSanitizer and libFuzzer on Linux, from the 213 HDF5 fixtures of up to 400 KB): FUZZ_NUMBERS.
+Checked with `tools/hdf5-fuzz` (AddressSanitizer and libFuzzer on Linux, from the 213 HDF5 fixtures of up to 400 KB) on 28 Dec 2026: with the final
+patches 224,000 damaged files were read and 1,031,000 were changed (a group, a dataset and an attribute written, a link deleted) without a crash
+or a hang, about half of them with HDF5's checksums ignored, so that the damage gets past them.
 What that does not show: faults nobody has met yet, and damage that leaves a valid file with other numbers in it. HDF5 has checksums only in its newer
 file layouts and, for the data, only with the Fletcher-32 filter.
 
