@@ -12,7 +12,7 @@ import Darwin
 import FormatoCore
 
 /// A failed Bragg-vector read or write.
-public nonisolated enum BraggVectorsEMDError: Error, Sendable, Equatable {
+public nonisolated enum BraggVectorsEMDError: Error, Sendable, Equatable, LocalizedError {
     /// libhdf5 could not be loaded.
     case libraryUnavailable(String)
     /// The file could not be opened as HDF5.
@@ -29,6 +29,19 @@ public nonisolated enum BraggVectorsEMDError: Error, Sendable, Equatable {
     case writeFailed(String)
     /// The finished temporary file could not be moved onto the destination; the destination is unchanged.
     case publishFailed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .libraryUnavailable(let detail): "The HDF5 library could not be loaded: \(detail)"
+        case .cannotOpen(let name): "\(formatoDisplayFileName(name)) could not be opened as an HDF5 file."
+        case .malformed(let what): "The file holds no Bragg peaks that can be read: \(what)."
+        case .unsupported(let what): "The Bragg peaks are stored in a way that is not read: \(what)."
+        case .invalidInput(let what): "The Bragg peaks cannot be saved: \(what)."
+        case .destinationIsSource(let what): "The Bragg peaks were not saved: \(what)."
+        case .writeFailed(let what): "The Bragg peaks could not be saved: \(what)."
+        case .publishFailed(let what): "The Bragg peaks could not be saved in place: \(what)."
+        }
+    }
 }
 
 /// One detected Bragg peak as py4DSTEM stores it: `qx` is the first detector axis (the row), `qy` the second (the column),
@@ -677,9 +690,11 @@ private nonisolated struct EMDReader {
         defer { _ = h5.h5tclose(memory) }
         var cells = [HVL](repeating: HVL(length: 0, pointer: nil), count: positions)
         let status = cells.withUnsafeMutableBytes { h5.h5dread(ds, memory, h5EntireSpace, h5EntireSpace, h5Default, $0.baseAddress) }
-        // The library owns each cell's buffer: free every one exactly once, whatever happens next.
-        defer { for cell in cells { if let p = cell.pointer { _ = h5.h5freeMemory(p) } } }
+        // A read that failed leaves the file's own bytes in the cells it did not reach (HDF5 converts in place), so nothing in them is a
+        // pointer to free: a damaged grid must not end the process. The library frees most of what it had allocated; the rest is lost.
         guard status >= 0 else { throw bad("reading the peak grid (damaged or incompatible peak type)") }
+        // The library allocated each cell's buffer: free every one exactly once, whatever happens next.
+        defer { for cell in cells { if let p = cell.pointer { _ = h5.h5freeMemory(p) } } }
         var out = [[BraggPeak]](repeating: [], count: positions)
         for i in 0..<positions {
             let cell = cells[i]

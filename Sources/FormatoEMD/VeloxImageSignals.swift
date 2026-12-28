@@ -160,7 +160,7 @@ extension VeloxImageSignals {
             let file = try VeloxFile(path: reader.path)
             return try file.readMetadataJSON(group: "/Data/Image/" + image.id, column: 0)
         }
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             throw FormatoReadError.unsupported("Velox image \(image.id): its metadata is not a JSON object.")
         }
         return object

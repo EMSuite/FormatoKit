@@ -29,7 +29,7 @@ public nonisolated enum NORDIFBitmap {
         public subscript(row: Int, column: Int) -> UInt8 { pixels[row * width + column] }
     }
 
-    public enum Refusal: Error, Equatable, Sendable {
+    public enum Refusal: Error, Equatable, Sendable, LocalizedError {
         case notBitmap(String)
         case bitsPerPixel(String, Int)
         case compressed(String)
@@ -46,6 +46,8 @@ public nonisolated enum NORDIFBitmap {
             case .truncated(let name): "\(name) ends before its pixels do."
             }
         }
+
+        public var errorDescription: String? { "The file cannot be read: \(reason)" }
     }
 
     public static func read(path: String) throws -> Image {

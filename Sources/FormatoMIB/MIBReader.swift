@@ -4,13 +4,21 @@ import Darwin
 import FormatoCore
 
 /// Typed failures for missing, malformed or unsupported Merlin files.
-public nonisolated enum MIBError: Error, Sendable, Equatable {
+public nonisolated enum MIBError: Error, Sendable, Equatable, LocalizedError {
     /// A file could not be opened or mapped.
     case cannotOpen(String)
     /// Invalid header, dimensions, companion metadata or file length.
     case malformed(String)
     /// An encoding or layout the pinned readers do not support.
     case unsupported(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .cannotOpen(let name): "The Merlin file \(formatoDisplayFileName(name)) could not be opened."
+        case .malformed(let what): "The Merlin file is damaged or incomplete: \(what)."
+        case .unsupported(let what): "The Merlin file is of a kind that is not read: \(what.hasSuffix(".") ? String(what.dropLast()) : what)."
+        }
+    }
 }
 
 /// Which pinned reader's scan shape, orientation and output type to use.
@@ -62,7 +70,7 @@ public nonisolated struct MIBReader: Sendable {
 
     private init(parts: [String], hdrPath: URL?, navigationShape: [Int]?, firstFrame: Int?, lastFrame: Int?,
                  convention: MIBConvention, keepStoredType: Bool) throws {
-        guard let path = parts.first else { throw MIBError.cannotOpen("no MIB file") }
+        guard let path = parts.first else { throw MIBError.malformed("no file was named") }
         // A set's parts are mapped without keeping a descriptor each (a save can have more parts than a process may hold open);
         // their sizes are checked by path, for the parts a read touches.
         let mappings = try parts.map { try MIBMapping(path: $0, anyHeaderSize: convention == .appScanXY, keepDescriptor: parts.count == 1) }

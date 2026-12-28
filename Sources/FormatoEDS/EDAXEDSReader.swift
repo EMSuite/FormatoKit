@@ -95,7 +95,7 @@ public nonisolated enum EDAXEDSReader {
     static func readSPC(url: URL) throws -> EDSFile {
         let b = try bytes(url)
         let h = try SPCHeader(b)
-        guard h.numPts >= 0 else { throw EDSReadError(.number, "\(url.lastPathComponent) states \(h.numPts) channels.") }
+        guard h.numPts > 0 else { throw EDSReadError(.number, "\(url.lastPathComponent) states \(h.numPts) channels.") }
         // numpy's fromfile stops at the end of the file.
         let available = max(0, (b.bytes.count - h.dataStart) / 4)
         let n = min(h.numPts, available)

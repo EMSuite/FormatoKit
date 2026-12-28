@@ -26,7 +26,7 @@
 import Foundation
 
 public nonisolated enum CTFReader {
-    public enum Refusal: Error, Equatable, Sendable {
+    public enum Refusal: Error, Equatable, Sendable, LocalizedError {
         case notText
         case noColumnLine
         case noPhases
@@ -38,6 +38,8 @@ public nonisolated enum CTFReader {
         case repeatedColumn(String)
         /// An ASTAR header whose `XCells` and `YCells` are not a count of cells, or whose cells do not hold the file's points.
         case cells(points: Int)
+        /// A header with no point below it: a file cut off after its column line.
+        case noPoints
 
         public var reason: String {
             switch self {
@@ -50,8 +52,11 @@ public nonisolated enum CTFReader {
             case .missingColumn(let name): "its column names lack `\(name)`."
             case .repeatedColumn(let name): "its column names hold `\(name)` twice."
             case .cells(let points): "its header's `XCells` and `YCells` are not a grid of its \(points) points."
+            case .noPoints: "it ends after its header, with no map point."
             }
         }
+
+        public var errorDescription: String? { "The file cannot be read: \(reason)" }
     }
 
     /// orix's Laue group ids (`laue_ids` in ctf.py), except 10: orix 0.15.0 names it "m3", a point group its own `Phase` does not
@@ -82,6 +87,12 @@ public nonisolated enum CTFReader {
         /// µm, in every form the reader knows.
         public var scanUnit: String { "um" }
         public var pointCount: Int { map.pointCount }
+        /// What the file lacks, in words: a map that holds fewer points than its header's `XCells` times `YCells` was cut off or stopped
+        /// early. orix reads it without a word.
+        public var notes: [String] {
+            guard let columns = CTFReader.headerValue(header, key: "XCells"), let rows = CTFReader.headerValue(header, key: "YCells") else { return [] }
+            return EBSDMapColumns.shortfall(points: pointCount, stated: Int(exactly: (columns * rows).rounded()), file: "The map")
+        }
     }
 
     public static func read(path: String) throws -> File {
@@ -118,6 +129,7 @@ public nonisolated enum CTFReader {
 
         let phases = try phasesFromHeader(header)
         let rows = try numberRows(lines: lines, from: columnLine + 1, needed: 11, phaseColumn: 0)
+        guard !rows.isEmpty else { throw Refusal.noPoints }
 
         var x = [Double](), y = [Double](), phaseID = [Int](), euler = [SIMD3<Double>]()
         x.reserveCapacity(rows.count); y.reserveCapacity(rows.count); phaseID.reserveCapacity(rows.count)
@@ -249,6 +261,7 @@ public nonisolated enum CTFReader {
         let names = lines[nameLine].split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
         guard names.contains("phi1"), names.contains("Phi"), names.contains("phi2") else { throw Refusal.noColumnLine }
         let rows = try numberRows(lines: lines, from: nameLine + 1, needed: names.count, phaseColumn: names.firstIndex(of: "phase"))
+        guard !rows.isEmpty else { throw Refusal.noPoints }
         func column(_ name: String) -> [Double]? {
             guard let i = names.firstIndex(of: name) else { return nil }
             return rows.map { $0[i] }

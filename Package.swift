@@ -113,6 +113,14 @@ let package = Package(
                                          "FormatoEMPAD", "FormatoTIFF"],
                           path: "tools/benchmarks/formato-bench", swiftSettings: settings),
 
+        // Opens a file every way the kit can, whole and damaged, and compares very large scans with the formula they were written from
+        // (tools/README.md, "Damaged and very large files"). Not products.
+        .target(name: "FormatoFileCheck",
+                dependencies: ["Formato", "FormatoCore", "FormatoDM", "FormatoEBSD", "FormatoEDS", "FormatoEMD", "FormatoEMPAD", "FormatoHDF5",
+                               "FormatoHSPY", "FormatoMIB", "FormatoMRC", "FormatoMSA", "FormatoPeek", "FormatoRipple", "FormatoTIA", "FormatoTIFF"],
+                path: "tools/file-check/FormatoFileCheck", swiftSettings: settings),
+        .executableTarget(name: "formato-check", dependencies: ["FormatoFileCheck"], path: "tools/file-check/formato-check", swiftSettings: settings),
+
         // FormatoCore's own tests: the data model, units, lazy = eager, and the pins against RosettaSciIO.
         .testTarget(name: "FormatoCoreTests", dependencies: ["FormatoCore", "FormatoDM", "FormatoEMD"],
                     exclude: ["Fixtures"], swiftSettings: settings),
@@ -155,6 +163,9 @@ let package = Package(
         .testTarget(name: "FormatoEDSTests", dependencies: ["FormatoEDS", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
         .testTarget(name: "FormatoPeekTests", dependencies: ["FormatoPeek", "FormatoCore", "FormatoHDF5", "FormatoHSPY", "FormatoTIA", "FormatoKitTestSupport"],
                     swiftSettings: settings),
+        // Every format's fixtures cut, emptied, swapped and with damaged bytes: refused in words or read, never other pixels.
+        .testTarget(name: "FormatoDamagedFilesTests", dependencies: ["FormatoFileCheck", "FormatoCore", "FormatoEBSD", "FormatoEDS", "FormatoHDF5",
+                                                                     "FormatoKitTestSupport", "FormatoMSA"], swiftSettings: settings),
         .testTarget(name: "FormatoLoaderTests", dependencies: ["Formato", "FormatoCore", "FormatoEDS", "FormatoHDF5", "FormatoHSPY", "FormatoTIA"],
                     swiftSettings: settings),
         // The comparisons with the pinned RosettaSciIO, Pint and tifffile values and the inherited golden baseline, byte for byte

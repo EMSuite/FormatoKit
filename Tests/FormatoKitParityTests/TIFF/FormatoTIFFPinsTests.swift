@@ -154,7 +154,8 @@ import FormatoKitTestSupport
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: Self.fixtures.appendingPathComponent("tiff-pins.json"))) as! [String: Any]
         let files = object["files"] as! [[String: Any]]
         let referencesPresent = FileManager.default.fileExists(atPath: Self.rsciioData.path)
-        let r = try compare(files, locate: locate, mustFind: referencesPresent)
+        // Tiles are read since FormatoKit#6: the planted file is compared like any other.
+        let r = try compare(files, locate: locate, mustFind: referencesPresent, readNow: ["planted/tiled.tif"])
         print("FormatoTIFFPins: \(r.files) files, \(r.signals) signals equal, \(r.refused) refused by name")
         if referencesPresent { #expect(r.files == files.count) }
     }
