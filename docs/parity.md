@@ -432,10 +432,12 @@ py4DSTEM have them too, through h5py. The kit's libhdf5 is patched (`tools/xcfra
 
 - ends the process: a link whose name is empty or whose target is damaged (its name is freed twice), a header message that ends outside its
   block, a tree node, a table of links or attributes, or a list of shared messages with more entries than it has room for, an attribute that needs
-  a heap the file does not have, and an object larger than any the file can hold, when it is deleted;
+  a heap the file does not have, a heap whose stated table can't exist, and an object larger than any the file can hold, when it is deleted;
+- ends the process when an object can't be closed, in a whole file too: its last write failed because the disk is full, or a filter refused the
+  chunk (`tools/hdf5-fuzz/closes.c`: 6 of 12 cases with HDF5 as released, none now; the close still reports the failure);
 - never returns: a text heap with a damaged length;
-- returns other memory as data: a chunk that decodes to fewer bytes than a chunk has, with any filter, and an attribute whose type needs more
-  bytes than it holds.
+- returns other memory as data: a chunk that decodes to fewer bytes than the dataset shows of it, with any filter (one at the edge that lacks only
+  what lies outside is read, as h5py reads it), and an attribute whose type needs more bytes than it holds.
 
 Checked with `tools/hdf5-fuzz` (AddressSanitizer and libFuzzer on Linux, from the 213 HDF5 fixtures of up to 400 KB) on 28 Dec 2026: with the final
 patches 224,000 damaged files were read and 1,031,000 were changed (a group, a dataset and an attribute written, a link deleted) without a crash

@@ -43,16 +43,21 @@
  
      /* Allocate attribute for entry in the table */
      if (NULL == (atable->attrs[atable->num_attrs] = H5FL_CALLOC(H5A_t)))
-@@ -1677,6 +1686,8 @@
+@@ -1676,7 +1685,12 @@
+         /* Check for overflow on the downcast */
          H5_CHECK_OVERFLOW(nrec, /* From: */ hsize_t, /* To: */ size_t);
  
-         /* Allocate the table to store the attributes */
-+        if (nrec > SIZE_MAX / (2 * sizeof(H5A_t *)))
-+            HGOTO_ERROR(H5E_ATTR, H5E_OVERFLOW, FAIL, "too many attributes");
+-        /* Allocate the table to store the attributes */
++        /* Allocate the table to store the attributes. Each takes at least one byte of the file, which a reader of
++         * a file that is being written (SWMR) knows only as long as it was when it opened it.
++         */
++        if (nrec > SIZE_MAX / (2 * sizeof(H5A_t *)) ||
++            (!(H5F_INTENT(f) & H5F_ACC_SWMR_READ) && nrec > H5F_get_eoa(f, H5FD_MEM_BTREE)))
++            HGOTO_ERROR(H5E_ATTR, H5E_OVERFLOW, FAIL, "more attributes than the file can hold");
          if (NULL == (atable->attrs = (H5A_t **)H5FL_SEQ_CALLOC(H5A_t_ptr, (size_t)nrec)))
              HGOTO_ERROR(H5E_ATTR, H5E_CANTALLOC, FAIL, "memory allocation failed");
          atable->num_attrs = 0;
-@@ -1967,12 +1978,11 @@
+@@ -1967,12 +1981,11 @@
          for (u = 0; u < atable->num_attrs; u++)
              if (atable->attrs[u] && H5A__close(atable->attrs[u]) < 0)
                  HGOTO_ERROR(H5E_ATTR, H5E_CANTFREE, FAIL, "unable to release attribute");
@@ -70,18 +75,7 @@
      FUNC_LEAVE_NOAPI(ret_value)
 --- a/src/H5B2cache.c
 +++ b/src/H5B2cache.c
-@@ -275,6 +275,10 @@
-     UINT16DECODE(image, hdr->root.node_nrec);
-     H5F_DECODE_LENGTH(udata->f, image, hdr->root.all_nrec);
- 
-+    /* Each record takes at least one byte of the file. Tables are made for this number of records. */
-+    if (hdr->root.all_nrec > H5F_get_eoa(udata->f, H5FD_MEM_BTREE))
-+        HGOTO_ERROR(H5E_BTREE, H5E_BADVALUE, NULL, "more records than the file can hold");
-+
-     /* checksum verification already done in verify_chksum cb */
- 
-     /* Metadata checksum */
-@@ -569,6 +573,10 @@
+@@ -569,6 +569,10 @@
      chk_size = H5B2_INT_PREFIX_SIZE + (udata->nrec * udata->hdr->rrec_size) +
                 ((size_t)(udata->nrec + 1) * H5B2_INT_POINTER_SIZE(udata->hdr, udata->depth));
  
@@ -92,7 +86,7 @@
      /* Get stored and computed checksums */
      if (H5F_get_checksums(image, chk_size, &stored_chksum, &computed_chksum) < 0)
          HGOTO_ERROR(H5E_BTREE, H5E_CANTGET, FAIL, "can't get checksums");
-@@ -969,6 +977,10 @@
+@@ -969,6 +973,10 @@
      /* Leaf node prefix header + records: size with checksum at the end */
      chk_size = H5B2_LEAF_PREFIX_SIZE + (udata->nrec * udata->hdr->rrec_size);
  
@@ -105,13 +99,42 @@
          HGOTO_ERROR(H5E_BTREE, H5E_CANTGET, FAIL, "can't get checksums");
 --- a/src/H5Dchunk.c
 +++ b/src/H5Dchunk.c
-@@ -4854,6 +4854,10 @@
+@@ -4854,6 +4854,39 @@
                                       filter_cb, &chunk_nbytes, &buf_alloc, &chunk) < 0)
                          HGOTO_ERROR(H5E_DATASET, H5E_CANTFILTER, NULL, "data pipeline read failed");
  
-+                    /* Everything after this takes chunk_size bytes from the buffer */
-+                    if (chunk_nbytes < chunk_size)
-+                        HGOTO_ERROR(H5E_DATASET, H5E_BADSIZE, NULL, "chunk decodes to less than the chunk size");
++                    /* Everything after this takes chunk_size bytes from the buffer. A chunk that decodes to less is
++                     * damaged, unless it is at the edge of the dataset and only what lies outside is missing.
++                     */
++                    if (chunk_nbytes < chunk_size) {
++                        size_t   stride = layout->u.chunk.dim[layout->u.chunk.ndims - 1]; /* Bytes per step */
++                        size_t   needed = stride; /* Bytes up to the last element inside the dataset */
++                        void    *whole;           /* Buffer for the whole chunk */
++                        unsigned u;               /* Local index variable */
++
++                        for (u = layout->u.chunk.ndims - 1; u > 0; u--) {
++                            hsize_t dim   = layout->u.chunk.dim[u - 1];
++                            hsize_t start = udata->common.scaled[u - 1] * dim;
++                            hsize_t end   = dset->shared->curr_dims[u - 1];
++
++                            if (start >= end) {
++                                needed = 0;
++                                break;
++                            } /* end if */
++                            needed += (size_t)(MIN(end - start, dim) - 1) * stride;
++                            stride *= (size_t)dim;
++                        } /* end for */
++                        if (chunk_nbytes < needed)
++                            HGOTO_ERROR(H5E_DATASET, H5E_BADSIZE, NULL,
++                                        "chunk decodes to less than the chunk size");
++
++                        if (NULL == (whole = H5MM_realloc(chunk, chunk_size)))
++                            HGOTO_ERROR(H5E_RESOURCE, H5E_NOSPACE, NULL,
++                                        "memory allocation failed for raw data chunk");
++                        chunk = whole;
++                        memset((uint8_t *)chunk + chunk_nbytes, 0, chunk_size - chunk_nbytes);
++                        chunk_nbytes = buf_alloc = chunk_size;
++                    } /* end if */
 +
                      /* Reallocate chunk if necessary */
                      if (udata->new_unfilt_chunk) {
@@ -263,12 +286,14 @@
      FUNC_LEAVE_NOAPI(ret_value)
 --- a/src/H5Gobj.c
 +++ b/src/H5Gobj.c
-@@ -857,6 +857,8 @@
+@@ -857,6 +857,10 @@
                  /* Build the table of links for this group */
                  if (H5G__dense_build_table(oloc->file, linfo, H5_INDEX_NAME, H5_ITER_NATIVE, &ltable) < 0)
                      HGOTO_ERROR(H5E_SYM, H5E_CANTNEXT, FAIL, "error iterating over links");
-+                if (ltable.nlinks != linfo->nlinks)
++                if (ltable.nlinks != linfo->nlinks) {
++                    (void)H5G__link_release_table(&ltable);
 +                    HGOTO_ERROR(H5E_SYM, H5E_BADVALUE, FAIL, "fewer links than the group states");
++                } /* end if */
  
                  /* Pin the object header */
                  if (NULL == (oh = H5O_pin(oloc)))
@@ -307,16 +332,53 @@
      /* Get the ID flags */
      id_flags = *id;
  
-@@ -702,6 +714,10 @@
-     assert(fh->hdr);
-     assert(id);
+@@ -695,10 +707,13 @@
+ 
+     FUNC_ENTER_NOAPI(FAIL)
  
 +    /* A damaged record can call an object shared where the file has no heap for shared messages */
 +    if (NULL == fh)
 +        HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, FAIL, "no fractal heap for this object");
 +
-     /* Get the ID flags */
-     id_flags = *id;
+     /*
+      * Check arguments.
+      */
+-    assert(fh);
+     assert(fh->hdr);
+     assert(id);
+ 
+--- a/src/H5HFcache.c
++++ b/src/H5HFcache.c
+@@ -35,6 +35,7 @@
+ #include "H5HFpkg.h"     /* Fractal heaps			*/
+ #include "H5MFprivate.h" /* File memory management		*/
+ #include "H5MMprivate.h" /* Memory management			*/
++#include "H5VMprivate.h" /* Vectors and arrays 			*/
+ 
+ /****************/
+ /* Local Macros */
+@@ -498,6 +499,22 @@
+     if (H5HF__dtable_decode(hdr->f, &image, &(hdr->man_dtable)) < 0)
+         HGOTO_ERROR(H5E_HEAP, H5E_CANTENCODE, NULL, "unable to encode managed obj. doubling table info");
+ 
++    /* The tables of the heap's rows are made from these. Whoever wrote the heap kept to these limits (H5HF__hdr_create) */
++    {
++        const H5HF_dtable_cparam_t *cparam = &hdr->man_dtable.cparam;
++        unsigned                    first_row_bits; /* Bits of the first row's size */
++
++        if (!POWER_OF_TWO(cparam->width) || !POWER_OF_TWO(cparam->start_block_size) ||
++            !POWER_OF_TWO(cparam->max_direct_size) || cparam->max_direct_size < cparam->start_block_size ||
++            cparam->max_direct_size > (hsize_t)2 * 1024 * 1024 * 1024)
++            HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, NULL, "bad doubling table size");
++        first_row_bits =
++            H5VM_log2_of2((uint32_t)cparam->start_block_size) + H5VM_log2_of2((uint32_t)cparam->width);
++        if (cparam->max_index > 64 || cparam->max_index < first_row_bits ||
++            hdr->man_dtable.curr_root_rows > (cparam->max_index - first_row_bits) + 1)
++            HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, NULL, "bad number of doubling table rows");
++    }
++
+     /* Set the fractal heap header's 'base' size */
+     hdr->heap_size = (size_t)H5HF_HEADER_SIZE(hdr);
  
 --- a/src/H5HGcache.c
 +++ b/src/H5HGcache.c
@@ -333,6 +395,99 @@
              /* Object
               *
               * Points to beginning of object, INCLUDING the header.
+--- a/src/H5Iint.c
++++ b/src/H5Iint.c
+@@ -73,6 +73,7 @@
+ /********************/
+ 
+ static void  *H5I__unwrap(void *object, H5I_type_t type);
++static bool   H5I__closes_once(const void *object, H5I_type_t type);
+ static herr_t H5I__mark_node(void *_id, void *key, void *udata);
+ static void  *H5I__remove_common(H5I_type_info_t *type_info, hid_t id);
+ static int    H5I__dec_ref(hid_t id, void **request);
+@@ -356,6 +357,36 @@
+ } /* end H5I__unwrap() */
+ 
+ /*-------------------------------------------------------------------------
++ * Function:    H5I__closes_once
++ *
++ * Purpose:     Tells whether an object can be closed only once: a dataset, a
++ *              group, an attribute or a named datatype that failed to close
++ *              (e.g. because its last write failed) has let go of parts of
++ *              itself, so its ID must not lead to it again.
++ *
++ *              A file isn't one: it keeps what a second try needs.  Nor is an
++ *              immutable datatype, which refuses to close and stays whole.
++ *
++ * Return:      true/false (can't fail)
++ *
++ *-------------------------------------------------------------------------
++ */
++static bool
++H5I__closes_once(const void *object, H5I_type_t type)
++{
++    bool ret_value = false; /* Return value */
++
++    FUNC_ENTER_PACKAGE_NOERR
++
++    if (H5I_DATASET == type || H5I_GROUP == type || H5I_ATTR == type)
++        ret_value = true;
++    else if (H5I_DATATYPE == type)
++        ret_value = (H5T_is_named((const H5T_t *)object) > 0);
++
++    FUNC_LEAVE_NOAPI(ret_value)
++} /* end H5I__closes_once() */
++
++/*-------------------------------------------------------------------------
+  * Function:    H5I_clear_type
+  *
+  * Purpose:     Removes all objects from the type, calling the free
+@@ -472,6 +503,7 @@
+         else {
+             /* Check for a 'free' function and call it, if it exists */
+             if (udata->type_info->cls->free_func) {
++                bool   once = H5I__closes_once(info->u.object, udata->type_info->cls->type);
+                 herr_t status;
+ 
+                 /* Prepare & restore library for user callback */
+@@ -481,7 +513,7 @@
+                     }
+                 H5_AFTER_USER_CB_NOCHECK
+                 if (status < 0) {
+-                    if (udata->force) {
++                    if (udata->force || once) {
+                         /* Indicate node should be removed from list */
+                         mark = true;
+                     }
+@@ -1068,6 +1100,7 @@
+         type_info = H5I_type_info_array_g[H5I_TYPE(id)];
+ 
+         if (type_info->cls->free_func) {
++            bool   once = H5I__closes_once(info->u.object, type_info->cls->type);
+             herr_t status;
+ 
+             /* Prepare & restore library for user callback */
+@@ -1077,8 +1110,10 @@
+                 }
+             H5_AFTER_USER_CB((-1))
+ 
+-            if (status >= 0)
++            if (status >= 0 || once)
+                 remove_node = true;
++            if (status < 0)
++                ret_value = -1;
+         }
+         else
+             remove_node = true;
+@@ -1088,8 +1123,6 @@
+             if (NULL == H5I__remove_common(type_info, id))
+                 HGOTO_ERROR(H5E_ID, H5E_CANTDELETE, (-1), "can't remove ID node");
+         } /* end if */
+-        else
+-            ret_value = -1;
+     } /* end if */
+     else {
+         --(info->count);
 --- a/src/H5Oattribute.c
 +++ b/src/H5Oattribute.c
 @@ -1315,6 +1315,8 @@

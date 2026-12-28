@@ -41,6 +41,12 @@ private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent
         #expect(throws: HDF5FileError.self) { try reader.readDataset(path) }
     }
 
+    /// A short chunk at the edge that lacks only what lies outside the pattern is not damaged, and reads as h5py reads it.
+    @Test func aShortChunkAtTheEdgeReads() throws {
+        let reader = try HDF5Reader(url: fixtures.appendingPathComponent("damaged/short-edge.h5"))
+        #expect(try reader.readDataset("entry/data/data").floats() == (0..<384).map { Float($0 / 9 % 5) })
+    }
+
     /// A link whose name is empty. The library freed its name twice, which ended the process.
     @Test func aLinkWithADamagedNameIsRefused() throws {
         try withDamaged("4d/uint16.h5", { bytes in

@@ -4,10 +4,11 @@
 #
 #   tools/hdf5-fuzz/run.sh <seconds> [workdir]      default workdir: /tmp/formato-hdf5-fuzz
 #
-# Run it for every new HDF5 version and every new patch. Three rounds of <seconds> each: read; read with every checksum accepted, so that
-# damage behind a checksum is reached too; and change, as an app changes its own session file. They start from the kit's own HDF5
-# fixtures. A file that crashes the library, or takes it longer than 5 s, is kept in <workdir>/found-*, and the script then fails.
-# Files that only need much memory under the sanitizer are kept as oom-* and named, without failing.
+# Run it for every new HDF5 version and every new patch. First closes.c: objects whose last write fails when they are closed. Then three
+# rounds of <seconds> each: read; read with every checksum accepted, so that damage behind a checksum is reached too; and change, as an app
+# changes its own session file. They start from the kit's own HDF5 fixtures. A file that crashes the library, or takes it longer than 5 s,
+# is kept in <workdir>/found-*, and the script then fails. Files that only need much memory under the sanitizer are kept as oom-* and
+# named, without failing.
 set -euo pipefail
 seconds=${1:?seconds}
 here=$(cd "$(dirname "$0")" && pwd)
@@ -40,6 +41,12 @@ build() {   # name
 build checked
 build unchecked
 
+# Objects whose last write fails when they are closed (closes.c).
+clang -g -O1 -fsanitize=address,fuzzer-no-link "$here/closes.c" -I"$work/checked-source/src" -I"$work/checked-source/src/H5FDsubfiling" \
+  -I"$(dirname "$(find "$work/checked-build" -name H5pubconf.h | head -1)")" "$work/checked-build/bin/libhdf5.a" \
+  -lsz -laec -lz -lm -ldl -lpthread -o "$work/closes"
+ASAN_OPTIONS=detect_leaks=0 "$work/closes" 2> "$work/closes.log" || { tail -40 "$work/closes.log" >&2; exit 1; }
+
 while IFS= read -r file; do
   if [ "$(head -c 8 "$file" | od -An -tx1 | tr -d ' \n')" = 894844460d0a1a0a ]; then cp "$file" "$work/corpus/$(sha256sum "$file" | cut -c1-16)"; fi
 done < <(find "$root/Tests" -type f -size -400k)
@@ -52,7 +59,10 @@ round() {   # name binary mode
   FUZZ_MODE=$3 "$work/$2" -fork="$(nproc)" -ignore_crashes=1 -ignore_ooms=1 -ignore_timeouts=1 -timeout=5 -rss_limit_mb=2000 \
     -malloc_limit_mb=8000 -max_len=360000 -max_total_time="$seconds" -artifact_prefix="$work/found-$1/" \
     "$work/seen-$1" "$work/corpus" > "$work/$1.run.log" 2>&1 || true
-  echo "$1: $(grep -a 'oom/timeout/crash' "$work/$1.run.log" | tail -1 | sed 's/ dft_time.*//')"
+  local summary
+  summary=$(grep -a 'oom/timeout/crash' "$work/$1.run.log" | tail -1 | sed 's/ dft_time.*//')
+  if [ -z "$summary" ]; then tail -20 "$work/$1.run.log" >&2; echo "$1: the fuzzer did not run" >&2; bad=1; fi
+  echo "$1: $summary"
   find "$work/found-$1" -type f
   if find "$work/found-$1" -type f ! -name 'oom-*' | grep -q .; then bad=1; fi
 }

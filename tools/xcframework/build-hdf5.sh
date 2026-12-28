@@ -6,8 +6,8 @@
 #   tools/xcframework/build-hdf5.sh [workdir] [outdir]   default workdir: /private/tmp/formato-hdf5; outdir: Frameworks
 #
 # The result is committed (Frameworks/FormatoLibHDF5.xcframework) and Package.swift takes it by path: no release asset is needed, and a
-# tag carries its own library. HDF5 writes its build folder and the day into the library, so both are fixed here: the same Xcode and
-# macOS give the same bytes again. NOTICE has their sha256, which the script prints at the end.
+# tag carries its own library. HDF5 writes its build folder, the day and the system it was built on into the library, so all are fixed here:
+# the same Xcode gives the same bytes again. NOTICE has their sha256, which the script prints at the end.
 #
 # iPad and Simulator: libaec and libsz are linked in statically, and nothing is signed here (the linker ad-hoc signs the Simulator slice).
 # PrivacyInfo.xcprivacy: libhdf5 calls stat, lstat and fstat, which Apple counts as file-timestamp APIs (required reasons C617.1, files
@@ -92,6 +92,8 @@ slice() {   # sdk
     -DHDF5_BUILD_FORTRAN=OFF -DHDF5_BUILD_CPP_LIB=OFF -DHDF5_BUILD_HL_LIB=OFF -DHDF5_BUILD_EXAMPLES=OFF -DHDF5_BUILD_TOOLS=OFF \
     -DHDF5_ENABLE_SZIP_SUPPORT=ON -DHDF5_USE_LIBAEC_STATIC=$([[ $sdk == macosx ]] && print OFF || print ON) \
     -DHDF5_ENABLE_ZLIB_SUPPORT=ON -DHDF5_ENABLE_NONSTANDARD_FEATURE_FLOAT16=OFF "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-x"
+  # The text that H5get_libinfo and the like show: without this Mac's folders and system version.
+  sed -i '' -e "s|$sysroot|SDK|g" -e "s|$work|.|g" -e 's|Host system: [^\\]*|Host system: Darwin|' $b/hdf5/src/H5build_settings.c
   run $b/build.log cmake --build $b/hdf5 -j $jobs
   lib=$(find $b/hdf5 -name 'libhdf5.*.dylib' -type f | head -1)
   [[ -n $lib ]] || { print -u2 "build-hdf5.sh: no libhdf5 dylib in $b/hdf5"; exit 1 }
@@ -164,11 +166,19 @@ check() {   # sdk binary
   otool -l $2 | grep -A3 LC_BUILD_VERSION | grep -q "minos ${minos[$1]}" || { print -u2 "build-hdf5.sh: the $1 slice has another deployment target"; exit 1 }
   foreign=$(otool -L $2 | tail -n +2 | awk '{print $1}' | grep -vE '^(@rpath/FormatoLib(HDF5|SZ|AEC)\.framework/|/usr/lib/|/System/)' || true)
   [[ -z $foreign ]] || { print -u2 "build-hdf5.sh: the $1 slice loads $foreign"; exit 1 }
+  ! grep -qF $work $2 || { print -u2 "build-hdf5.sh: the $1 slice names the build folder"; exit 1 }
 }
 
 for sdk in macosx iphoneos iphonesimulator; do slice $sdk; done
 new=$(mktemp -d $work/new.XXXXXX)
 xcodebuild -create-xcframework -framework $work/macosx-$patched/$name.framework -framework $work/iphoneos-$patched/$name.framework \
   -framework $work/iphonesimulator-$patched/$name.framework -output $new/$name.xcframework > /dev/null
+# xcodebuild lists the slices in any order
+python3 -I - $new/$name.xcframework/Info.plist <<'PY'
+import plistlib, sys
+with open(sys.argv[1], 'rb') as f: info = plistlib.load(f)
+info['AvailableLibraries'].sort(key=lambda library: library['LibraryIdentifier'])
+with open(sys.argv[1], 'wb') as f: plistlib.dump(info, f)
+PY
 ditto $new/$name.xcframework $out/$name.xcframework   # the same files as before, so none is left over
 find $out/$name.xcframework -type f -name $name -exec shasum -a 256 {} +

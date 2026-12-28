@@ -10,7 +10,7 @@ import Foundation
 enum HDF5Unopenable {
     private static let signature: [UInt8] = [0x89, 0x48, 0x44, 0x46, 0x0D, 0x0A, 0x1A, 0x0A]
 
-    /// The reason, or nil when the first bytes show nothing wrong (the damage is deeper).
+    /// The reason, or nil when the first bytes show nothing wrong (the damage is deeper) or cannot be read.
     static func reason(path: String) -> String? {
         let descriptor = open(path, O_RDONLY)
         guard descriptor >= 0 else { return errno == ENOENT ? "it is not there" : nil }
@@ -22,7 +22,7 @@ enum HDF5Unopenable {
         // HDF5 looks for its signature at 0, 512, 1024 and on, doubling: what stands before it is the user's own block.
         var start: UInt64 = 0
         while start < size {
-            let head = bytes(descriptor, at: start, count: 64)
+            guard let head = bytes(descriptor, at: start, count: 64) else { return nil }
             if head.starts(with: signature) { return cutOff(head, start: start, size: size) }
             start = start == 0 ? 512 : start * 2
         }
@@ -49,10 +49,11 @@ enum HDF5Unopenable {
         return "it is cut off: it states \(stated) bytes and holds \(size)"
     }
 
-    private static func bytes(_ descriptor: Int32, at offset: UInt64, count: Int) -> [UInt8] {
-        guard let place = off_t(exactly: offset) else { return [] }
+    /// Fewer than `count` at the end of the file, nil when the disk or the share refuses to read.
+    private static func bytes(_ descriptor: Int32, at offset: UInt64, count: Int) -> [UInt8]? {
+        guard let place = off_t(exactly: offset) else { return nil }
         var buffer = [UInt8](repeating: 0, count: count)
         let got = buffer.withUnsafeMutableBytes { pread(descriptor, $0.baseAddress, count, place) }
-        return got > 0 ? Array(buffer[..<got]) : []
+        return got >= 0 ? Array(buffer[..<got]) : nil
     }
 }

@@ -1,9 +1,9 @@
 # FormatoKit CI: the gate (tools/test.sh = `swift test -c release`, warning-checked) and the consumer check.
 #
 # The package declares macOS 15 and tools 6.2; the macos-26 image with Xcode 26.6 (Swift 6.3) is pinned below, as in docs.yml.
-# The gate and the consumer check use the locally built libhdf5 XCFrameworks (FORMATO_LOCAL_XCFRAMEWORKS); the `xcframework-url`
-# job resolves the release zips by URL and checksum, as a consumer does.
-# No libhdf5 step: FormatoHDF5 ships it. No References/: without the RosettaSciIO clone the pins tests run on the committed
+# libhdf5 is in the repository (Frameworks/; libhdf5.yml builds it). The gate and the consumer check use locally built XCFrameworks of the two
+# compression libraries it loads (FORMATO_LOCAL_XCFRAMEWORKS); the `xcframework-url` job resolves their release zips by URL and checksum,
+# as a consumer does. No References/: without the RosettaSciIO clone the pins tests run on the committed
 # copies of the pins and fixtures (tools/test.sh); the oracles are rerun locally, never in CI.
 # Never `swift build --build-tests -c release` (fails on this toolchain's Swift Build backend); tools/test.sh is the gate.
 name: CI

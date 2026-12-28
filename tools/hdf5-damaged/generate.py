@@ -1,10 +1,13 @@
-"""Two stacks with one short chunk each, for the patched libhdf5 (EMSuite/FormatoKit#214).
+"""Three stacks with one short chunk each, for the patched libhdf5 (EMSuite/FormatoKit#214).
 
     References/venv/bin/python -I -B tools/hdf5-damaged/generate.py
 
-Each file holds four patterns of 16 x 16 uint16 at /entry/data/data, one per chunk, compressed with gzip or with h5py's LZF. Chunk 1 is
+Two files hold four patterns of 16 x 16 uint16 at /entry/data/data, one per chunk, compressed with gzip or with h5py's LZF. Chunk 1 is
 replaced by one that decodes to its first 8 rows only, as a damaged file can hold it. libhdf5 2.1.1 as released, and h5py with it, returns
 those rows and then whatever its memory held behind them.
+
+`short-edge.h5` is not damaged: one pattern of 24 x 16 in chunks of 16 x 16, whose second chunk holds its 8 rows inside the pattern and not the
+8 behind it. A writer that stores its own chunks can leave them away; h5py reads every value right.
 """
 import pathlib
 
@@ -23,3 +26,14 @@ for name in ['gzip', 'lzf']:
         whole = f.create_dataset('entry/data/data', data=data, chunks=(1, 16, 16), compression=name)
         whole.id.write_direct_chunk((1, 0, 0), raw, mask)
     print(path.name, path.stat().st_size, 'bytes, chunk 1:', len(raw), 'bytes')
+
+edge = (np.arange(24 * 16, dtype=np.uint16) // 9 % 5).reshape(1, 24, 16)
+path = OUT / 'short-edge.h5'
+with h5py.File(path, 'w') as f, h5py.File('half', 'w', driver='core', backing_store=False) as h:
+    half = h.create_dataset('d', data=edge[:, 16:], chunks=(1, 8, 16), compression='gzip')
+    mask, raw = half.id.read_direct_chunk((0, 0, 0))
+    whole = f.create_dataset('entry/data/data', data=edge, chunks=(1, 16, 16), compression='gzip')
+    whole.id.write_direct_chunk((0, 16, 0), raw, mask)
+with h5py.File(path) as f:
+    assert (f['entry/data/data'][()] == edge).all()
+print(path.name, path.stat().st_size, 'bytes, chunk 1:', len(raw), 'bytes')
