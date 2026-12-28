@@ -25,8 +25,9 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
     private var dataset: hid_t
     private var space: hid_t
     private let native: hid_t
-    /// The chunks of the last read, which are not looked at again: a look takes them out of HDF5's cache.
-    private var checked: LZ4Filters.Chunks?
+    /// The chunks that were found right, which are not looked at again: a look takes them out of HDF5's cache.
+    private var checked: LZ4Filters.Chunks = []
+    package var checkedChunks: Int { HDF5Serial.run { checked.count } }
 
     /// Opens `url` and the numeric dataset at `path`. Throws what `HDF5Reader` throws for a missing file, object or an
     /// unsupported (string, compound, ...) type.

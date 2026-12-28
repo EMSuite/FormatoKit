@@ -100,6 +100,9 @@ struct LZ4FilterTests {
                 #expect(throws: HDF5FileError.self, "\(name) \(start)") { try whole.readDataset(name, start: start, count: [1, 8, 8]) }
                 #expect(throws: HDF5FileError.self, "\(name) \(start)") { try stack.read(start: start, count: [1, 8, 8]) }
             }
+            // Refused again after it was refused, also when a good chunk was read between.
+            #expect(try stack.read(start: [2, 0, 0], count: [2, 16, 16]).doubles() == last, "\(name)")
+            #expect(throws: HDF5FileError.self, "\(name)") { try stack.read(start: [0, 0, 0], count: [1, 8, 8]) }
             #expect(try whole.readDataset(name, start: [2, 0, 0], count: [2, 16, 16]).doubles() == last, "\(name)")
             #expect(try stack.read(start: [2, 0, 0], count: [2, 16, 16]).doubles() == last, "\(name)")
         }
@@ -111,6 +114,22 @@ struct LZ4FilterTests {
             #expect(throws: HDF5FileError.self) { try HDF5Reader(url: file).readDataset("/bare", start: start, count: [2, 8, 8]) }
         }
         #expect(try bare.read(start: [2, 0, 0], count: [2, 16, 16]).doubles() == last)
+    }
+
+    /// Every chunk is looked at once, however small reads go back and forth between two (a look costs as much as decoding it again).
+    @Test func testChunksFoundRightAreRemembered() throws {
+        let stack = try HDF5SlabReader(url: Self.file, path: "/shuffled_u16"), whole = try stack.read(start: [0, 0, 0], count: [1, 61, 67]).bytes
+        #expect(stack.checkedChunks == 1)
+        for _ in 0 ..< 3 {
+            _ = try stack.read(start: [2, 0, 0], count: [1, 4, 4])
+            #expect(stack.checkedChunks == 2)
+            #expect(try stack.read(start: [0, 0, 0], count: [1, 61, 67]).bytes == whole)
+        }
+        #expect(stack.checkedChunks == 2)
+        // A chunk stored in the wrong size is looked at each time.
+        let bare = try HDF5SlabReader(url: Self.folder.appendingPathComponent("short.h5"), path: "/bare")
+        _ = try? bare.read(start: [0, 0, 0], count: [1, 8, 8])
+        #expect(bare.checkedChunks == 0)
     }
 
     static func block(_ bytes: [UInt8], capacity: Int) -> [UInt8]? {
