@@ -5,7 +5,7 @@ the index is rewritten in the same commit (CI runs `index.py --check`). A regene
 commit, with the reason and a CHANGELOG line.
 
 One row per tracked file under `Tests/*/Fixtures/`: its size, the script under `tools/` that writes it (or *copied*),
-and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1119 files.
+and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1120 files.
 
 The generators run in the one Python environment of `tools/requirements.txt` (`tools/README.md`). The tests never run
 Python: they read these committed files, so `swift test` needs none of it.
@@ -654,6 +654,7 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoHDF5Tests/Fixtures/low-level/pins.json` | 22.7 KB | `tools/hdf5-append/generate.py` | h5py 3.16.0 |
 | `FormatoHDF5Tests/Fixtures/lz4/lz4.h5` | 174.9 KB | `tools/hdf5-lz4/generate.py` | h5py 3.16.0, hdf5plugin 7.1.0 |
 | `FormatoHDF5Tests/Fixtures/lz4/pins.json` | 4.2 KB | `tools/hdf5-lz4/generate.py` | h5py 3.16.0, hdf5plugin 7.1.0 |
+| `FormatoHDF5Tests/Fixtures/lz4/short.h5` | 14.2 KB | `tools/hdf5-lz4/generate.py` | h5py 3.16.0, hdf5plugin 7.1.0 |
 | `FormatoHDF5Tests/Fixtures/lzf/lzf.h5` | 26.4 KB | `tools/hdf5-lzf/generate.py` | h5py 3.16.0 |
 | `FormatoHDF5Tests/Fixtures/lzf/pins.json` | 2.7 KB | `tools/hdf5-lzf/generate.py` | h5py 3.16.0 |
 | `FormatoHDF5Tests/Fixtures/root-attributes/array-attribute.h5` | 888 B | `tools/hdf5-write/generate.py` | h5py 3.16.0 |

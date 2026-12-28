@@ -53,7 +53,9 @@ struct BlockfileTests {
                 switch value {
                 case .number(let number): #expect(signal.metadata[key]?.value.number == number, "\(name) \(key)")
                 // RosettaSciIO keeps the microseconds the serial date rounds to; the kit gives the second.
-                case .text(let text) where key == "General.time": #expect(signal.metadata[key]?.value.text == String(text.prefix(8)), "\(name)")
+                case .text(let text) where key == "General.time":
+                    let second = String(text.prefix(8))
+                    #expect(signal.metadata[key]?.value.text == second, "\(name)")
                 case .text(let text): #expect(signal.metadata[key]?.value.text == text, "\(name) \(key)")
                 }
             }

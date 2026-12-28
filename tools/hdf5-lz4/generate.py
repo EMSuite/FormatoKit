@@ -8,6 +8,9 @@ pins.json records how h5py reads each dataset back: shape, type, SHA-256 of its 
 The datasets cover what the decoders meet: detector-like counts in 1, 2, 4 and 8 bytes; element counts that leave a short last
 block and up to seven elements stored as they are; blocks of a chosen size; bitshuffle without compression; noise, which LZ4
 stores uncompressed; and a constant chunk (references that overlap their own output).
+
+short.h5 is damaged on purpose: two frames per chunk, the first chunk a valid one that decodes to a quarter of a frame, once per
+filter; and one frame per chunk, the first stored uncompressed and too short. h5py returns memory behind them.
 """
 import hashlib
 import json
@@ -57,3 +60,14 @@ with h5py.File(out / "lz4.h5") as f:
         pins[name] = {"shape": list(read.shape), "dtype": read.dtype.name, "sha256": sha(read),
                       "slab": {"start": start, "count": count, "sha256": sha(slab)}, "filter": int(f[name].id.get_create_plist().get_filter(0)[0])}
 (out / "pins.json").write_text(json.dumps({"h5py": h5py.__version__, "hdf5plugin": hdf5plugin.version, "datasets": pins}, indent=1) + "\n")
+
+frames = np.arange(1024, dtype=np.uint16).reshape(4, 16, 16)
+with h5py.File(out / "short.h5", "w") as f, h5py.File("quarter", "w", driver="core", backing_store=False) as quarter:
+    for name, compression in {"shuffled": shuffle(cname="lz4"), "lz4": lz4()}.items():
+        chunk = quarter.create_dataset(name, data=frames[0, :4], chunks=(4, 16), **compression).id.read_direct_chunk((0, 0))[1]
+        pairs = f.create_dataset(name, shape=frames.shape, dtype=frames.dtype, chunks=(2, 16, 16), **compression)
+        pairs.id.write_direct_chunk((0, 0, 0), chunk)
+        pairs[2:] = frames[2:]
+    bare = f.create_dataset("bare", shape=frames.shape, dtype=frames.dtype, chunks=(1, 16, 16), **lz4())
+    bare.id.write_direct_chunk((0, 0, 0), frames[0, :4].tobytes(), filter_mask=1)
+    bare[1:] = frames[1:]

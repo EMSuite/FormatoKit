@@ -2,7 +2,7 @@
 //  LZ4FilterTests.swift
 //  The filters DECTRIS detectors compress with (LZ4Filters.swift, FormatoKit#95): the fixture hdf5plugin wrote
 //  (tools/hdf5-lz4/generate.py, Fixtures/lz4) reads as h5py reads it, whole and as a slab; the frames decoded outside HDF5 are the
-//  ones HDF5 returns; damaged chunks are refused, never read past. The LZ4 block decoder on hand-made blocks.
+//  ones HDF5 returns; damaged and short chunks are refused, never read past. The LZ4 block decoder on hand-made blocks.
 //  Red before: every read of the file ("required filter ... is not registered").
 //
 
@@ -85,6 +85,26 @@ struct LZ4FilterTests {
             huge.replaceSubrange(0 ..< 8, with: [0, 0, 0xFF, 0, 0, 0, 0, 0])
             #expect(!decodes(huge), "a size no chunk of this length decodes to")
         }
+    }
+
+    /// A chunk that decodes to less than the dataset's chunks hold is an error in every reader, never the memory behind it; the
+    /// chunks beside it still read.
+    @Test func testChunksThatAreTooShortAreRefused() throws {
+        let file = Self.folder.appendingPathComponent("short.h5")
+        let last = (512 ..< 1024).map { Double($0) }
+        for name in ["/shuffled", "/lz4"] {
+            let whole = try HDF5Reader(url: file), stack = try HDF5SlabReader(url: file, path: name)
+            #expect(stack.frameCompression() == nil, "two frames per chunk go through HDF5")
+            for start in [[0, 0, 0], [1, 8, 8]] {
+                #expect(throws: HDF5FileError.self, "\(name) \(start)") { try whole.readDataset(name, start: start, count: [1, 8, 8]) }
+                #expect(throws: HDF5FileError.self, "\(name) \(start)") { try stack.read(start: start, count: [1, 8, 8]) }
+            }
+            #expect(try whole.readDataset(name, start: [2, 0, 0], count: [2, 16, 16]).doubles() == last, "\(name)")
+            #expect(try stack.read(start: [2, 0, 0], count: [2, 16, 16]).doubles() == last, "\(name)")
+        }
+        let bare = try HDF5SlabReader(url: file, path: "/bare")
+        #expect(throws: HDF5FileError.self) { try bare.compressedFrames(first: 0, count: 1) }
+        #expect(try bare.compressedFrames(first: 1, count: 3)?.compactMap(\.self).count == 3)
     }
 
     static func block(_ bytes: [UInt8], capacity: Int) -> [UInt8]? {

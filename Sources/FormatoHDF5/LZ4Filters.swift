@@ -195,6 +195,39 @@ package nonisolated enum LZ4Filters {
         return (buffer, size)
     }
 
+    /// The bytes every chunk of the dataset being read decodes to, for the length of one `reading`; every HDF5 call holds
+    /// `HDF5Serial`, so one value is enough. HDF5 does not compare them itself: it returns whatever lies behind a shorter buffer.
+    nonisolated(unsafe) private static var chunkBytes: Int?
+
+    /// `body`, an `H5Dread` of `dataset`, with chunks of another size than the dataset's refused. Call under `HDF5Serial`.
+    static func reading(_ dataset: hid_t, _ h5: SharedHDF5, _ body: () -> herr_t) -> herr_t {
+        chunkBytes = decodedChunkBytes(dataset, h5)
+        defer { chunkBytes = nil }
+        return body()
+    }
+
+    /// The size of a whole chunk when one of the two filters is the only one; nil for any other layout.
+    private static func decodedChunkBytes(_ dataset: hid_t, _ h5: SharedHDF5) -> Int? {
+        let plist = h5.h5dgetCreatePlist(dataset)
+        guard plist >= 0 else { return nil }
+        defer { _ = h5.h5pclose(plist) }
+        guard h5.h5pgetLayout(plist) == 2, h5.h5pgetNfilters(plist) == 1, let getFilter = h5.h5pgetFilter else { return nil }   // H5D_CHUNKED
+        var flags: UInt32 = 0, count = 0
+        guard [lz4, bitshuffle].contains(getFilter(plist, 0, &flags, &count, nil, 0, nil, nil)) else { return nil }
+        var chunk = [hsize_t](repeating: 0, count: 32)                                     // H5S_MAX_RANK
+        let rank = Int(h5.h5pgetChunk(plist, 32, &chunk))
+        guard rank > 0, rank <= 32 else { return nil }
+        let type = h5.h5dgetType(dataset)
+        defer { _ = h5.h5tclose(type) }
+        var bytes = Int(h5.h5tgetSize(type))
+        for side in chunk[..<rank] {
+            let (next, overflow) = bytes.multipliedReportingOverflow(by: Int(clamping: side))
+            guard !overflow else { return nil }
+            bytes = next
+        }
+        return bytes
+    }
+
     /// The callback's work: on success the input buffer is freed and replaced by the decoded one, which HDF5 frees; on failure
     /// nothing changes and HDF5 reports the read as failed.
     private static func replace(_ flags: UInt32, _ inputCount: Int, _ bufferSize: UnsafeMutablePointer<Int>?,
@@ -202,6 +235,10 @@ package nonisolated enum LZ4Filters {
                                 _ decode: (UnsafeRawBufferPointer) -> (UnsafeMutableRawPointer, Int)?) -> Int {
         guard flags & HDF5DecodeFilter.reverse != 0, let buffer, let bufferSize, let input = buffer.pointee, inputCount > 0,
               let (decoded, count) = decode(UnsafeRawBufferPointer(start: input, count: inputCount)) else { return 0 }
+        guard count == chunkBytes ?? count else {
+            free(decoded)
+            return 0
+        }
         free(input)
         buffer.pointee = decoded
         bufferSize.pointee = count

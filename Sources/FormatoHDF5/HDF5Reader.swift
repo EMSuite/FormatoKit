@@ -679,7 +679,10 @@ nonisolated enum HDF5Ops {
                 let memory = h5.h5screateSimple(Int32(c.count), c, nil)
                 guard memory >= 0 else { throw HDF5RootAttributes.hdf5Failure("making the memory space for \(path)", h5) }
                 defer { _ = h5.h5sclose(memory) }
-                guard data.withUnsafeMutableBytes({ h5.h5dread(dataset, nativeType, memory, space, 0, $0.baseAddress) }) >= 0 else {
+                let status = data.withUnsafeMutableBytes { target in
+                    LZ4Filters.reading(dataset, h5) { h5.h5dread(dataset, nativeType, memory, space, 0, target.baseAddress) }
+                }
+                guard status >= 0 else {
                     throw HDF5RootAttributes.hdf5Failure("reading \(path)", h5)
                 }
             }

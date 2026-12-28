@@ -168,8 +168,8 @@ public nonisolated struct TVIPSReader: Sendable {
             array = try FormatoFramedArray(parts: series, header: header, dataType: type, shape: [rows, columns, height, width],
                                            order: TVIPSReader.order(rows: rows, columns: columns, firstFrame: firstFrame, winding: winding))
         } else {
-            let step = count > 1 ? seconds(1) - seconds(0) : 1
-            axes = [FormatoAxis(name: "time", size: count, scale: step, offset: seconds(0), units: "s", navigate: true)] + detector
+            let start = seconds(0), step: Double = count > 1 ? seconds(1) - start : 1
+            axes = [FormatoAxis(name: "time", size: count, scale: step, offset: start, units: "s", navigate: true)] + detector
             array = try FormatoFramedArray(parts: series, header: header, dataType: type, shape: [count, height, width])
         }
 
@@ -189,7 +189,7 @@ public nonisolated struct TVIPSReader: Sendable {
         set("Acquisition_instrument.TEM.beam_energy", .number(Double(field(10))), "kV", from: "series header, ht")
         if version == 2 {
             let bytes = frameHeader(0)
-            let stage = [("x", 28, "nm"), ("y", 32, "nm"), ("z", 36, "nm"), ("tilt_alpha", 40, "°"), ("tilt_beta", 44, "°")]
+            let stage: [(String, Int, String)] = [("x", 28, "nm"), ("y", 32, "nm"), ("z", 36, "nm"), ("tilt_alpha", 40, "°"), ("tilt_beta", 44, "°")]
             for (axis, offset, units) in stage {
                 set("Acquisition_instrument.TEM.Stage." + axis, .number(Double(Float(bitPattern: bytes.littleEndian(UInt32.self, at: offset)))),
                     units, from: "frame 1, stage")
@@ -199,7 +199,8 @@ public nonisolated struct TVIPSReader: Sendable {
         parts = paths
         frameCount = count
         self.scan = found == .frames ? nil : found
-        signal = FormatoLazySignal(title: String(URL(fileURLWithPath: paths[0]).deletingPathExtension().lastPathComponent.dropLast(4)),
+        let stem = URL(fileURLWithPath: paths[0]).deletingPathExtension().lastPathComponent
+        signal = FormatoLazySignal(title: String(stem.dropLast(4)),
                                    signalType: diffraction ? "diffraction" : "", axes: axes, metadata: metadata, array: array)
     }
 

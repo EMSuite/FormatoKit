@@ -219,7 +219,9 @@ private nonisolated final class CubeStorage: @unchecked Sendable {
                 guard mem >= 0 else { throw HDF5DatacubeError.readFailed("memory space") }
                 defer { _ = h5.h5sclose(mem) }
                 let nativeType = try native(type)
-                let status = bytes.withUnsafeMutableBytes { h5.h5dread(ds, nativeType, mem, space, 0, $0.baseAddress) }
+                let status = bytes.withUnsafeMutableBytes { target in
+                    LZ4Filters.reading(ds, h5) { h5.h5dread(ds, nativeType, mem, space, 0, target.baseAddress) }
+                }
                 guard status >= 0 else { throw HDF5DatacubeError.readFailed(path) }
             }
             return try FormatoArray(dataType: type, shape: count, bytes: bytes)

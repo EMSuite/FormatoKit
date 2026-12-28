@@ -116,7 +116,7 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
             let memory = h5.h5screateSimple(Int32(c.count), c, nil)
             guard memory >= 0 else { throw HDF5RootAttributes.hdf5Failure("making the memory space for \(path)", h5) }
             defer { _ = h5.h5sclose(memory) }
-            guard h5.h5dread(dataset, native, memory, space, 0, buffer.baseAddress) >= 0 else {
+            guard LZ4Filters.reading(dataset, h5, { h5.h5dread(dataset, native, memory, space, 0, buffer.baseAddress) }) >= 0 else {
                 throw HDF5RootAttributes.hdf5Failure("reading \(path)", h5)
             }
         }
@@ -180,6 +180,7 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
                 throw HDF5FileError.invalidArgument("frames \(first) to \(first + count) are outside \(path) of shape \(shape)")
             }
             guard let sizeOf = h5.h5dgetChunkStorageSize, let readChunk = h5.h5dreadChunk else { return nil }
+            let bytes = shape[1] * shape[2] * dataType.byteSize
             var out: [Data?] = []
             out.reserveCapacity(count)
             for frame in first ..< first + count {
@@ -192,6 +193,10 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
                 var data = Data(count: Int(stored)), mask: UInt32 = 0, size = Int(stored)
                 guard data.withUnsafeMutableBytes({ readChunk(dataset, 0, offset, &mask, $0.baseAddress, &size) }) >= 0 else {
                     throw HDF5RootAttributes.hdf5Failure("reading \(path)", h5)
+                }
+                // HDF5 hands out what lies behind an uncompressed frame that is too short.
+                guard mask == 0 || Int(stored) == bytes else {
+                    throw HDF5FileError.hdf5(operation: "reading \(path)", detail: "frame \(frame) is stored in \(stored) bytes, not \(bytes)")
                 }
                 out.append(mask == 0 ? data : nil)
             }
