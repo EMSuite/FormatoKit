@@ -68,6 +68,30 @@
                      /* Reallocate chunk if necessary */
                      if (udata->new_unfilt_chunk) {
                          void *tmp_chunk = chunk;
+--- a/src/H5FSsection.c
++++ b/src/H5FSsection.c
+@@ -931,7 +931,9 @@
+ 
+     /* Determine correct bin which holds items of the section's size */
+     bin = H5VM_log2_gen(sect->size);
+-    assert(bin < sinfo->nbins);
++    /* The size of an object in a damaged file can be larger than any section */
++    if (bin >= sinfo->nbins)
++        HGOTO_ERROR(H5E_FSPACE, H5E_BADRANGE, FAIL, "free space section is too large");
+     if (sinfo->bins[bin].bin_list == NULL) {
+         if (NULL == (sinfo->bins[bin].bin_list = H5SL_create(H5SL_TYPE_HSIZE, NULL)))
+             HGOTO_ERROR(H5E_FSPACE, H5E_CANTCREATE, FAIL, "can't create skip list for free space nodes");
+@@ -1607,7 +1609,9 @@
+ 
+     /* Determine correct bin which holds items of at least the section's size */
+     bin = H5VM_log2_gen(request);
+-    assert(bin < fspace->sinfo->nbins);
++    /* No section can be as large as a size in a damaged file */
++    if (bin >= fspace->sinfo->nbins)
++        HGOTO_DONE(false);
+     alignment = fspace->alignment;
+     if (!((alignment > 1) && (request >= fspace->align_thres)))
+         alignment = 0; /* no alignment */
 --- a/src/H5Gent.c
 +++ b/src/H5Gent.c
 @@ -410,10 +410,10 @@
