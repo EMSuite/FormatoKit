@@ -74,6 +74,11 @@ def objects():
         # 18: a line of cathodoluminescence spectra; 19: a line of diffraction patterns
         entry("Cathodoluminescence line", 2, [5, 4], [EV, NM], signal="CL"),
         entry("Line of diffraction patterns", 2, [4, 3, 5], [NM, (0.0, 0.1, "1/nm"), (0.0, 0.1, "1/nm")]),
+        # 20, 21: tagged as another signal, though named EELS or in eV; 22: patterns along an axis without a unit; 23: patterns over time
+        entry("EELS or not", 2, [6], [EV], signal="CL"),
+        entry("Photoluminescence", 2, [6], [EV], signal="PL"),
+        entry("Patterns along no unit", 2, [4, 3, 5], [(0.0, 1.0, ""), (0.0, 0.1, "\u00b0"), (0.0, 0.1, "\u00b0")]),
+        entry("Patterns over time", 2, [3, 2, 4], [(0.0, 0.1, "1/nm"), (0.0, 0.1, "1/nm"), (0.0, 0.5, "s")]),
     ]
 
 

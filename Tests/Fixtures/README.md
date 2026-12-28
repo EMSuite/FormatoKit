@@ -152,8 +152,8 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoDMTests/Fixtures/rsciio-EELS_SI.truth.json` | 2.5 KB | `tools/eels-reader/truth.py` | RosettaSciIO 049e7d70's reading of its public file; from SpectroKit 0.3.0 |
 | `FormatoDMTests/Fixtures/rsciio-MonarcCL_spectrum-ccd.dm4` | 316.6 KB | *copied* | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (RosettaSciIO 8363d24 `digitalmicrograph/1D/`); sha256 equal to its `registry.txt` |
 | `FormatoDMTests/Fixtures/rsciio-MonoCL_spectrum-ccd.dm4` | 320.1 KB | *copied* | third party: RosettaSciIO public test data (GPL-3.0-or-later), copied unchanged (RosettaSciIO 8363d24 `digitalmicrograph/1D/`); sha256 equal to its `registry.txt` |
-| `FormatoDMTests/Fixtures/stacks-lines/planted.dm4` | 20.5 KB | `tools/dm-stacks-lines/generate.py` | planted; truth RosettaSciIO 0.16.0 |
-| `FormatoDMTests/Fixtures/stacks-lines/planted.truth.json` | 8.3 KB | `tools/dm-stacks-lines/generate.py` | planted; truth RosettaSciIO 0.16.0 |
+| `FormatoDMTests/Fixtures/stacks-lines/planted.dm4` | 24.2 KB | `tools/dm-stacks-lines/generate.py` | planted; truth RosettaSciIO 0.16.0 |
+| `FormatoDMTests/Fixtures/stacks-lines/planted.truth.json` | 9.9 KB | `tools/dm-stacks-lines/generate.py` | planted; truth RosettaSciIO 0.16.0 |
 | `FormatoEBSDTests/Fixtures/bundles/fixtures/bruker_h5ebsd_patterns.h5` | 71.5 KB | *copied* | the m1 reader bundles of Electron Microscopy Studio 67d6df4 `tools/parity/sem` (inputs and kikuchipy 0.13.1 / orix 0.15.0 references), copied with equal sha256 |
 | `FormatoEBSDTests/Fixtures/bundles/fixtures/edax_binary.up1` | 31.7 KB | *copied* | the m1 reader bundles of Electron Microscopy Studio 67d6df4 `tools/parity/sem` (inputs and kikuchipy 0.13.1 / orix 0.15.0 references), copied with equal sha256 |
 | `FormatoEBSDTests/Fixtures/bundles/fixtures/edax_binary.up2` | 70.4 KB | *copied* | the m1 reader bundles of Electron Microscopy Studio 67d6df4 `tools/parity/sem` (inputs and kikuchipy 0.13.1 / orix 0.15.0 references), copied with equal sha256 |

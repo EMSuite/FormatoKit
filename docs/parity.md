@@ -11,7 +11,7 @@ Renishaw, TriVista, `hspy`/`zspy`, and test files). The single-spectrum, MSA, DM
 held to the tolerance the Python package's own tests use; readers, I/O, indices and metadata are exact); "read" means a reader exists
 without that gate.
 
-**Totals (the 38 plugins; `emd` is one plugin with the Velox variant read and NCEM, prismatic, DE5 missing): 2 present, 11 partial,
+**Totals (the 38 plugins; `emd` is one plugin with the Velox variant read and NCEM, prismatic, DE5 missing): 2 present, 12 partial,
 24 missing.** Present: MIB, MSA. Partial: DigitalMicrograph, EMD, TIFF, Image (BMP), MRC, EMPAD, HSPY (written and read; ragged, complex and non-uniform signals refused), TIA (.ser alone and with its .emi), Bruker, EDAX, JEOL (SEM-EDS, against RosettaSciIO 0.15.0; below), Ripple (read, against RosettaSciIO 0.16.0; below). By priority of the 24 missing: 0 study, 4 useful, 20 not planned.
 Beside the 38 the kit has rows with no RosettaSciIO plugin (below): py4DSTEM EMD/BraggVectors, the EMD bundle writers, `HDF5Reader`, PNG
 text chunks, the TIFF app image.
@@ -123,12 +123,13 @@ never written (RosettaSciIO tests `"General.item"`, a typo, as RosettaSciIO does
 
 - **DM image stacks (Electron-Microscopy-Studio#536).** `DM4Experiment.imageStack` reads one frame at a time at the stored type; frame `i` is
   RosettaSciIO's `data[i]`, the axes its axes, exact on planted stacks (uint16, float32, int32; `tools/dm-stacks-lines`). A stack is three
-  dimensions longer than 1 with no axis in eV or keV and no spectrum format or signal. Refused by name: Data Order Swapped, RGB and complex.
+  dimensions longer than 1 with no axis in eV or keV and no spectrum format or signal, whose first two axes make a picture (both lengths or
+  both of diffraction space; a line of diffraction patterns is refused). Refused by name: Data Order Swapped, RGB and complex.
 - **DM EELS line scans and lone spectra (Electron-Microscopy-Studio#535).** `DM4Experiment.readEELSSpectrumImage` also reads [energy, x],
   [x, energy] and [energy]: a line is `ny` 1, a spectrum 1 x 1. The energy axis is the one in eV (RosettaSciIO takes the first dimension of a
   "Spectrum" as energy and does not look at units; equal wherever the file names eV, exact on planted files, and on real ones: 3 lone
   spectra and a line of 512 in momentum; no real line scan across a specimen was found). Both axes in eV, none in eV, a
-  camera picture and Data Order Swapped are refused by name instead of guessed.
+  camera picture, Data Order Swapped and a signal tag that says something else (cathodoluminescence) are refused by name instead of guessed.
 - **TIFF LZW (equal since FormatoKit#90).** Compression 5 as TIFF 6.0 §13 defines it (Adobe, 1992; the LZW of Welch, *Computer* 17(6), 1984):
   codes MSB first, 9 to 12 bits, ClearCode and EndOfInformation, the width growing one code early, as libtiff and imagecodecs' `lzw_decode`
   (tifffile's decoder) read it; Predictor 2 (§14, integers, per sample) and 3 (Adobe Photoshop TIFF Technical Note 3, libtiff's `fpAcc`, floats)
@@ -138,8 +139,8 @@ never written (RosettaSciIO tests `"General.item"`, a typo, as RosettaSciIO does
   tested exact). Refused by name: the pre-6.0 old-style LZW, a strip that decodes short, any other compression (JPEG, ZSTD, ...).
 - **TIFF tiles, Deflate and PackBits (equal, FormatoKit#6).** Tiled pages (TIFF 6.0 §15; edge tiles cut), Deflate (8 and 32946, RFC 1950/1951;
   Predictors 2 and 3; the Adler-32 checked) and PackBits (§9), in strips or tiles and either byte order: bytes equal to tifffile's on the
-  files of `tools/tiff-layouts`. A Deflate stream that ends early, fails its checksum, or holds more than its rows (beyond the padding of a
-  last strip) is refused; tifffile drops what is past the rows.
+  files of `tools/tiff-layouts`. A Deflate stream that ends early, fails its checksum, or runs on past its rows is refused, as tifffile
+  refuses it; a last strip stored with all the rows of a full one, which tifffile refuses too, is read.
 - **TIFF shaped series (equal since 0.11.0).** tifffile's `series_shaped` (the description `{"shape": [...]}` that `imwrite(array)` stores, with
   `axes`, `name`, `truncated` and any user keys, or the old `shape=(...)`), `check_shape`, `reshape_axes`, the contiguous (one IFD, the data
   after it) and appended-series cases, and `pyramidize_series(reduced=True)`: 48 tifffile-written files under `Tests/FormatoTIFFTests/Fixtures/shaped`
@@ -419,7 +420,7 @@ rules were checked on the files themselves: the scale each gives against the len
 
 On all of them pixel size x magnification x width is 120 to 128 mm, the photograph a magnification refers to. A scale for which it is
 outside 1 cm to 1 m is in another unit and is not given; nor is one for a picture of another width than the file states. Older JEOL files
-state no width: for them it must be 90 to 180 mm, which a picture saved again at half or twice its width is not. `sources.tsv` in
+state no width: for them the picture must be as wide as a JEOL scan (640, 1280, 2560 or 5120) and the product 115 to 135 mm. `sources.tsv` in
 `tools/real-files` lists the files.
 
 ## Real files

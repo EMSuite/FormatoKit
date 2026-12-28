@@ -55,8 +55,8 @@ struct DMStacksAndLinesTests {
 
     @Test func whatIsAStackIsToldFromTheTags() throws {
         let objects = try DM4Experiment.list(path: Self.path)
-        #expect(objects.filter(\.isImageStack).map(\.index) == [1, 2, 3, 15, 16])
-        for index in [4, 7, 13, 14, 17, 19] {
+        #expect(objects.filter(\.isImageStack).map(\.index) == [1, 2, 3, 15, 16, 23])
+        for index in [4, 7, 13, 14, 17, 19, 22] {
             #expect(refusal { try DM4Experiment.imageStack(path: Self.path, index: index) }.contains("is not an image stack"), "\(index)")
         }
         #expect(refusal { try DM4Experiment.imageStack(path: Self.path, index: 15) }.contains("Data Order Swapped"))
@@ -107,7 +107,7 @@ struct DMStacksAndLinesTests {
     }
 
     @Test func anEnergyAxisThatCannotBeToldIsRefused() {
-        for (index, words) in [(9, "both axes in eV"), (10, "no axis in eV"), (11, "camera picture"), (12, "Data Order Swapped"), (1, "role is unknown"), (14, "role is eds"), (18, "cathodoluminescence")] {
+        for (index, words) in [(9, "both axes in eV"), (10, "no axis in eV"), (11, "camera picture"), (12, "Data Order Swapped"), (1, "role is unknown"), (14, "role is eds"), (18, "signal CL"), (20, "signal CL"), (21, "signal PL")] {
             let message = refusal { try DM4Experiment.readEELSSpectrumImage(path: Self.path, index: index) }
             #expect(message.contains(words), "\(index): \(message)")
         }

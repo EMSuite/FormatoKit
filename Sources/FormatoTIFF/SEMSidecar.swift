@@ -13,8 +13,8 @@
 //  WHEN THE SCALE IS NOT USED: the picture is not as wide as the file states (it was resized or cropped), the pixel size is not a positive
 //        number of a known length unit, or it does not fit the magnification: pixel size x magnification x width is the width of the
 //        photograph the magnification refers to, 120 to 128 mm in every public file, and a value outside 1 cm to 1 m means another unit.
-//        Older JEOL files do not state the width. For them only a photograph of 90 to 180 mm is accepted, which a picture saved again at
-//        half or twice its width is not; without a magnification either, the scale is not used.
+//        Older JEOL files do not state the width. For them the picture must have the width of a JEOL scan (640, 1280, 2560 or 5120) and
+//        the photograph must be 115 to 135 mm wide, which no resized picture fits; without a magnification the scale is not used.
 //
 
 import Foundation
@@ -212,7 +212,8 @@ public nonisolated struct SEMSidecar: Sendable, Equatable {
         if let width {
             guard width == pictureWidth else { return nil }
         } else {
-            guard let magnification = metadata.magnification?.value, Self.fits(pixelSizeNM, magnification, pictureWidth, 90...180) else { return nil }
+            guard [640, 1280, 2560, 5120].contains(pictureWidth), let magnification = metadata.magnification?.value,
+                  Self.fits(pixelSizeNM, magnification, pictureWidth, 115...135) else { return nil }
         }
         return TIFFAppImage.Axis(origin: 0, scale: pixelSizeNM, units: "nm")
     }

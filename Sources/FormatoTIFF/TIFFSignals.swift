@@ -5,13 +5,14 @@
 //        else uniform or generic grouping), the FEI INI tags, the ImageJ description, the Gatan DM tags. Data as stored;
 //        RGB as one element per pixel. Out of step 2, refused by name: Zeiss SEM, TVIPS, Olympus SIS, JEOL SightX,
 //        Hamamatsu streak (unless `TIFFReadOptions.vendorBranches` is `.readAsGeneric`, or `.readWithVendorAxes`, which
-//        reads the Zeiss SEM, TVIPS and JEOL SightX axes as RosettaSciIO does: TIFFVendorAxes.swift), compressed or tiled pages.
+//        reads the Zeiss SEM, TVIPS and JEOL SightX axes as RosettaSciIO does: TIFFVendorAxes.swift), compressions other than LZW, Deflate and
+//        PackBits.
 //
 
 import Foundation
 import FormatoCore
 
-/// One page's pixel layout (step 2 §3.2): strips, uncompressed or LZW-compressed (TIFFCompression.swift), contiguous samples.
+/// One page's pixel layout (step 2 §3.2): strips or tiles, uncompressed or compressed (TIFFCompression.swift), contiguous samples.
 public nonisolated struct TIFFPageLayout: Sendable, Equatable {
     public let width: Int
     public let height: Int
@@ -149,7 +150,7 @@ public nonisolated struct TIFFPageLayout: Sendable, Equatable {
                     throw TIFFError.truncated("A strip of the page lies outside the file.")
                 }
             }
-            // Strips that share bytes make a small file decode for hours; no writer stores them so.
+            // Strips that share bytes make a small file decode for hours; no microscope software is known to store them so.
             let (stored, overlong) = layout.stripByteCounts.prefix(strips).reduce((0, false)) { total, count in
                 let next = total.0.addingReportingOverflow(count)
                 return (next.partialValue, total.1 || next.overflow)

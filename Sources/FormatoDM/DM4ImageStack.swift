@@ -78,13 +78,15 @@ public nonisolated extension DM4ImageObject {
         if metaDataFormat == "Spectrum image" || metaDataFormat == "Spectrum" || !DMFile.signalType(of: self).isEmpty { return false }
         if axes.contains(where: { ["ev", "kev"].contains($0?.units.lowercased() ?? "") }) { return false }
         // A line of diffraction patterns, [x in nm, detector in 1/nm, detector in 1/nm], is no stack: its first two axes make no picture.
-        let frame = dimensions.indices.filter { dimensions[$0] > 1 }.prefix(2).map { axes.indices.contains($0) ? axes[$0]?.units ?? "" : "" }
-        return frame.contains("") || Self.isReciprocal(frame[0]) == Self.isReciprocal(frame[1])
+        let units = dimensions.indices.filter { dimensions[$0] > 1 }.map { axes.indices.contains($0) ? axes[$0]?.units ?? "" : "" }
+        let kinds = units.map(Self.isReciprocal)
+        if kinds == [false, true, true] { return false }
+        return units[0].isEmpty || units[1].isEmpty || kinds[0] == kinds[1]
     }
 
     /// Whether a unit is one of diffraction space: a reciprocal length or an angle.
     private static func isReciprocal(_ units: String) -> Bool {
-        units.contains("1/") || units.contains("-1") || units.contains("\u{207B}") || units.hasSuffix("rad")
+        units.contains("1/") || units.contains("-1") || units.contains("\u{207B}") || units.hasSuffix("rad") || units == "deg" || units == "\u{00B0}"
     }
 }
 

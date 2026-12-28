@@ -38,11 +38,12 @@ nonisolated extension DM4Experiment {
         while dimensions.count > 1, dimensions.last == 1, !isEnergy(dimensions.count - 1) { dimensions.removeLast() }
 
         // One spectrum or one line of them often carries no signal tag (`Meta Data.Signal`), so its role is unknown; its axis in eV
-        // says what it is. A cube, and an object the file calls something else, is taken by its role alone.
-        let isUnnamed = object.role == .unknown && ["", "EELS"].contains(DMFile.signalType(of: object))
-        let named = object.role == .eels || (isUnnamed && dimensions.count <= 2 && dimensions.indices.contains(where: isEnergy))
+        // says what it is. A cube is taken by its role alone, and a signal tag that says something else (CL) outweighs a guess by name.
+        let signal = object.metaDataSignal ?? "", isOther = !["", "EELS"].contains(signal) || DMFile.signalType(of: object) == "CL"
+        let named = (object.role == .eels && !(isOther && object.roleSource == .nameHeuristic))
+            || (object.role == .unknown && !isOther && dimensions.count <= 2 && dimensions.indices.contains(where: isEnergy))
         guard named else {
-            throw DM4Error.cannotOpen("\(name) is not an EELS spectrum image (its role is \(object.role.rawValue)\(DMFile.signalType(of: object) == "CL" ? ", cathodoluminescence" : "")).")
+            throw DM4Error.cannotOpen("\(name) is not an EELS spectrum image (its role is \(object.role.rawValue)\(isOther ? ", its signal \(signal.isEmpty ? "CL" : signal)" : "")).")
         }
         guard (1...3).contains(dimensions.count), dimensions.allSatisfy({ $0 > 0 }) else {
             throw DM4Error.cannotOpen("\(name) has dimensions \(object.dimensions); an EELS object is [x, y, energy], [energy, x], [x, energy] or [energy].")
