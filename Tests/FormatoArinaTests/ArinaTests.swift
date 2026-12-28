@@ -93,12 +93,12 @@ struct ArinaTests {
     /// A damaged pattern is an error that names it, never zeros or other values; the patterns beside it still read.
     @Test func testADamagedPatternIsNamed() throws {
         let stack = try HDF5SlabReader(url: Self.folder.appendingPathComponent("wide_data_000001.h5"), path: "/entry/data/data")
-        let chunk = try #require(try stack.compressedFrames(first: 2, count: 1)?.first)
+        let chunk = try #require(try stack.compressedFrames(first: 2, count: 1)?.first ?? nil)
         try Self.withCopies(["wide_master.h5", "wide_data_000001.h5", "wide_data_000002.h5"]) { copies in
             let file = copies.appendingPathComponent("wide_data_000001.h5")
             let whole = try Data(contentsOf: file)
             let at = try #require(whole.range(of: chunk))
-            // The pattern's decoded size made smaller (byte 7 of the chunk), then its first block's length made too large.
+            // The pattern's decoded size (byte 7 of the chunk), then its first block's length, made too large.
             for byte in [7, 12] {
                 var damaged = whole
                 damaged[at.lowerBound + byte] = byte == 7 ? 0x80 : 0x7F
@@ -127,18 +127,63 @@ struct ArinaTests {
         #expect(try vast.array.read(start: [1023, 1023, 0, 0], count: [1, 1, 1, 2]).doubles() == [0, 0])
     }
 
-    /// More data files than stay open at a time: every one reads, forwards, backwards and side by side.
+    /// More data files than stay open at a time, each with its own counts: every one reads, in any order and side by side.
     @Test func testAScanInManyFiles() async throws {
-        let square = try ArinaReader(path: Self.master("square")).signal.load().data.bytes
-        let many = try ArinaReader(path: Self.master("many"), scanShape: (40, 9)).signal
-        #expect(try many.load().data.bytes == (0 ..< 40).reduce(into: Data()) { bytes, _ in bytes.append(square) })
-        for row in (0 ..< 40).reversed() {
-            #expect(try many.array.read(start: [row, 0, 0, 0], count: [1, 9, 16, 16]).bytes == square, "\(row)")
+        let copies = FileManager.default.temporaryDirectory.appendingPathComponent("arina-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: copies) }
+        try FileManager.default.copyItem(at: Self.folder.appendingPathComponent("many_master.h5"), to: copies.appendingPathComponent("many_master.h5"))
+        let master = Self.master("many", in: copies)
+        /// The six patterns of 2 x 3 pixels in file `n`.
+        func counts(_ n: Int) -> [UInt16] { (0 ..< 36).map { UInt16(n * 100 + $0) } }
+        func bytes(_ values: [UInt16]) -> Data { values.withUnsafeBytes { Data($0) } }
+        let names = try ArinaReader.dataFileNames(path: master)
+        #expect(names.count == 40)
+        for (n, name) in names.enumerated() {
+            try HDF5NewFile.write(to: copies.appendingPathComponent(name)) { file in
+                try file.createGroup("/entry")
+                try file.createGroup("/entry/data")
+                try file.writeDataset("/entry/data/data", FormatoArray(dataType: .uint16, shape: [6, 2, 3], bytes: bytes(counts(n))))
+            }
         }
+        let array = try ArinaReader(path: master, scanShape: (40, 6)).signal.array
+        #expect(try array.read(start: [0, 0, 0, 0], count: [40, 6, 2, 3]).bytes == bytes((0 ..< 40).flatMap(counts)))
+        let rows = (0 ..< 40).reversed() + stride(from: 0, to: 40, by: 7) + [39, 3, 39, 3]
+        for row in rows { #expect(try array.read(start: [row, 0, 0, 0], count: [1, 6, 2, 3]).bytes == bytes(counts(row)), "\(row)") }
+        // Beside a thread that holds the HDF5 lock and reads: one that is writing an HDF5 file does.
         try await withThrowingTaskGroup(of: Bool.self) { group in
-            for row in 0 ..< 40 { group.addTask { try many.array.read(start: [39 - row, 0, 0, 0], count: [1, 9, 16, 16]).bytes == square } }
+            for row in 0 ..< 200 {
+                let row = row * 13 % 40, want = bytes(counts(row))
+                group.addTask {
+                    if row % 2 == 0 { return try array.read(start: [row, 0, 0, 0], count: [1, 6, 2, 3]).bytes == want }
+                    return try HDF5Serial.run { try array.read(start: [row, 0, 0, 0], count: [1, 6, 2, 3]).bytes == want }
+                }
+            }
             for try await same in group { #expect(same) }
         }
+        let stacks = try ArinaStacks(names.map { (copies.appendingPathComponent($0), "/entry/data/data") })
+        #expect(stacks.openCount == ArinaStacks.mostOpen)
+        for n in rows {
+            #expect(try stacks.reader(n).read(start: [0, 0, 0], count: [6, 2, 3]).bytes == bytes(counts(n)))
+            #expect(stacks.openCount == ArinaStacks.mostOpen)
+        }
+    }
+
+    /// A scan that was stopped: the patterns that were never written are zeros, asked for alone or with others.
+    @Test func testUnwrittenPatternsAreZeros() throws {
+        let array = try ArinaReader(path: Self.master("stopped")).signal.array
+        #expect(try array.read(start: [2, 0, 0, 0], count: [1, 3, 16, 16]).bytes == Data(count: 3 * 512))
+        let row = try array.read(start: [1, 0, 0, 0], count: [1, 3, 16, 16]).bytes
+        #expect(row.prefix(1024).contains { $0 != 0 } && row.suffix(512) == Data(count: 512))
+    }
+
+    /// A pattern that decodes to half its size is damaged, also beside patterns that come through HDF5 (which does not notice).
+    @Test func testAPatternOfTheWrongSizeIsDamaged() throws {
+        let array = try ArinaReader(path: Self.master("short")).signal.array
+        for (start, count) in [([0, 0, 0, 0], [2, 2, 16, 16]), ([0, 1, 0, 0], [1, 1, 16, 16]), ([0, 1, 15, 0], [2, 1, 1, 16])] {
+            #expect(throws: ArinaError.malformed("pattern 2 of short_data_000001.h5 is damaged")) { try array.read(start: start, count: count) }
+        }
+        #expect(try array.read(start: [1, 0, 0, 0], count: [1, 2, 16, 16]).bytes.count == 1024)
     }
 
     @Test func testACancelledReadStops() async throws {

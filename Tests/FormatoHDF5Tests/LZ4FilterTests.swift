@@ -46,7 +46,8 @@ struct LZ4FilterTests {
             let compression = try #require(stack.frameCompression(), "\(name)")
             let chunks = try #require(try stack.compressedFrames(first: 0, count: stack.shape[0]), "\(name)")
             #expect(chunks.count == stack.shape[0])
-            for (frame, chunk) in chunks.enumerated() {
+            for (frame, stored) in chunks.enumerated() {
+                let chunk = try #require(stored, "\(name) \(frame)")
                 let want = try stack.read(start: [frame, 0, 0], count: [1, stack.shape[1], stack.shape[2]]).bytes
                 let (values, count) = try #require(chunk.withUnsafeBytes { compression.decode($0) }, "\(name) \(frame)")
                 defer { free(values) }
@@ -65,7 +66,7 @@ struct LZ4FilterTests {
         for name in ["shuffled_u16", "lz4_u16", "lz4_blocks"] {
             let stack = try HDF5SlabReader(url: Self.file, path: "/" + name)
             let compression = try #require(stack.frameCompression())
-            let chunk = try #require(try stack.compressedFrames(first: 0, count: 1)?.first)
+            let chunk = try #require(try stack.compressedFrames(first: 0, count: 1)?.first ?? nil)
             func decodes(_ data: Data) -> Bool {
                 guard let (values, count) = data.withUnsafeBytes({ compression.decode($0) }) else { return false }
                 free(values)

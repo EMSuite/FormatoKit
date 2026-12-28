@@ -46,7 +46,8 @@ public nonisolated enum ArinaError: Error, Sendable, Equatable, LocalizedError {
 }
 
 /// Opens a scan by its master file. Only the requested patterns are decoded. Up to 32 data files stay open while
-/// the signal is in use; a scan of more opens the others again when their patterns are read, so keep the files where they are.
+/// the signal is in use; a scan of more opens the others again when their patterns are read, so keep the files where they are and, in
+/// a sandboxed app, the access to their folder.
 public nonisolated struct ArinaReader: Sendable {
     /// How the scan shape was found.
     public enum ScanSource: Sendable, Equatable {
@@ -201,9 +202,10 @@ public nonisolated struct ArinaReader: Sendable {
 }
 
 /// The data files' stacks. All are looked at once; the ones read last stay open, so that a scan split into hundreds of files
-/// does not use up the process's open files (256 for an app).
-private nonisolated final class ArinaStacks: @unchecked Sendable {
-    struct Stack {
+/// does not use up the process's open files (256 for an app). Guarded by `HDF5Serial`, which opening and closing a file takes
+/// anyway: a second lock around those could wait for a thread that holds the first.
+package nonisolated final class ArinaStacks: @unchecked Sendable {
+    package struct Stack: Sendable {
         let url: URL, path: String
         let shape: [Int], dataType: FormatoDataType
         /// The compression when the patterns can be decoded here, on all cores; nil reads through HDF5.
@@ -211,12 +213,12 @@ private nonisolated final class ArinaStacks: @unchecked Sendable {
     }
 
     let all: [Stack]
-    private static let mostOpen = 32
-    private let lock = NSLock()
-    /// The open files, the one read last at the end. Guarded by `lock`.
+    package static let mostOpen = 32
+    /// The open files, the one read last at the end.
     private var open: [(index: Int, reader: HDF5SlabReader)] = []
+    package var openCount: Int { HDF5Serial.run { open.count } }
 
-    init(_ sources: [(url: URL, path: String)]) throws {
+    package init(_ sources: [(url: URL, path: String)]) throws {
         var all: [Stack] = []
         for (index, source) in sources.enumerated() {
             let reader = try HDF5SlabReader(url: source.url, path: source.path)
@@ -226,20 +228,20 @@ private nonisolated final class ArinaStacks: @unchecked Sendable {
         self.all = all
     }
 
-    func reader(_ index: Int) throws -> HDF5SlabReader {
-        lock.lock()
-        defer { lock.unlock() }
-        if let at = open.firstIndex(where: { $0.index == index }) {
-            open.append(open.remove(at: at))
-            return open[open.count - 1].reader
+    package func reader(_ index: Int) throws -> HDF5SlabReader {
+        try HDF5Serial.run {
+            if let at = open.firstIndex(where: { $0.index == index }) {
+                open.append(open.remove(at: at))
+                return open[open.count - 1].reader
+            }
+            let reader = try HDF5SlabReader(url: all[index].url, path: all[index].path)
+            guard reader.shape == all[index].shape, reader.dataType == all[index].dataType else {
+                throw ArinaError.malformed("\(all[index].url.lastPathComponent) changed while it was in use")
+            }
+            open.append((index, reader))
+            if open.count > ArinaStacks.mostOpen { open.removeFirst() }
+            return reader
         }
-        let reader = try HDF5SlabReader(url: all[index].url, path: all[index].path)
-        guard reader.shape == all[index].shape, reader.dataType == all[index].dataType else {
-            throw ArinaError.malformed("\(all[index].url.lastPathComponent) changed while it was in use")
-        }
-        open.append((index, reader))
-        if open.count > ArinaStacks.mostOpen { open.removeFirst() }
-        return reader
     }
 }
 
@@ -295,8 +297,8 @@ private nonisolated struct ArinaArray: FormatoLazyArray {
 
     private typealias Window = (row: Int, column: Int, rows: Int, columns: Int)
 
-    /// Reads the patterns' stored bytes in one hold of the lock and decodes them side by side. False when the stack is not
-    /// stored that way: nothing was written.
+    /// Reads the patterns' stored bytes in one hold of the lock and decodes them side by side; the ones that were never written
+    /// or are not compressed come through HDF5. False when the stack is not stored that way: nothing was written.
     private func decode(_ stack: Int, first: Int, frames: Int, window: Window, into target: UnsafeMutableRawBufferPointer) throws -> Bool {
         guard let compression = stacks.all[stack].compression,
               let chunks = try stacks.reader(stack).compressedFrames(first: first, count: frames) else { return false }
@@ -308,7 +310,8 @@ private nonisolated struct ArinaArray: FormatoLazyArray {
         // Every iteration writes its own pattern and its own flag.
         nonisolated(unsafe) let base = target.baseAddress!, flags = damaged
         DispatchQueue.concurrentPerform(iterations: frames) { frame in
-            guard let (values, count) = chunks[frame].withUnsafeBytes({ compression.decode($0) }) else { flags[frame] = true; return }
+            guard let chunk = chunks[frame] else { return }
+            guard let (values, count) = chunk.withUnsafeBytes({ compression.decode($0) }) else { flags[frame] = true; return }
             defer { free(values) }
             guard count == bytes else { flags[frame] = true; return }
             for row in 0 ..< window.rows {
@@ -318,6 +321,14 @@ private nonisolated struct ArinaArray: FormatoLazyArray {
         }
         if let frame = (0 ..< frames).first(where: { damaged[$0] }) {
             throw ArinaError.malformed("pattern \(first + frame + 1) of \(stacks.all[stack].url.lastPathComponent) is damaged")
+        }
+        var frame = 0
+        while frame < frames {
+            guard chunks[frame] == nil else { frame += 1; continue }
+            let end = chunks[frame...].firstIndex { $0 != nil } ?? frames
+            let part = UnsafeMutableRawBufferPointer(rebasing: target[frame * pattern ..< end * pattern])
+            try readThroughHDF5(stack, first: first + frame, frames: end - frame, window: window, into: part)
+            frame = end
         }
         return true
     }

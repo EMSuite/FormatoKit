@@ -86,9 +86,8 @@ public nonisolated struct TVIPSReader: Sendable {
         }
         var out: [String] = []
         while out.count < 1000 {
-            let digits = String(out.count)
-            let name = stem.dropLast(3) + String(repeating: "0", count: 3 - digits.count) + digits + "." + url.pathExtension
-            let part = url.deletingLastPathComponent().appendingPathComponent(String(name)).path
+            let digits = String(out.count), zeros = String(repeating: "0", count: 3 - digits.count)
+            let part = url.deletingLastPathComponent().appendingPathComponent("\(stem.dropLast(3))\(zeros)\(digits).\(url.pathExtension)").path
             guard FileManager.default.fileExists(atPath: part) else { break }
             out.append(part)
         }
@@ -136,7 +135,8 @@ public nonisolated struct TVIPSReader: Sendable {
         }
         func seconds(_ index: Int) -> Double {
             let bytes = frameHeader(index)
-            return Double(bytes.littleEndian(UInt32.self, at: 4)) + Double(bytes.littleEndian(UInt32.self, at: 8)) / 1000
+            let whole = Double(bytes.littleEndian(UInt32.self, at: 4)), milliseconds = Double(bytes.littleEndian(UInt32.self, at: 8))
+            return whole + milliseconds / 1000
         }
 
         var found = scan
@@ -145,7 +145,8 @@ public nonisolated struct TVIPSReader: Sendable {
             found = try TVIPSReader.findScan(frames: count) { index in
                 let bytes = frameHeader(index)
                 func position(_ at: Int) -> Int {
-                    Int(exactly: Float(bitPattern: bytes.littleEndian(UInt32.self, at: at)).rounded(.towardZero)) ?? -1
+                    let value = Float(bitPattern: bytes.littleEndian(UInt32.self, at: at))
+                    return Int(exactly: value.rounded(.towardZero)) ?? -1
                 }
                 return (position(72), position(68))
             }

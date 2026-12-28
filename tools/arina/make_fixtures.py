@@ -14,7 +14,8 @@
 #   plain    2 x 2 scan, uint32 without compression, read through HDF5 and narrowed to uint16
 #   odd      5 patterns without a scan shape: refused until one is given
 #   zstd     bitshuffle with Zstandard: refused
-#   many     40 links to the 9 patterns of `square`: more files than the reader keeps open
+#   short    2 x 2 scan: a pattern, one that decodes to half its size, an uncompressed one, and one never written
+#   many     the master of a scan in 40 files, more than the reader keeps open (the test writes the files)
 #   outside  a link out of the scan's folder: refused
 # and three files of a few kilobytes that state sizes no memory holds:
 #   sum      two links to 2^62 patterns each; `most` 2^63 - 1 patterns; `tera` 2^20 patterns of 1024 x 1024 pixels
@@ -97,7 +98,14 @@ with h5py.File(out / "stopped_data_000001.h5", "r+") as f:
     for i in range(4):
         stack[i] = planted[i]
     stack.id.write_direct_chunk((4, 0, 0), planted[4].tobytes(), filter_mask=1)
-write_master("many", ["square_data_000001.h5"] * 40, 930, 360)
+write_empty("short", (4, 16, 16), np.uint16, bitshuffle)
+with h5py.File(out / "short_data_000001.h5", "r+") as f, h5py.File("half", "w", driver="core", backing_store=False) as half:
+    stack = f["entry/data/data"]
+    stack[0] = planted[0]
+    chunk = half.create_dataset("half", data=planted[1][:8], chunks=(8, 16), **bitshuffle).id.read_direct_chunk((0, 0))[1]
+    stack.id.write_direct_chunk((1, 0, 0), chunk)
+    stack.id.write_direct_chunk((2, 0, 0), planted[2].tobytes(), filter_mask=1)
+write_master("many", [f"many_data_{i + 1:06d}.h5" for i in range(40)], 930, 240)
 write_master("outside", ["../square_data_000001.h5"], 930, 9)
 write_empty("most", (2**63 - 1, 1, 1), np.uint8, {})
 write_empty("tera", (2**20, 2**10, 2**10), np.uint16, bitshuffle)

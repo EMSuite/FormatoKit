@@ -171,21 +171,21 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
     }
 
     /// The stored bytes of `count` frames from `first`, read in one hold of the HDF5 lock, for a dataset that has a
-    /// `frameCompression`: decoding them needs no lock. Nil when a frame was never written (HDF5 has
-    /// no size for it) or is stored uncompressed: `read` takes those.
-    package func compressedFrames(first: Int, count: Int) throws -> [Data]? {
+    /// `frameCompression`: decoding them needs no lock. A frame that was never written (HDF5 has no size for it) or is stored
+    /// uncompressed is nil: `read` takes it. Nil as a whole when the library cannot read chunks.
+    package func compressedFrames(first: Int, count: Int) throws -> [Data?]? {
         try HDF5Serial.run {
             guard file >= 0 else { throw HDF5FileError.invalidArgument("the reader is closed") }
             guard first >= 0, count >= 0, shape.count == 3, count <= shape[0], first <= shape[0] - count else {
                 throw HDF5FileError.invalidArgument("frames \(first) to \(first + count) are outside \(path) of shape \(shape)")
             }
             guard let sizeOf = h5.h5dgetChunkStorageSize, let readChunk = h5.h5dreadChunk else { return nil }
-            var out: [Data] = []
+            var out: [Data?] = []
             out.reserveCapacity(count)
             for frame in first ..< first + count {
                 let offset: [hsize_t] = [hsize_t(frame), 0, 0]
                 var stored: hsize_t = 0
-                guard sizeOf(dataset, offset, &stored) >= 0, stored > 0 else { return nil }
+                guard sizeOf(dataset, offset, &stored) >= 0, stored > 0 else { out.append(nil); continue }
                 guard stored <= hsize_t(HDF5Reader.defaultMaximumBytes) else {
                     throw HDF5FileError.limitExceeded("frame \(frame) of \(path) is stored in more than \(HDF5Reader.defaultMaximumBytes) bytes")
                 }
@@ -193,8 +193,7 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
                 guard data.withUnsafeMutableBytes({ readChunk(dataset, 0, offset, &mask, $0.baseAddress, &size) }) >= 0 else {
                     throw HDF5RootAttributes.hdf5Failure("reading \(path)", h5)
                 }
-                guard mask == 0 else { return nil }
-                out.append(data)
+                out.append(mask == 0 ? data : nil)
             }
             return out
         }
