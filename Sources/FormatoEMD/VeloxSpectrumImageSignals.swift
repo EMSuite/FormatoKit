@@ -776,7 +776,7 @@ nonisolated final class VeloxCountArray {
         let count = try FormatoArray.elementCount(shape)
         let (bytes, overflow) = count.multipliedReportingOverflow(by: dataType.byteSize)
         guard !overflow, bytes <= maximumBytes else {
-            let limit = maximumBytes == Self.physicalMemoryBytes ? "this Mac's memory" : "the \(maximumBytes) bytes the policy allows"
+            let limit = maximumBytes == Self.physicalMemoryBytes ? "the available memory" : "the \(maximumBytes) bytes the policy allows"
             throw FormatoReadError.unsupported("A spectrum image of shape \(shape) in \(dataType.rawValue) is larger than \(limit).")
         }
         self.dataType = dataType

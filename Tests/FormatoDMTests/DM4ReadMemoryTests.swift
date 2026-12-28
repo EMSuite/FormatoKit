@@ -55,7 +55,7 @@ import Testing
         var peak = start, sum = 0
         var offset = 0
         while offset < size {
-            let bytes = try source.fetch(offset, block)
+            let bytes = try source.fetchData(offset, block)
             sum &+= Int(bytes[0]) &+ Int(bytes[block - 1])
             peak = max(peak, Self.footprint())
             offset += block

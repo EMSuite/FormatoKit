@@ -1,7 +1,8 @@
 //
 //  TIFFSignals.swift
 //  Role: a TIFF file as FormatoCore signals, the way RosettaSciIO 049e7d70's `rsciio.tiff.file_reader` returns them with its
-//        defaults, over the parts of tifffile 2026.9.20 it relies on: the series (ImageJ,
+//        defaults (the two pixel sizes of FEI and TVIPS files as since 0.16.0, on their own axes), over the parts of tifffile
+//        2026.9.20 it relies on: the series (ImageJ,
 //        else uniform or generic grouping), the FEI INI tags, the ImageJ description, the Gatan DM tags. Data as stored;
 //        RGB as one element per pixel. Out of step 2, refused by name: Zeiss SEM, TVIPS, Olympus SIS, JEOL SightX,
 //        Hamamatsu streak (unless `TIFFReadOptions.vendorBranches` is `.readAsGeneric`, or `.readWithVendorAxes`, which
@@ -569,13 +570,15 @@ public nonisolated struct TIFFSignals: Sendable {
                 return d
             }
             do {
-                s.x = try float(try value("Scan", "PixelWidth"))
-                s.y = try float(try value("Scan", "PixelHeight"))
+                // `ordered` gives "width" the y entries: the pixel's width goes there (RosettaSciIO 0.16.0, its issue 556; the pin has it on
+                // the height).
+                s.y = try float(try value("Scan", "PixelWidth"))
+                s.x = try float(try value("Scan", "PixelHeight"))
                 u.x = "m"; u.y = "m"
             } catch TIFFError.unsupportedLayout("KeyError") {
                 do {
-                    s.x = try divide(try float(try value("IRBeam", "HFW")), try float(try value("Image", "ResolutionX")))
-                    s.y = try divide(try float(try value("IRBeam", "VFW")), try float(try value("Image", "ResolutionY")))
+                    s.y = try divide(try float(try value("IRBeam", "HFW")), try float(try value("Image", "ResolutionX")))
+                    s.x = try divide(try float(try value("IRBeam", "VFW")), try float(try value("Image", "ResolutionY")))
                     u.x = "m"; u.y = "m"
                 } catch TIFFError.unsupportedLayout("KeyError") {
                     // "Could not determine pixel size": uncalibrated, with whatever was assigned before the KeyError.

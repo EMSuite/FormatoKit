@@ -434,9 +434,9 @@ file that fits none of these widths, or states no magnification, gives no pixel 
 public files (28 Dec 2026; `sources.tsv` lists 31 of them, the ones that show something the others do not): every image, stack, spectrum image, line scan and spectrum of 13 DM files, both Ripple pairs (of the
 2.1 GB one the header and 12 MB from its start, middle and end are the real ones) and 3 BMPs equal;
 of 310 TIFFs 200 read and 110 refused by name (Zeiss SEM and Olympus SIS, whose axes are opt-in or not ported, 1-bit, YCbCr and
-ZSTD pages). Of the 200, two raise in RosettaSciIO, and two kinds differ: an FEI file with pixels that are not square has its two
-pixel sizes swapped in `TIFFSignals` (2 files, FormatoKit#216), and a preview stored in a SubIFD, a second signal in RosettaSciIO, is left
-out (6 files).
+ZSTD pages). Of the 200, two raise in RosettaSciIO, and one kind differs: a preview stored in a SubIFD, a second signal in RosettaSciIO, is left
+out (6 files). The two pixel sizes of an FEI or TVIPS file follow 0.16.0 (its issue 556: `PixelWidth` on the width), not the pin
+049e7d70, which has them the other way round (FormatoKit#216).
 
 ## Ripple (`FormatoRipple`, FormatoKit#189)
 

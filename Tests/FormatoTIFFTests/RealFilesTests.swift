@@ -37,8 +37,6 @@ struct RealFilesTests {
             for (i, pin) in pinned.prefix(tiff.series.count).enumerated() {
                 let signal = try tiff.signal(series: i).load()
                 guard signal.data.shape == pin.shape, RealFile.sha(signal.data.bytes) == pin.sha256 else { return "DIFFERENT \(file.path) #\(i): pixels" }
-                // Known: the two pixel sizes of an FEI file change places (FormatoKit#216).
-                if first[34682] != nil || first[34680] != nil, signal.axes.map(\.scale) == pin.axes.map(\.scale).reversed() { continue }
                 for (axis, truth) in zip(signal.axes, pin.axes)
                     where axis.scale != truth.scale || axis.offset != truth.offset || axis.units != truth.units || axis.name != truth.name {
                     return "DIFFERENT \(file.path) #\(i): axis \(axis) is not \(truth)"
