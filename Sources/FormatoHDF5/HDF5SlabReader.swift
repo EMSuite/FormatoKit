@@ -25,6 +25,8 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
     private var dataset: hid_t
     private var space: hid_t
     private let native: hid_t
+    /// The chunks of the last read, which are not looked at again: a look takes them out of HDF5's cache.
+    private var checked: LZ4Filters.Chunks?
 
     /// Opens `url` and the numeric dataset at `path`. Throws what `HDF5Reader` throws for a missing file, object or an
     /// unsupported (string, compound, ...) type.
@@ -129,7 +131,7 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
             let memory = h5.h5screateSimple(Int32(c.count), c, nil)
             guard memory >= 0 else { throw HDF5RootAttributes.hdf5Failure("making the memory space for \(path)", h5) }
             defer { _ = h5.h5sclose(memory) }
-            let status = try LZ4Filters.reading(dataset, path, start: start, count: count, h5) {
+            let status = try LZ4Filters.reading(dataset, path, start: start, count: count, checked: &checked, h5) {
                 h5.h5dread(dataset, native, memory, space, 0, buffer.baseAddress)
             }
             guard status >= 0 else {
@@ -195,6 +197,34 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
             case LZ4Filters.bitshuffle where count <= 8: return .bitshuffle(Array(values[..<count]))
             default: return nil
             }
+        }
+    }
+
+    /// How many frames of a rank-3 stack were written before it stopped: a data set can be made at its full length before the first
+    /// frame comes. Frames are written in order, so the end is found by halves; counting the chunks walks the whole index, which took
+    /// 15 s for a scan of a million patterns. Its length when it is not chunked, or when the library cannot say.
+    package func writtenFrames() -> Int {
+        HDF5Serial.run {
+            guard file >= 0, shape.count == 3, shape[0] > 0, let readChunk = h5.h5dreadChunk else { return shape.first ?? 0 }
+            let plist = h5.h5dgetCreatePlist(dataset)
+            guard plist >= 0 else { return shape[0] }
+            defer { _ = h5.h5pclose(plist) }
+            var chunk = [hsize_t](repeating: 0, count: 3)
+            // H5D_CHUNKED is 2.
+            guard h5.h5pgetLayout(plist) == 2, h5.h5pgetChunk(plist, 3, &chunk) == 3, chunk[0] > 0 else { return shape[0] }
+            let frames = hsize_t(shape[0])
+            func isWritten(_ index: hsize_t) -> Bool {
+                var mask: UInt32 = 0, stored = 0
+                return readChunk(dataset, 0, [index * chunk[0], 0, 0], &mask, nil, &stored) >= 0
+            }
+            // The chunks before `written` are there, the one at `end` is not.
+            var written: hsize_t = 0, end = (frames - 1) / chunk[0]
+            if isWritten(end) { return shape[0] }
+            while written < end {
+                let middle = written + (end - written) / 2
+                if isWritten(middle) { written = middle + 1 } else { end = middle }
+            }
+            return Int(written * chunk[0])
         }
     }
 

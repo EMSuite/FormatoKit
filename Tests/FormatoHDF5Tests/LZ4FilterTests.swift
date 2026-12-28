@@ -95,6 +95,7 @@ struct LZ4FilterTests {
         for name in ["/shuffled", "/lz4"] {
             let whole = try HDF5Reader(url: file), stack = try HDF5SlabReader(url: file, path: name)
             #expect(stack.frameCompression() == nil, "two frames per chunk go through HDF5")
+            #expect(stack.writtenFrames() == 4)
             for start in [[0, 0, 0], [1, 8, 8]] {
                 #expect(throws: HDF5FileError.self, "\(name) \(start)") { try whole.readDataset(name, start: start, count: [1, 8, 8]) }
                 #expect(throws: HDF5FileError.self, "\(name) \(start)") { try stack.read(start: start, count: [1, 8, 8]) }

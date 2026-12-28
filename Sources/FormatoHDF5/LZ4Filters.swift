@@ -200,15 +200,29 @@ package nonisolated enum LZ4Filters {
     /// Outside `reading` it is nil and nothing is decoded.
     nonisolated(unsafe) private static var chunkBytes: Int?
 
+    /// The chunks a slab touches: the first and the last along each axis.
+    struct Chunks: Equatable { let first: [Int], last: [Int] }
+
+    /// `reading` without a memory, for a dataset that is opened for one read.
+    static func reading(_ dataset: hid_t, _ path: String, start: [Int], count: [Int], _ h5: SharedHDF5, _ body: () -> herr_t) throws -> herr_t {
+        var checked: Chunks?
+        return try reading(dataset, path, start: start, count: count, checked: &checked, h5, body)
+    }
+
     /// `body`, an `H5Dread` of the slab `start`/`count` of `dataset`. With one of the two filters, a chunk that does not decode to
     /// the size of the dataset's chunks, or is stored uncompressed at another size, is an error. Call under `HDF5Serial`.
-    static func reading(_ dataset: hid_t, _ path: String, start: [Int], count: [Int], _ h5: SharedHDF5, _ body: () -> herr_t) throws -> herr_t {
+    /// `checked` belongs to the open dataset: chunks that were found right are not looked at again by the next read of the same ones,
+    /// because the look takes a chunk out of HDF5's cache and it would be decoded for every small read.
+    static func reading(_ dataset: hid_t, _ path: String, start: [Int], count: [Int], checked: inout Chunks?, _ h5: SharedHDF5,
+                        _ body: () -> herr_t) throws -> herr_t {
         guard let (chunk, bytes) = try chunkLayout(dataset, path, h5), chunk.count == start.count, !count.contains(0) else { return body() }
         guard let readChunk = h5.h5dreadChunk else { throw HDF5FileError.library("libhdf5 without H5Dread_chunk2") }
         let first = start.indices.map { start[$0] / chunk[$0] }
         let last = start.indices.map { (start[$0] + count[$0] - 1) / chunk[$0] }
+        let isChecked = checked == Chunks(first: first, last: last)
+        checked = nil
         var at = first
-        while true {
+        while !isChecked {
             let offset = at.indices.map { hsize_t(at[$0] * chunk[$0]) }
             var mask: UInt32 = 0, stored = 0
             // A chunk HDF5 does not find was never written, or its index is damaged: `H5Dread` fills it or fails.
@@ -222,6 +236,7 @@ package nonisolated enum LZ4Filters {
         }
         chunkBytes = bytes
         defer { chunkBytes = nil }
+        checked = Chunks(first: first, last: last)
         return body()
     }
 

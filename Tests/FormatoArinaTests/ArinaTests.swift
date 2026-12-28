@@ -65,8 +65,12 @@ struct ArinaTests {
         let line = try ArinaReader(path: Self.master("odd"), scanShape: (1, 5))
         #expect(line.signal.array.shape == [1, 5, 8, 8])
         #expect(line.scanSource == .given)
-        #expect(throws: ArinaError.scanMismatch(rows: 2, columns: 3, patterns: 5)) { try ArinaReader(path: Self.master("odd"), scanShape: (2, 3)) }
+        #expect(throws: ArinaError.scanMismatch(rows: 2, columns: 2, patterns: 5)) { try ArinaReader(path: Self.master("odd"), scanShape: (2, 2)) }
         #expect(throws: ArinaError.self) { try ArinaReader(path: Self.master("odd"), scanShape: (.max, 5)) }
+        #expect(throws: ArinaError.self) { try ArinaReader(path: Self.master("odd"), scanShape: (-2, -3)) }
+        // More positions than patterns: a scan that was stopped.
+        let stopped = try ArinaReader(path: Self.master("odd"), scanShape: (2, 3)).signal.array
+        #expect(try stopped.read(start: [0, 0, 0, 0], count: [2, 3, 8, 8]).bytes == line.signal.load().data.bytes + Data(count: 128))
         #expect(try ArinaReader(path: Self.master("wide"), scanShape: (2, 6)).signal.array.shape == [2, 6, 24, 40])
         #expect(try ArinaReader(path: Self.master("wide")).storedPatterns == 12)
         // Two triggers of six images: the scan's lines.
@@ -88,6 +92,7 @@ struct ArinaTests {
         for (start, count) in [([1, 1, 3, 5], [1, 4, 9, 2]), ([0, 2, 0, 0], [4, 1, 16, 16]), ([1, 3, 0, 0], [2, 3, 16, 16]), ([3, 0, 0, 0], [1, 6, 1, 1])] {
             #expect(try reader.signal.array.read(start: start, count: count) == whole.slab(start: start, count: count), "\(start)")
         }
+        #expect(try ArinaReader(path: Self.master("partial"), scanShape: (4, 6)).signal.load().data == whole, "reopened with its saved shape")
         #expect(try ArinaReader(path: Self.master("partial"), scanShape: (3, 3)).signal.load().data.bytes == nine)
         #expect(throws: ArinaError.scanMismatch(rows: 2, columns: 2, patterns: 5)) { try ArinaReader(path: Self.master("crowded")) }
         #expect(try ArinaReader(path: Self.master("crowded"), scanShape: (5, 1)).signal.array.shape == [5, 1, 8, 8])
@@ -202,7 +207,8 @@ struct ArinaTests {
 
     /// A scan that was stopped: the patterns that were never written are zeros, asked for alone or with others.
     @Test func testUnwrittenPatternsAreZeros() throws {
-        let array = try ArinaReader(path: Self.master("stopped")).signal.array
+        let reader = try ArinaReader(path: Self.master("stopped")), array = reader.signal.array
+        #expect(reader.storedPatterns == 5, "of the nine the data set was made for")
         #expect(try array.read(start: [2, 0, 0, 0], count: [1, 3, 16, 16]).bytes == Data(count: 3 * 512))
         let row = try array.read(start: [1, 0, 0, 0], count: [1, 3, 16, 16]).bytes
         #expect(row.prefix(1024).contains { $0 != 0 } && row.suffix(512) == Data(count: 512))

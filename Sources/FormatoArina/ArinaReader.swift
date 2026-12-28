@@ -29,7 +29,7 @@ public nonisolated enum ArinaError: Error, Sendable, Equatable, LocalizedError {
     case unsupported(String)
     /// The scan shape is not in the file and the patterns do not make a square: give one.
     case unknownScan(patterns: Int)
-    /// The given scan shape does not have as many positions as there are patterns, or the one the detector stored has fewer.
+    /// The scan shape, given or stored by the detector, has fewer positions than there are patterns.
     case scanMismatch(rows: Int, columns: Int, patterns: Int)
 
     public var errorDescription: String? {
@@ -63,7 +63,8 @@ public nonisolated struct ArinaReader: Sendable {
     /// Scan rows, scan columns, pattern rows, pattern columns.
     public let signal: FormatoLazySignal
     public let scanSource: ScanSource
-    /// The patterns in the files. Fewer than the scan has positions when it was stopped: the rest read as zeros.
+    /// The patterns recorded before the scan ended: the ones written to the files, not the length the files state, which can be the
+    /// whole scan's from the start. Fewer than the scan has positions when it was stopped: the rest read as zeros.
     public let storedPatterns: Int
     /// The pixels the detector's mask marks as dead or unreliable, as row times columns plus column, in order; empty when the
     /// file has no mask. The patterns are given as stored: a detector that did not apply its mask leaves the largest value of
@@ -93,7 +94,8 @@ public nonisolated struct ArinaReader: Sendable {
 
     /// - Parameters:
     ///   - path: The `_master.h5` file.
-    ///   - scanShape: Rows and columns of the scan, for a file that does not state them and is not square.
+    ///   - scanShape: Rows and columns of the scan, for a file that does not state them and is not square. With more positions than
+    ///     there are patterns it is a scan that was stopped.
     public init(path: String, scanShape: (rows: Int, columns: Int)? = nil) throws {
         let url = URL(fileURLWithPath: path)
         let name = formatoDisplayFileName(path)
@@ -132,7 +134,7 @@ public nonisolated struct ArinaReader: Sendable {
         }
         guard patterns > 0 else { throw ArinaError.malformed("there are no patterns") }
 
-        storedPatterns = patterns
+        storedPatterns = stacks.all.reduce(0) { $0 + $1.written }
 
         /// Whether a data set has this many values, asked before it is read: a damaged file can state any size.
         func holds(_ shape: [Int], at path: String) -> Bool {
@@ -148,7 +150,8 @@ public nonisolated struct ArinaReader: Sendable {
         let scan: (rows: Int, columns: Int)
         let side = Int(Double(patterns).squareRoot().rounded())
         if let scanShape {
-            guard scanShape.rows > 0, scanShape.columns > 0, scanShape.rows.multipliedReportingOverflow(by: scanShape.columns) == (patterns, false) else {
+            let (all, overflow) = scanShape.rows.multipliedReportingOverflow(by: scanShape.columns)
+            guard scanShape.rows > 0, scanShape.columns > 0, !overflow, all >= patterns else {
                 throw ArinaError.scanMismatch(rows: scanShape.rows, columns: scanShape.columns, patterns: patterns)
             }
             (scan, scanSource) = (scanShape, .given)
@@ -240,6 +243,8 @@ package nonisolated final class ArinaStacks: @unchecked Sendable {
     package struct Stack: Sendable {
         let url: URL, path: String
         let shape: [Int], dataType: FormatoDataType
+        /// The patterns that were written, at most `shape[0]`.
+        let written: Int
         /// The compression when the patterns can be decoded here, on all cores; nil reads through HDF5.
         let compression: HDF5SlabReader.FrameCompression?
         /// False when a link in the file leads to yet another one.
@@ -257,7 +262,7 @@ package nonisolated final class ArinaStacks: @unchecked Sendable {
         for (index, source) in sources.enumerated() {
             let reader = try HDF5SlabReader(url: source.url, path: source.path)
             all.append(Stack(url: source.url, path: source.path, shape: reader.shape, dataType: reader.dataType,
-                             compression: reader.frameCompression(), isInItsFile: reader.isInOpenedFile))
+                             written: reader.writtenFrames(), compression: reader.frameCompression(), isInItsFile: reader.isInOpenedFile))
             if index < ArinaStacks.mostOpen { open.append((index, reader)) }
         }
         self.all = all
