@@ -1,6 +1,6 @@
 //
 //  DamagedFilesTests.swift
-//  Role: a file of every format, whole and then empty, all zeros, replaced by a line of text, cut at the header's steps and through its
+//  Role: a file of nearly every format, whole and then empty, all zeros, replaced by a line of text, cut at the header's steps and through its
 //        data, and (but for the HDF5 formats) with bytes overwritten: every way the kit can open it must read it or refuse it in
 //        words, never crash, never hang, and never give other data than the whole file without saying so.
 //        `formato-check damage` runs the same on any file, with as many overwritten bytes as asked for.
@@ -67,9 +67,8 @@ private let files: [DamagedFile] = [
     // A version 1 file states no scan, and a hexagonal one is counted by its length, as kikuchipy reads both.
     DamagedFile(path: "FormatoEBSDTests/Fixtures/ebsd-edax-binary.up1", overwrites: 20, allowed: [("EDAXBinaryReader", cut)]),
     DamagedFile(path: "FormatoEBSDTests/Fixtures/sem/oxford/dummy-v4.ebsp"),
-    // The last number of the last line, cut in its digits, is still a number.
-    DamagedFile(path: "FormatoEBSDTests/Fixtures/ebsd-tsl-hex.ang", allowed: [("ANGReader", cut)]),
-    DamagedFile(path: "FormatoEBSDTests/Fixtures/sem/oxford/mtex.ctf", allowed: [("CTFReader", cut)]),
+    DamagedFile(path: "FormatoEBSDTests/Fixtures/ebsd-tsl-hex.ang"),
+    DamagedFile(path: "FormatoEBSDTests/Fixtures/sem/oxford/mtex.ctf"),
     DamagedFile(path: "FormatoEDSTests/Fixtures/bundles/fixtures/rsciio/bruker/bruker_nano.spx"),
     DamagedFile(path: "FormatoEDSTests/Fixtures/bundles/fixtures/rsciio/edax/single_spect.spc"),
     DamagedFile(path: "FormatoEDSTests/Fixtures/bundles/fixtures/rsciio/edax/line_scan_crop.lsd", overwrites: 20),

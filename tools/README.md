@@ -103,7 +103,7 @@ swift build -c release --product formato-check
 .build/release/formato-check scan <file>...                                 # every pixel of a generated scan against its formula
 ```
 
-`tools/file-check` holds the code, which `FormatoDamagedFilesTests` runs on one fixture of every format. `damage` names each case before it
+`tools/file-check` holds the code, which `FormatoDamagedFilesTests` runs on one fixture of nearly every format. `damage` names each case before it
 runs it: after a crash, the number of the last one instead of the 0 goes on behind it. `scan` reads a scan of any size in the memory of
 one block; the formula is at the top of `ScanCheck.swift`.
 

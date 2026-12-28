@@ -409,7 +409,7 @@ none), the metadata under `Acquisition_instrument.TEM` in RosettaSciIO's order, 
 ## Damaged files
 
 What a file gives that was cut off, emptied, never written, or replaced by another under its name. `FormatoDamagedFilesTests` does all of it to
-one file of each format, and `formato-check damage` (`tools/README.md`) to any file. Every error the kit throws has a sentence in
+one file of nearly every format, and `formato-check damage` (`tools/README.md`) to any file. Every error the kit throws has a sentence in
 `localizedDescription`. No such file ends the process or keeps it waiting. Where the kit departs from the Python reader or says more:
 
 | Format | A damaged file | The Python reader |

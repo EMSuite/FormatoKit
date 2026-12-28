@@ -103,8 +103,8 @@ package nonisolated enum FileCheck {
             way("NORDIFScan") { ["\(try NORDIFScan.read(patternFile: path).patterns.count)"] }
         case "bmp": way("NORDIFBitmap") { try [digest(NORDIFBitmap.read(path: path).pixels)] }
         case "txt": way("NORDIFSettings") { ["\(try NORDIFSettings.read(path: path))"] }
-        case "ang": way("ANGReader") { ["\(hashText("\(try ANGReader.read(url: url))"))"] }
-        case "ctf": way("CTFReader") { ["\(hashText("\(try CTFReader.read(path: path))"))"] }
+        case "ang": way("ANGReader") { [hashText(text(try ANGReader.read(url: url)))] }
+        case "ctf": way("CTFReader") { [hashText(text(try CTFReader.read(path: path)))] }
         case "rpl": way("RippleReader") { try [digest(RippleReader.read(url: url).signal.array)] }
         case "ser": way("TIAReader, all") { try [digest(TIAReader.read(url: url, onlyValidData: false).array)] }
         case "bcf", "spx", "spd", "lsd", "spc", "pts", "eds", "img", "map", "asw":
@@ -169,7 +169,7 @@ package nonisolated enum FileCheck {
         way("VeloxEMDReader.readSpectrumImage") { _ = try VeloxEMDReader(path: path).readSpectrumImage(); return [] }
         way("VeloxEMDReader.spectrumMetadata") { ["\(try VeloxEMDReader(path: path).spectrumMetadata().count)"] }
         way("EBSDH5Reader.read") { try patterns(EBSDH5Reader.read(url: url)) }
-        way("EBSDH5Reader.readMap") { [hashText("\(try EBSDH5Reader.readMap(url: url).map)")] }
+        way("EBSDH5Reader.readMap") { [hashText(text(try EBSDH5Reader.readMap(url: url).map))] }
         way("H5OINAEDSReader") { _ = try H5OINAEDSReader.read(url: url); return [] }
     }
 
@@ -199,6 +199,22 @@ package nonisolated enum FileCheck {
 
     static func describe(_ array: FormatoArray) -> String {
         "\(array.dataType.rawValue) \(array.shape) " + array.bytes.withUnsafeBytes { hex(hash($0)) }
+    }
+
+    /// The text of a value with every dictionary and set in it in sorted order: Swift prints equal ones in a different order each time.
+    static func text(_ value: Any) -> String {
+        let mirror = Mirror(reflecting: value)
+        switch mirror.displayStyle {
+        case .dictionary, .set: return "[" + mirror.children.map { text($0.value) }.sorted().joined(separator: ", ") + "]"
+        // Long columns of plain numbers and vectors hold no dictionary: printed as they are, which is quicker.
+        case .collection where value is [Double] || value is [Int] || value is [SIMD3<Double>]: return "\(value)"
+        case nil: return "\(value)"
+        default:
+            // A case without values, an empty list.
+            guard !mirror.children.isEmpty else { return "\(value)" }
+            let parts: [String] = mirror.children.map { child in "\(child.label ?? ""): \(text(child.value))" }
+            return "(" + parts.joined(separator: ", ") + ")"
+        }
     }
 
     static func hashText(_ text: String) -> String { hex(Array(text.utf8).withUnsafeBytes { hash($0) }) }

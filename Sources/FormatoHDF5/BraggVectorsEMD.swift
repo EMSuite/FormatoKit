@@ -691,7 +691,7 @@ private nonisolated struct EMDReader {
         var cells = [HVL](repeating: HVL(length: 0, pointer: nil), count: positions)
         let status = cells.withUnsafeMutableBytes { h5.h5dread(ds, memory, h5EntireSpace, h5EntireSpace, h5Default, $0.baseAddress) }
         // A read that failed leaves the file's own bytes in the cells it did not reach (HDF5 converts in place), so nothing in them is a
-        // pointer to free: a damaged grid must not end the process. The library frees what it had converted.
+        // pointer to free: a damaged grid must not end the process. The library frees most of what it had allocated; the rest is lost.
         guard status >= 0 else { throw bad("reading the peak grid (damaged or incompatible peak type)") }
         // The library allocated each cell's buffer: free every one exactly once, whatever happens next.
         defer { for cell in cells { if let p = cell.pointer { _ = h5.h5freeMemory(p) } } }
