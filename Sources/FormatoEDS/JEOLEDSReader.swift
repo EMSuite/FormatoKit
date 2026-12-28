@@ -26,8 +26,9 @@ public nonisolated enum JEOLEDSReader {
     /// The file's signals. `progress` (0 ... 1) is reported while a `.pts` spectrum image is read, after each of its sweeps; the
     /// calling task's cancellation stops that read between sweeps with `CancellationError`.
     public static func read(url: URL, progress: (@Sendable (Double) -> Void)? = nil) throws -> EDSFile {
-        let signals = try signals(url: url, progress: progress)
-        return EDSFile(url: url, signals: signals)
+        var notes: [String] = []
+        let signals = try signals(url: url, notes: &notes, progress: progress)
+        return EDSFile(url: url, signals: signals, notes: notes)
     }
 
     /// The provenance of a JEOL file's metadata.
@@ -37,12 +38,12 @@ public nonisolated enum JEOLEDSReader {
 
     /// The signals of one file; `projects` are the project files already open on the way to it (a project's members are read
     /// through here).
-    package static func signals(url: URL, projects: [String] = [], progress: (@Sendable (Double) -> Void)? = nil) throws -> [FormatoLazySignal] {
+    package static func signals(url: URL, projects: [String] = [], notes: inout [String], progress: (@Sendable (Double) -> Void)? = nil) throws -> [FormatoLazySignal] {
         switch url.pathExtension.lowercased() {
-        case "pts": return try readPTS(url: url, progress: progress)
+        case "pts": return try readPTS(url: url, notes: &notes, progress: progress)
         case "eds": return try [readEDS(url: url)]
         case "img", "map": return try [readIMG(url: url)]
-        case "asw": return try readASW(url: url, projects: projects, progress: progress)
+        case "asw": return try readASW(url: url, projects: projects, notes: &notes, progress: progress)
         default: return []
         }
     }
@@ -369,7 +370,7 @@ public nonisolated enum JEOLEDSReader {
     /// A `.pts` spectrum image, and the S(T)EM image of its stream when it holds one. The file is mapped, and the event words are
     /// decoded from its bytes sweep by sweep. `progress` gets the share of the stream read after each complete sweep; the calling
     /// task's cancellation is asked before each sweep, and a cancelled read throws `CancellationError`.
-    static func readPTS(url: URL, progress: (@Sendable (Double) -> Void)? = nil) throws -> [FormatoLazySignal] {
+    static func readPTS(url: URL, notes: inout [String], progress: (@Sendable (Double) -> Void)? = nil) throws -> [FormatoLazySignal] {
         let name = url.lastPathComponent
         let data = try contents(url, mapped: true)
         // The fixed header is the first 304 bytes: the only ones copied for these bounds-checked reads.
@@ -407,6 +408,11 @@ public nonisolated enum JEOLEDSReader {
             let stream = UnsafeRawBufferPointer(rebasing: file[streamStart..<(streamStart + 2 * words)])
             return try readEvents(stream, sweeps: sweep, width: width, height: height, widthNorm: widthNorm, heightNorm: heightNorm,
                                   channels: channels, progress: progress)
+        }
+        // The map was stopped early, or the file is cut. RosettaSciIO warns of an incomplete last sweep only.
+        if events.sweeps < sweep {
+            notes.append("\(name) holds \(events.sweeps) complete \(events.sweeps == 1 ? "sweep" : "sweeps") of the \(sweep) its header states"
+                + (events.leftOver ? "; an incomplete one is left out." : "."))
         }
         let accumulated = events.counts, em = events.em, hasEM = events.hasEM
         var builder = try EDSSparseSpectrumImageBuilder(ny: height, nx: width, channels: channels)
@@ -469,6 +475,10 @@ public nonisolated enum JEOLEDSReader {
         package var counts: [KeyCount]
         package var em: [UInt32]
         package var hasEM: Bool
+        /// How many complete sweeps were summed.
+        package var sweeps: Int
+        /// Whether events of an incomplete sweep follow them, which are not summed.
+        package var leftOver: Bool
     }
 
     /// A (pixel, channel) key, `pixel * channels + channel`, and its X-rays.
@@ -483,20 +493,21 @@ public nonisolated enum JEOLEDSReader {
         var accumulated = SweepCounts()
         var em = [UInt32](repeating: 0, count: width * height)
         var hasEM = false
-        var start = 0
+        var start = 0, complete = 0, leftOver = false
         for _ in 0...max(sweeps, 0) {
             try Task.checkCancellation()
             let frame = readFrame(stream, from: start, width: width, height: height, widthNorm: widthNorm, heightNorm: heightNorm,
                                   channels: channels)
             hasEM = hasEM || frame.hasEM
             if frame.length == 0 { break }
-            guard frame.valid else { break }
+            guard frame.valid else { leftOver = true; break }
             accumulated.add(sortedKeys: frame.keys.sorted())
             for (p, v) in frame.em { em[p] &+= v }
             start += frame.length
+            complete += 1
             progress?(Double(start) / Double(words))
         }
-        return Events(counts: accumulated.total(), em: em, hasEM: hasEM)
+        return Events(counts: accumulated.total(), em: em, hasEM: hasEM, sweeps: complete, leftOver: leftOver)
     }
 
     package struct Frame {
@@ -608,7 +619,7 @@ public nonisolated enum JEOLEDSReader {
     /// A project file and the files it names, in order. `projects` are the project files already open on the way here: a
     /// project that names one of them, or nests deeper than `projectDepth`, is refused rather than followed round a loop.
     /// `progress` counts the files named as equal parts: a `.pts` among them reports its sweeps inside its own part.
-    static func readASW(url: URL, projects: [String] = [], progress: (@Sendable (Double) -> Void)? = nil) throws -> [FormatoLazySignal] {
+    static func readASW(url: URL, projects: [String] = [], notes: inout [String], progress: (@Sendable (Double) -> Void)? = nil) throws -> [FormatoLazySignal] {
         let name = url.lastPathComponent
         let path = url.standardizedFileURL.path
         guard !projects.contains(path) else {
@@ -639,7 +650,7 @@ public nonisolated enum JEOLEDSReader {
         for (m, file) in members.enumerated() {
             let sub = try projectMember(folder: folder, filename: file)
             guard readableExtensions.contains(sub.pathExtension.lowercased()) else { continue }
-            out += try signals(url: sub, projects: projects + [path], progress: part(m, of: members.count, progress))
+            out += try signals(url: sub, projects: projects + [path], notes: &notes, progress: part(m, of: members.count, progress))
             progress?(Double(m + 1) / Double(members.count))
         }
         return out

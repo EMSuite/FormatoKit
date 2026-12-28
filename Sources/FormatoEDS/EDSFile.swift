@@ -30,7 +30,8 @@ public nonisolated struct EDSFile: Sendable {
     public let url: URL
     public let signals: [FormatoLazySignal]
     /// A sentence for each companion beside the file that is there but could not be read (a sandboxed consumer is given the
-    /// picked file only): it is left out as a missing one is, and said here. Empty when nothing was left out.
+    /// picked file only): it is left out as a missing one is, and said here; and one for a JEOL map with fewer sweeps than its header states.
+    /// Empty when nothing was left out.
     public let notes: [String]
 
     public init(url: URL, signals: [FormatoLazySignal], notes: [String] = []) {

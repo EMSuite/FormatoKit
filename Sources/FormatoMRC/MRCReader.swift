@@ -36,6 +36,7 @@ public nonisolated struct MRCReader: Sendable {
         guard file.count >= 1024 else { throw MRCError.notMRC("\(file.count) bytes, shorter than an MRC header") }
         let h = MRCHeaderBytes(file)
         let nx = Int(h.u32(0)), ny = Int(h.u32(4)), nz = Int(h.u32(8)), mode = Int(h.u32(12))
+        guard nx > 0, ny > 0, nz > 0 else { throw MRCError.notMRC("its header states \(nx) x \(ny) x \(nz) pixels") }
         let type: FormatoDataType
         switch mode {
         case 0: type = .uint8

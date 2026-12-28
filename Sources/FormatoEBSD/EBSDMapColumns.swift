@@ -173,3 +173,11 @@ public nonisolated struct EBSDMapColumns: Sendable, Equatable {
         return ReaderNumber.product(extents)
     }
 }
+
+extension EBSDMapColumns {
+    /// The sentence about a map with fewer points than its header states, or nothing.
+    static func shortfall(points: Int, stated: Int?, file: String) -> [String] {
+        guard let stated, points < stated else { return [] }
+        return ["\(file) holds \(points) \(points == 1 ? "point" : "points") of the \(stated) its header states."]
+    }
+}

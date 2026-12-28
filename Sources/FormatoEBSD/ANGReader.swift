@@ -42,6 +42,15 @@ public nonisolated struct ANGHeader: Sendable, Equatable {
     public var lines: [String] = []
 
     public var isHexagonal: Bool { grid?.lowercased().hasPrefix("hex") == true }
+
+    /// The points of a whole map, from `NROWS` and the columns of its odd and even rows; nil when the header does not state them.
+    public var statedPoints: Int? {
+        guard let rows, let columnsOdd, rows > 0, columnsOdd > 0 else { return nil }
+        let odd = (rows - rows / 2).multipliedReportingOverflow(by: columnsOdd)
+        let even = (rows / 2).multipliedReportingOverflow(by: max(columnsEven ?? columnsOdd, 0))
+        let all = odd.partialValue.addingReportingOverflow(even.partialValue)
+        return odd.overflow || even.overflow || all.overflow ? nil : all.partialValue
+    }
 }
 
 /// One `.ang` file: its map as plain columns (orix's `file_reader` result: the Bunge angles, phase ids with -1 for not indexed, the
@@ -59,6 +68,9 @@ public nonisolated struct ANGMap: Sendable, Equatable {
 
     public var pointCount: Int { map.pointCount }
     public var notIndexedCount: Int { map.notIndexedCount }
+    /// What the file lacks, in words: a map that holds fewer points than its header states was cut off or stopped early. orix reads it
+    /// without a word.
+    public var notes: [String] { EBSDMapColumns.shortfall(points: pointCount, stated: header.statedPoints, file: url.lastPathComponent) }
 }
 
 public nonisolated enum ANGReader {

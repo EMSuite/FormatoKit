@@ -4,13 +4,22 @@ import Darwin
 import FormatoCore
 
 /// Failures opening or validating an EMPAD pair. Invalid dimensions and calibrations are refused before mapping.
-public nonisolated enum EMPADError: Error, Sendable, Equatable {
+public nonisolated enum EMPADError: Error, Sendable, Equatable, LocalizedError {
     /// A companion file could not be opened or memory-mapped.
     case cannotOpen(String)
     /// The XML is malformed, lacks a required field, or contains an unsupported value.
     case invalidXML(String)
     /// The raw length must match the XML exactly, including the two footer rows of every frame.
     case rawSizeMismatch(expected: Int, actual: Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case .cannotOpen(let name): "The EMPAD file \(formatoDisplayFileName(name)) could not be opened."
+        case .invalidXML(let what): "The EMPAD scan is not described as it must be: \(what)."
+        case .rawSizeMismatch(let expected, let actual):
+            "The EMPAD .raw file holds \(actual) bytes where its scan needs \(expected): it is \(actual < expected ? "cut off" : "not the file of this scan")."
+        }
+    }
 }
 
 /// An EMPAD XML header and its raw frames, exposed as a lazy FormatoCore signal.

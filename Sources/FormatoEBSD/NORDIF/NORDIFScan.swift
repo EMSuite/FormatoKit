@@ -42,7 +42,7 @@ public nonisolated struct NORDIFScan: Equatable, Sendable {
 
     public var detector: NORDIFSettings.Detector { settings.detector }
 
-    public enum Refusal: Error, Equatable, Sendable {
+    public enum Refusal: Error, Equatable, Sendable, LocalizedError {
         case empty(String)
 
         public var reason: String {
@@ -50,6 +50,8 @@ public nonisolated struct NORDIFScan: Equatable, Sendable {
             case .empty(let name): "\(name) is empty."
             }
         }
+
+        public var errorDescription: String? { "The file cannot be read: \(reason)" }
     }
 
     /// Reads `patternFile` with the settings file beside it (`Setting.txt` in the same folder unless `settingsFile` names

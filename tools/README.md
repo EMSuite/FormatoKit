@@ -97,6 +97,23 @@ tools/xcframework/build-ios.sh  # Frameworks/FormatoLibHDF5iOS.xcframework, libh
 tools/hdf5-ios/digest.py        # h5py's side of FileDigestTests: one file's values on the Mac, on the iPad and in h5py
 ```
 
+## Damaged and very large files
+
+```sh
+swift build -c release --product formato-check
+.build/release/formato-check read <file>...                                 # every way the kit can open it: read, or refused with its words
+.build/release/formato-check damage 100 0 <file> [<name of a file beside it>...]   # cut, empty, wrong, and 100 places with bytes overwritten
+.build/release/formato-check scan <file>...                                 # every pixel of a generated scan against its formula
+```
+
+`tools/file-check` holds the code, which `FormatoDamagedFilesTests` runs on one fixture of nearly every format. `damage` names each case before it
+runs it: after a crash, the number of the last one instead of the 0 goes on behind it. `scan` reads a scan of any size in the memory of
+one block; the formula is at the top of `ScanCheck.swift`.
+
+`tools/xcframework/patches/hdf5-2.1.1-damaged-files.patch` mends two faults of libhdf5 2.1.1 that a damaged file meets (EMSuite/FormatoKit#214): a
+link name freed twice, which ends the process, and a global heap that is walked for ever. Apply it with `patch -p1` in the source folder. The
+libhdf5 the kit ships is not built with it yet.
+
 ## Benchmarks
 
 `tools/benchmarks/bench.py` (with `References/venv`) and `docs/benchmarks.md`.
