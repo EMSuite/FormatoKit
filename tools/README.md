@@ -92,8 +92,8 @@ regenerated: `tools/step-1` is `dm-velox-pins` (and `units` for `pint_factors.py
 tools/test.sh                   # the gate: swift test -c release, warning-checked
 tools/consumer-check/run.sh     # separate packages that compile and run against the public API only
 tools/build-docs.sh             # the DocC site
-tools/xcframework/build.sh      # the macOS libhdf5 xcframeworks (from the vendored dylibs)
-tools/xcframework/build-ios.sh  # Frameworks/FormatoLibHDF5iOS.xcframework, libhdf5 for iPad (from source; needs CMake)
+tools/xcframework/build-hdf5.sh # Frameworks/FormatoLibHDF5.xcframework, the patched libhdf5 for Mac, iPad and Simulator (from source; needs CMake)
+tools/xcframework/build.sh      # the two compression libraries the Mac's libhdf5 loads (from the vendored dylibs)
 tools/hdf5-ios/digest.py        # h5py's side of FileDigestTests: one file's values on the Mac, on the iPad and in h5py
 ```
 
@@ -110,9 +110,13 @@ swift build -c release --product formato-check
 runs it: after a crash, the number of the last one instead of the 0 goes on behind it. `scan` reads a scan of any size in the memory of
 one block; the formula is at the top of `ScanCheck.swift`.
 
-`tools/xcframework/patches/hdf5-2.1.1-damaged-files.patch` mends two faults of libhdf5 2.1.1 that a damaged file meets (EMSuite/FormatoKit#214): a
-link name freed twice, which ends the process, and a global heap that is walked for ever. Apply it with `patch -p1` in the source folder. The
-libhdf5 the kit ships is not built with it yet.
+```sh
+tools/hdf5-fuzz/run.sh 900                                                  # Linux: libhdf5 under AddressSanitizer on files damaged at random
+```
+
+The kit's libhdf5 is HDF5 2.1.1 with `tools/xcframework/patches/hdf5-2.1.1-damaged-files.patch` (EMSuite/FormatoKit#214); `docs/parity.md`, "Damaged
+files", says what it mends. Run `hdf5-fuzz` for every new HDF5 version and every change of the patch, before the library is built, and
+raise the number `H5_formatokit_patches` returns (`HDF5PatchesTests` checks it).
 
 ## Benchmarks
 

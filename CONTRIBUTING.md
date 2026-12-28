@@ -12,8 +12,8 @@ swift build
 swift test
 ```
 
-The libhdf5 libraries the HDF5 and EMD readers need are binary targets of the package. If the release they are
-downloaded from is not available to you, build them locally and point the package at them:
+The libhdf5 the HDF5 and EMD readers need is a binary target in this repository; the two compression libraries it loads on the Mac are
+downloaded from a release. If that release is not available to you, build them locally and point the package at them:
 
 ```sh
 tools/xcframework/build.sh --local

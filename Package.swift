@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // FormatoKit: electron-microscopy file formats for the Mac, checked bit for bit against RosettaSciIO at a pinned commit.
 // Swift 6 mode, no unsafe flags. What one module needs from another is `package`, never `public`; what a consumer reads
-// is `public` and is guarded by tools/consumer-check. libhdf5 ships as three binary XCFramework targets (arm64 macOS,
-// built by tools/xcframework/build.sh); with FORMATO_LOCAL_XCFRAMEWORKS set they are the local build in dist/xcframeworks.
+// is `public` and is guarded by tools/consumer-check. libhdf5 is a binary target in this repository (Frameworks/, built by
+// tools/xcframework/build-hdf5.sh). The two compression libraries its Mac slice loads are release zips (built by tools/xcframework/build.sh);
+// with FORMATO_LOCAL_XCFRAMEWORKS set they are the local build in dist/xcframeworks.
 import PackageDescription
 
 let settings: [SwiftSetting] = [
@@ -12,13 +13,12 @@ let settings: [SwiftSetting] = [
     .enableUpcomingFeature("MemberImportVisibility"),
 ]
 
-// The release the three zips are attached to, and their SwiftPM checksums (written by a release run of tools/xcframework/build.sh).
+// The release the two zips are attached to, and their SwiftPM checksums (written by a release run of tools/xcframework/build.sh).
 // The asset names carry the rebuild: `-r2` are the zips without AppleDouble `._*` entries (#32). The first build's zips stay on
 // the release under their own names, so every tag up to 0.11.0 still resolves with the checksums it pins.
 let xcframeworkRelease = "0.4.0"
 let xcframeworkRebuild = "-r2"
 let xcframeworks: [(name: String, checksum: String)] = [
-    ("FormatoLibHDF5", "c16fd49b1935fd3c1be47bc391417894ecd0e1122dfda999f91129060b41925e"),
     ("FormatoLibSZ", "c41dd18fedd12bcbc9dbbb79cc331c7244ac9d3ec3e4f712b20457d3063fdb52"),
     ("FormatoLibAEC", "fd8fed678701cc671ba4a7880f577485b0283634113e39ca05f949cbcee759ad"),
 ]
@@ -31,13 +31,12 @@ let binaryTargets: [Target] = xcframeworks.map { framework in
             url: "https://github.com/EMSuite/FormatoKit/releases/download/\(xcframeworkRelease)/\(framework.name)\(xcframeworkRebuild).xcframework.zip",
             checksum: framework.checksum)
 }
-// iPadOS: libhdf5 with libaec and libsz inside, ios-arm64 and ios-arm64-simulator, built from source by tools/xcframework/build-ios.sh and
-// committed, so it needs no release asset and the three macOS zips stay as they are.
-let iOSLibHDF5 = "FormatoLibHDF5iOS"
+// libhdf5 for the Mac, the iPad and the iPad Simulator, built from source with this kit's patches and committed: a tag carries its own.
+let libHDF5 = "FormatoLibHDF5"
 
 let package = Package(
     name: "FormatoKit",
-    // iOS (FormatoKit#195, #196): every library builds for it; libhdf5 comes from Frameworks/FormatoLibHDF5iOS.xcframework there.
+    // iOS (FormatoKit#195, #196): every library builds for it; libhdf5 has a slice for it.
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
         .library(name: "FormatoCore", targets: ["FormatoCore"]),
@@ -68,13 +67,13 @@ let package = Package(
         .library(name: "FormatoRipple", targets: ["FormatoRipple"]),
     ],
     targets: binaryTargets + [
-        .binaryTarget(name: iOSLibHDF5, path: "Frameworks/\(iOSLibHDF5).xcframework"),
+        .binaryTarget(name: libHDF5, path: "Frameworks/\(libHDF5).xcframework"),
         // The data model every reader returns: arrays, axes, units, metadata with provenance, lazy signals; cancellation.
         .target(name: "FormatoCore", swiftSettings: settings),
         // HDF5: the process-wide HDF5 lock and quit barrier (HDF5Serial), the shipped libhdf5, the slab writer under the hspy writer.
         .target(name: "FormatoHDF5",
-                dependencies: ["FormatoCore"] + xcframeworks.map { .target(name: $0.name, condition: .when(platforms: [.macOS])) }
-                    + [.target(name: iOSLibHDF5, condition: .when(platforms: [.iOS]))],
+                dependencies: ["FormatoCore", .target(name: libHDF5)]
+                    + xcframeworks.map { .target(name: $0.name, condition: .when(platforms: [.macOS])) },
                 swiftSettings: settings),
         // Gatan DigitalMicrograph .dm3 / .dm4: DM4Experiment (inherited reader) and the signal adapter.
         .target(name: "FormatoDM", dependencies: ["FormatoCore"], swiftSettings: settings),

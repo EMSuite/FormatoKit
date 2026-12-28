@@ -5,7 +5,7 @@ the index is rewritten in the same commit (CI runs `index.py --check`). A regene
 commit, with the reason and a CHANGELOG line.
 
 One row per tracked file under `Tests/*/Fixtures/`: its size, the script under `tools/` that writes it (or *copied*),
-and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1082 files.
+and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1084 files.
 
 The generators run in the one Python environment of `tools/requirements.txt` (`tools/README.md`). The tests never run
 Python: they read these committed files, so `swift test` needs none of it.
@@ -610,6 +610,8 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoHDF5Tests/Fixtures/bragg/swift-empty.h5` | 11.9 KB | `tools/bragg-writer/check.py` | written by the kit, checked with py4DSTEM f050d207 |
 | `FormatoHDF5Tests/Fixtures/bragg/swift-extras.h5` | 15.4 KB | `tools/bragg-writer/check.py` | written by the kit, checked with py4DSTEM f050d207 |
 | `FormatoHDF5Tests/Fixtures/bragg/two.h5` | 34.0 KB | `tools/bragg-writer/generate.py` | py4DSTEM f050d207 |
+| `FormatoHDF5Tests/Fixtures/damaged/short-gzip.h5` | 6.6 KB | `tools/hdf5-damaged/generate.py` | h5py 3.16.0 |
+| `FormatoHDF5Tests/Fixtures/damaged/short-lzf.h5` | 6.6 KB | `tools/hdf5-damaged/generate.py` | h5py 3.16.0 |
 | `FormatoHDF5Tests/Fixtures/emd-bundle/app-bundle.h5` | 22.3 KB | `tools/emd-bundle/oracle/run.sh` | the first consumer's writers |
 | `FormatoHDF5Tests/Fixtures/emd-bundle/app-datacube.h5` | 23.1 KB | `tools/emd-bundle/oracle/run.sh` | the first consumer's writers |
 | `FormatoHDF5Tests/Fixtures/emd-bundle/app-sidecar.h5` | 24.4 KB | `tools/emd-bundle/oracle/run.sh` | the first consumer's writers |

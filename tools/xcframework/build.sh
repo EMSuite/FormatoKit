@@ -1,6 +1,7 @@
 #!/bin/zsh
-# Build FormatoKit's libhdf5 binary targets: three dynamic-framework XCFrameworks (FormatoLibHDF5, FormatoLibSZ, FormatoLibAEC) from
-# the vendored arm64 dylibs in ./vendored (provenance and sha256 in NOTICE), each zipped for a release asset with its SwiftPM checksum.
+# Build the two compression libraries the Mac's libhdf5 loads: dynamic-framework XCFrameworks FormatoLibSZ and FormatoLibAEC from the
+# vendored arm64 dylibs in ./vendored (provenance and sha256 in NOTICE), each zipped for a release asset with its SwiftPM checksum.
+# libhdf5 itself is built from source by build-hdf5.sh and committed.
 #
 #   tools/xcframework/build.sh [--local] [outdir]   default outdir: dist/xcframeworks (git-ignored)
 #
@@ -8,8 +9,8 @@
 # Package.swift; --local (the gates' build when dist/ is missing) leaves Package.swift alone. Release: run without --local, commit
 # Package.swift, then upload exactly those zips under the names Package.swift resolves (the owner's commands). A rebuild never
 # replaces an asset a tag already pins: it gets a new `xcframeworkRebuild` suffix in Package.swift and is uploaded beside the old ones:
-#   cp dist/xcframeworks/FormatoLibHDF5.xcframework.zip <dir>/FormatoLibHDF5-r2.xcframework.zip   (and SZ, AEC)
-#   gh release upload 0.4.0 <dir>/FormatoLib{HDF5,SZ,AEC}-r2.xcframework.zip
+#   cp dist/xcframeworks/FormatoLibSZ.xcframework.zip <dir>/FormatoLibSZ-r2.xcframework.zip   (and AEC)
+#   gh release upload 0.4.0 <dir>/FormatoLib{SZ,AEC}-r2.xcframework.zip
 #   (merge the Package.swift change only after the upload: the xcframework-url job on main resolves them)
 #
 # Why frameworks: Xcode embeds a dynamic framework from a binary target into an app and signs it with the app's own identity at
@@ -30,13 +31,13 @@ vend=$here/vendored
 work=$(mktemp -d)
 trap 'rm -rf $work' EXIT
 mkdir -p $out
-version=2.1.1   # HDF5; the frameworks' version string
+version=2.1.1   # HDF5's, which the two frameworks carry since 0.4.0
 
-typeset -A src=( FormatoLibHDF5 libhdf5.dylib  FormatoLibSZ libsz.2.dylib  FormatoLibAEC libaec.0.dylib )
-typeset -A bid=( FormatoLibHDF5 com.mac4dstem.FormatoLibHDF5  FormatoLibSZ com.mac4dstem.FormatoLibSZ  FormatoLibAEC com.mac4dstem.FormatoLibAEC )
+typeset -A src=( FormatoLibSZ libsz.2.dylib  FormatoLibAEC libaec.0.dylib )
+typeset -A bid=( FormatoLibSZ com.mac4dstem.FormatoLibSZ  FormatoLibAEC com.mac4dstem.FormatoLibAEC )
 fw() { print "@rpath/$1.framework/Versions/A/$1" }
 
-for name in FormatoLibHDF5 FormatoLibSZ FormatoLibAEC; do
+for name in FormatoLibSZ FormatoLibAEC; do
   f=$work/$name.framework
   mkdir -p $f/Versions/A/Resources
   bin=$f/Versions/A/$name
@@ -66,15 +67,8 @@ PL
   ln -s Versions/Current/Resources $f/Resources
 done
 
-# load commands between the three (the vendored ones say @loader_path/libsz.2.dylib and so on)
-h=$work/FormatoLibHDF5.framework/Versions/A/FormatoLibHDF5
-s=$work/FormatoLibSZ.framework/Versions/A/FormatoLibSZ
-a=$work/FormatoLibAEC.framework/Versions/A/FormatoLibAEC
-install_name_tool -change @loader_path/libsz.2.dylib "$(fw FormatoLibSZ)" $h
-install_name_tool -change @loader_path/libaec.0.dylib "$(fw FormatoLibAEC)" $h
 # (libsz has no load command on libaec; the absolute-path check below would catch one)
-
-for name in FormatoLibAEC FormatoLibSZ FormatoLibHDF5; do
+for name in FormatoLibAEC FormatoLibSZ; do
   codesign --force -s - --timestamp=none $work/$name.framework
   # no absolute path may remain in a load command
   if otool -L $work/$name.framework/Versions/A/$name | tail -n +2 | awk '{print $1}' | grep -vE '^(@rpath/FormatoLib|/usr/lib/|/System/)'; then
@@ -95,7 +89,7 @@ for name in FormatoLibAEC FormatoLibSZ FormatoLibHDF5; do
   fi
 done
 : > $out/checksums.txt
-for name in FormatoLibHDF5 FormatoLibSZ FormatoLibAEC; do
+for name in FormatoLibSZ FormatoLibAEC; do
   print "$name $(cd $root && swift package compute-checksum $out/$name.xcframework.zip)" >> $out/checksums.txt
 done
 cat $out/checksums.txt

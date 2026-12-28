@@ -4,9 +4,9 @@
 # Release, as the sibling kits' gates: the manifest carries no Debug `-O` (a versioned dependency cannot carry
 # unsafe flags) and Debug at -Onone is many times slower on the stream decode; a consumer builds the kit optimised itself.
 #
-# libhdf5: the package ships it as three binary targets (FormatoLibHDF5, FormatoLibSZ, FormatoLibAEC; tools/xcframework/build.sh). The
-# release asset may not exist yet, so the gate builds them into dist/xcframeworks when missing and sets FORMATO_LOCAL_XCFRAMEWORKS
-# (Package.swift then takes the local build). FORMATO_HDF5_PATH is still exported, to that framework's binary, unless already set: the
+# libhdf5 is a binary target in the repository (Frameworks/). The two compression libraries it loads are release zips (FormatoLibSZ,
+# FormatoLibAEC; tools/xcframework/build.sh); the gate builds them into dist/xcframeworks when missing and sets FORMATO_LOCAL_XCFRAMEWORKS
+# (Package.swift then takes the local build). FORMATO_HDF5_PATH is still exported, to libhdf5's binary, unless already set: the
 # quit-barrier probe asks the loaded image for H5atclose by that path (RTLD_NOLOAD). The consumer check proves the shipped copy is
 # found with it unset.
 #
@@ -16,9 +16,9 @@
 #
 set -euo pipefail
 cd "${0:A:h}/.."
-[[ -d dist/xcframeworks/FormatoLibHDF5.xcframework ]] || tools/xcframework/build.sh --local > /dev/null 2>&1
+[[ -d dist/xcframeworks/FormatoLibSZ.xcframework ]] || tools/xcframework/build.sh --local > /dev/null 2>&1
 export FORMATO_LOCAL_XCFRAMEWORKS=1
-export FORMATO_HDF5_PATH=${FORMATO_HDF5_PATH:-$PWD/dist/xcframeworks/FormatoLibHDF5.xcframework/macos-arm64/FormatoLibHDF5.framework/Versions/A/FormatoLibHDF5}
+export FORMATO_HDF5_PATH=${FORMATO_HDF5_PATH:-$PWD/Frameworks/FormatoLibHDF5.xcframework/macos-arm64/FormatoLibHDF5.framework/Versions/A/FormatoLibHDF5}
 print -u2 "tools/test.sh: libhdf5 = $FORMATO_HDF5_PATH"
 mkdir -p .build
 # The public RosettaSciIO zips the pins read: each checked against the pinned clone's registry.txt, then

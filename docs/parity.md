@@ -424,11 +424,21 @@ one file of nearly every format, and `formato-check damage` (`tools/README.md`) 
 | `.ang`, `.ctf` | cut at the end of a row, or a map that was stopped early: the points that are there, and a sentence in `notes`; cut inside a row: refused | orix reads the points that are there without a word, and refuses the same |
 | `.ang`, `.ctf`, MSA | cut in the digits of the last number, so that every number is there: read with the shorter one | orix and RosettaSciIO the same |
 
-Bytes overwritten in the middle of a file were tried on every fixture of up to 400 KB, 100 places in each, four and eight bytes wide. The readers
-that do not use libhdf5 refuse or read all of them. In HDF5 files two faults of libhdf5 2.1.1 itself end the process or never return
-(EMSuite/FormatoKit#214); with `tools/xcframework/patches/hdf5-2.1.1-damaged-files.patch`, 40 places in each fixture, none does. The libhdf5 the kit
-ships, for macOS and iPadOS, is not patched yet. One cost stays with the patch: libhdf5 clears a buffer of the length a text states before it finds that
-the text is shorter, so a damaged length can take up to 4 GB for a moment.
+Bytes overwritten in the middle of a file were tried on every fixture of up to 400 KB, 100 places in each, four and eight bytes wide: refused in
+words or read, in every way the kit can open it. `FormatoDamagedFilesTests` repeats it on one fixture of nearly every format.
+
+HDF5 files go through libhdf5, and HDF5 2.1.1 as released has faults that a damaged file meets (EMSuite/FormatoKit#214); RosettaSciIO, HyperSpy and
+py4DSTEM have them too, through h5py. The kit's libhdf5 is patched (`tools/xcframework/patches`), and the readers throw where the released library
+
+- ends the process: a link whose name is empty or whose target is damaged (its name is freed twice), a header message that ends outside its
+  block, a tree node or a list of shared messages with more entries than it has room for, an attribute that needs a heap the file does not have;
+- never returns: a text heap with a damaged length;
+- returns other memory as data: a chunk that decodes to fewer bytes than a chunk has, with any filter, and an attribute whose type needs more
+  bytes than it holds.
+
+Checked with `tools/hdf5-fuzz` (AddressSanitizer and libFuzzer on Linux, from the 213 HDF5 fixtures of up to 400 KB): FUZZ_NUMBERS.
+What that does not show: faults nobody has met yet, and damage that leaves a valid file with other numbers in it. HDF5 has checksums only in its newer
+file layouts and, for the data, only with the Fletcher-32 filter.
 
 ## Peek (0.10.0)
 

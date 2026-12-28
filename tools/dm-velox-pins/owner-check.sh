@@ -23,7 +23,7 @@ if [[ ! -s $out/owner-pins.json || $out/owner-pins.json -ot $out/files-abs.txt &
   tr '\n' '\0' < $out/files-abs.txt | xargs -0 $cap References/venv/bin/python -I -B tools/dm-velox-pins/pins.py --work $out --out $out/owner-pins.json --owner
 fi
 export FORMATO_OWNER_PINS=$out/owner-pins.json FORMATO_OWNER_FILES=$out/files-abs.txt
-[[ -d dist/xcframeworks/FormatoLibHDF5.xcframework ]] || tools/xcframework/build.sh --local > /dev/null 2>&1
+[[ -d dist/xcframeworks/FormatoLibSZ.xcframework ]] || tools/xcframework/build.sh --local > /dev/null 2>&1
 export FORMATO_LOCAL_XCFRAMEWORKS=1
-export FORMATO_HDF5_PATH=${FORMATO_HDF5_PATH:-$PWD/dist/xcframeworks/FormatoLibHDF5.xcframework/macos-arm64/FormatoLibHDF5.framework/Versions/A/FormatoLibHDF5}
+export FORMATO_HDF5_PATH=${FORMATO_HDF5_PATH:-$PWD/Frameworks/FormatoLibHDF5.xcframework/macos-arm64/FormatoLibHDF5.framework/Versions/A/FormatoLibHDF5}
 swift test -c release --filter PinsTests.testOwnerFilesAgreeWithRosettaSciIO 2>&1 | tee $out/owner-check.log | grep -E "OwnerPins:|error|Executed .* tests" | tail -8

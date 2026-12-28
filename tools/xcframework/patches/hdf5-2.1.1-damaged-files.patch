@@ -1,3 +1,73 @@
+--- a/src/H5.c
++++ b/src/H5.c
+@@ -769,6 +769,15 @@
+ }
+ #endif /*H5_HAVE_PARALLEL*/
+ 
++/* The patch set this library was built with (FormatoKit, tools/xcframework/patches): the number tells it from the HDF Group's */
++H5_DLL unsigned H5_formatokit_patches(void);
++
++unsigned
++H5_formatokit_patches(void)
++{
++    return 2;
++} /* end H5_formatokit_patches() */
++
+ /*-------------------------------------------------------------------------
+  * Function:    H5get_libversion
+  *
+--- a/src/H5Aint.c
++++ b/src/H5Aint.c
+@@ -746,6 +746,12 @@
+         src_type_size = H5T_GET_SIZE(attr->shared->dt);
+         dst_type_size = H5T_GET_SIZE(mem_type);
+ 
++        /* The data was sized by the datatype as the file states it. Placing a variable-length or reference type
++         * on disk sets its real size, so a damaged size only shows here
++         */
++        if (attr->shared->data && src_type_size > attr->shared->data_size / nelmts)
++            HGOTO_ERROR(H5E_ATTR, H5E_BADSIZE, FAIL, "attribute holds less data than its datatype needs");
++
+         /* Check if the attribute has any data yet, if not, fill with zeroes */
+         if (attr->obj_opened && !attr->shared->data)
+             memset(buf, 0, (dst_type_size * nelmts));
+--- a/src/H5B2cache.c
++++ b/src/H5B2cache.c
+@@ -569,6 +569,10 @@
+     chk_size = H5B2_INT_PREFIX_SIZE + (udata->nrec * udata->hdr->rrec_size) +
+                ((size_t)(udata->nrec + 1) * H5B2_INT_POINTER_SIZE(udata->hdr, udata->depth));
+ 
++    /* The number of records comes from the node above: a damaged one can ask for more than a node holds */
++    if (chk_size > udata->hdr->node_size)
++        HGOTO_ERROR(H5E_BTREE, H5E_BADVALUE, FAIL, "more records than fit into a node");
++
+     /* Get stored and computed checksums */
+     if (H5F_get_checksums(image, chk_size, &stored_chksum, &computed_chksum) < 0)
+         HGOTO_ERROR(H5E_BTREE, H5E_CANTGET, FAIL, "can't get checksums");
+@@ -969,6 +973,10 @@
+     /* Leaf node prefix header + records: size with checksum at the end */
+     chk_size = H5B2_LEAF_PREFIX_SIZE + (udata->nrec * udata->hdr->rrec_size);
+ 
++    /* The number of records comes from the node above: a damaged one can ask for more than a node holds */
++    if (chk_size > udata->hdr->node_size)
++        HGOTO_ERROR(H5E_BTREE, H5E_BADVALUE, FAIL, "more records than fit into a node");
++
+     /* Get stored and computed checksums */
+     if (H5F_get_checksums(image, chk_size, &stored_chksum, &computed_chksum) < 0)
+         HGOTO_ERROR(H5E_BTREE, H5E_CANTGET, FAIL, "can't get checksums");
+--- a/src/H5Dchunk.c
++++ b/src/H5Dchunk.c
+@@ -4854,6 +4854,10 @@
+                                      filter_cb, &chunk_nbytes, &buf_alloc, &chunk) < 0)
+                         HGOTO_ERROR(H5E_DATASET, H5E_CANTFILTER, NULL, "data pipeline read failed");
+ 
++                    /* Everything after this takes chunk_size bytes from the buffer */
++                    if (chunk_nbytes < chunk_size)
++                        HGOTO_ERROR(H5E_DATASET, H5E_BADSIZE, NULL, "chunk decodes to less than the chunk size");
++
+                     /* Reallocate chunk if necessary */
+                     if (udata->new_unfilt_chunk) {
+                         void *tmp_chunk = chunk;
 --- a/src/H5Gent.c
 +++ b/src/H5Gent.c
 @@ -410,10 +410,10 @@
@@ -14,6 +84,52 @@
      }
  
      FUNC_LEAVE_NOAPI(ret_value)
+--- a/src/H5HF.c
++++ b/src/H5HF.c
+@@ -390,6 +390,10 @@
+     assert(id);
+     assert(obj_len_p);
+ 
++    /* A damaged record can call an object shared where the file has no heap for shared messages */
++    if (NULL == fh)
++        HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, FAIL, "no fractal heap for this object");
++
+     /* Get the ID flags */
+     id_flags = *id;
+ 
+@@ -504,6 +508,10 @@
+     assert(id);
+     assert(obj);
+ 
++    /* A damaged record can call an object shared where the file has no heap for shared messages */
++    if (NULL == fh)
++        HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, FAIL, "no fractal heap for this object");
++
+     /* Get the ID flags */
+     id_flags = *id;
+ 
+@@ -642,6 +650,10 @@
+     assert(id);
+     assert(op);
+ 
++    /* A damaged record can call an object shared where the file has no heap for shared messages */
++    if (NULL == fh)
++        HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, FAIL, "no fractal heap for this object");
++
+     /* Get the ID flags */
+     id_flags = *id;
+ 
+@@ -702,6 +714,10 @@
+     assert(fh->hdr);
+     assert(id);
+ 
++    /* A damaged record can call an object shared where the file has no heap for shared messages */
++    if (NULL == fh)
++        HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, FAIL, "no fractal heap for this object");
++
+     /* Get the ID flags */
+     id_flags = *id;
+ 
 --- a/src/H5HGcache.c
 +++ b/src/H5HGcache.c
 @@ -336,6 +336,12 @@
@@ -29,3 +145,98 @@
              /* Object
               *
               * Points to beginning of object, INCLUDING the header.
+--- a/src/H5Ocache.c
++++ b/src/H5Ocache.c
+@@ -1305,6 +1305,10 @@
+             }
+         }
+ 
++        /* The check of the size above came before the rest of the prefix: the message must end inside the chunk */
++        if (chunk_image > eom_ptr || mesg_size > (size_t)(eom_ptr - chunk_image))
++            HGOTO_ERROR(H5E_OHDR, H5E_BADVALUE, FAIL, "message ends outside its chunk");
++
+         /* Increment count of null messages */
+         if (H5O_NULL_ID == id)
+             nullcnt++;
+--- a/src/H5Omessage.c
++++ b/src/H5Omessage.c
+@@ -1942,6 +1942,12 @@
+     assert(f);
+     assert(oh);
+ 
++    /* A damaged file can leave a message that is not inside its chunk: refuse to write it there */
++    if (mesg->chunkno >= oh->nchunks || mesg->raw < oh->chunk[mesg->chunkno].image + H5O_SIZEOF_MSGHDR_OH(oh) ||
++        mesg->raw + mesg->raw_size >
++            oh->chunk[mesg->chunkno].image + (oh->chunk[mesg->chunkno].size - H5O_SIZEOF_CHKSUM_OH(oh)))
++        HGOTO_ERROR(H5E_OHDR, H5E_BADRANGE, FAIL, "object header message is not inside its chunk");
++
+     /* Point into message's chunk's image */
+     p = mesg->raw - H5O_SIZEOF_MSGHDR_OH(oh);
+ 
+@@ -2000,16 +2006,9 @@
+                oh->chunk[mesg->chunkno].image + (oh->chunk[mesg->chunkno].size - H5O_SIZEOF_CHKSUM_OH(oh)));
+         assert(msg_id != H5O_DELETED_ID);
+ 
+-#ifndef NDEBUG
+-        /* Sanity check that the message won't overwrite past it's allocated space */
+-        {
+-            size_t msg_size;
+-
+-            msg_size = mesg->type->raw_size(f, false, mesg->native);
+-            msg_size = H5O_ALIGN_OH(oh, msg_size);
+-            assert(msg_size <= mesg->raw_size);
+-        }
+-#endif /* NDEBUG */
++        /* A message read from a damaged file can need more room than it had there: refuse to write past it */
++        if (H5O_ALIGN_OH(oh, mesg->type->raw_size(f, false, mesg->native)) > mesg->raw_size)
++            HGOTO_ERROR(H5E_OHDR, H5E_BADSIZE, FAIL, "object header message does not fit its space");
+ 
+         assert(mesg->type->encode);
+         if ((mesg->type->encode)(f, false, mesg->raw_size, mesg->raw, mesg->native) < 0)
+--- a/src/H5SMcache.c
++++ b/src/H5SMcache.c
+@@ -492,6 +492,10 @@
+     /* Exact size with checksum at the end */
+     chk_size = H5SM_LIST_SIZE(udata->f, udata->header->num_messages);
+ 
++    /* The number of messages comes from the master table: a damaged one can state more than the list holds */
++    if (chk_size > udata->header->list_size)
++        HGOTO_ERROR(H5E_SOHM, H5E_BADVALUE, FAIL, "more shared messages than fit into the list");
++
+     /* Get stored and computed checksums */
+     if (H5F_get_checksums(image, chk_size, &stored_chksum, &computed_chksum) < 0)
+         HGOTO_ERROR(H5E_SOHM, H5E_CANTGET, FAIL, "can't get checksums");
+--- a/src/H5Tconv_vlen.c
++++ b/src/H5Tconv_vlen.c
+@@ -385,7 +385,10 @@
+                         } /* end if */
+                         else {
+                             size_t src_size, dst_size; /*source & destination total size in bytes*/
++                            bool   grown = false;      /* Whether the conversion buffer is new */
+ 
++                            if (seq_len > SIZE_MAX / MAX(src_base_size, dst_base_size))
++                                HGOTO_ERROR(H5E_DATATYPE, H5E_OVERFLOW, FAIL, "VL sequence too long");
+                             src_size = seq_len * src_base_size;
+                             dst_size = seq_len * dst_base_size;
+ 
+@@ -405,13 +408,19 @@
+                                 if (NULL == (conv_buf = H5FL_BLK_REALLOC(vlen_seq, conv_buf, conv_buf_size)))
+                                     HGOTO_ERROR(H5E_RESOURCE, H5E_NOSPACE, FAIL,
+                                                 "memory allocation failed for type conversion");
+-                                memset(conv_buf, 0, conv_buf_size);
++                                grown = true;
+                             } /* end else-if */
+ 
+                             /* Read in VL sequence */
+                             if ((*(src->shared->u.vlen.cls->read))(src->shared->u.vlen.file, s, conv_buf,
+                                                                    src_size) < 0)
+                                 HGOTO_ERROR(H5E_DATATYPE, H5E_READERROR, FAIL, "can't read VL data");
++
++                            /* Clear the rest of a new buffer only now: a damaged length then costs no memory, because the
++                             * read refuses it first
++                             */
++                            if (grown)
++                                memset((uint8_t *)conv_buf + src_size, 0, conv_buf_size - src_size);
+                         } /* end else */
+ 
+                         if (!noop_conv) {

@@ -1,8 +1,12 @@
 # The bundled HDF5 library
 
-FormatoKit ships HDF5 2.1.1 with its compression libraries, libsz and libaec. The three arm64 libraries are dynamic-framework XCFrameworks, binary targets of the package (`FormatoLibHDF5`, `FormatoLibSZ`, `FormatoLibAEC`), so a package that depends on FormatoKit reads HDF5 files with nothing installed and no variable set. An app that embeds them has Xcode embed and sign them with the app's own identity at archive time, so they pass Hardened Runtime and notarisation.
+FormatoKit ships HDF5 2.1.1 with its compression libraries, libsz and libaec. The arm64 libraries are dynamic-framework XCFrameworks, binary targets of the package (`FormatoLibHDF5`, `FormatoLibSZ`, `FormatoLibAEC`), so a package that depends on FormatoKit reads HDF5 files with nothing installed and no variable set. An app that embeds them has Xcode embed and sign them with the app's own identity at archive time, so they pass Hardened Runtime and notarisation.
 
-On iPadOS one framework does the work of the three: `FormatoLibHDF5iOS` holds the same HDF5 2.1.1 with libsz and libaec inside it, for the iPad and for the iPad Simulator on Apple silicon. The package takes the right one for the platform. HDF5's high-level library is not in it.
+`FormatoLibHDF5` holds a slice each for the Mac, the iPad and the iPad Simulator on Apple silicon, all built from the same source. On the Mac it loads `FormatoLibSZ` and `FormatoLibAEC` beside it; on iPadOS both are inside it. HDF5's high-level library is not in it.
+
+## What is changed in it
+
+HDF5 2.1.1 as the HDF Group released it can crash, hang, or return other memory as data when a file is damaged. The copy that ships with FormatoKit carries patches (`tools/xcframework/patches`) that refuse such a file instead, so a reader throws an error. Whole files read as before, and files it writes are the same. A copy from elsewhere, loaded through `FORMATO_HDF5_PATH` or the host's own, does not have them; a patched library has the function `H5_formatokit_patches`.
 
 The readers open the library at run time. They never link it, so the copy they use can be replaced without rebuilding them.
 

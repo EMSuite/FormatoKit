@@ -1,0 +1,62 @@
+#!/bin/bash
+# Damage HDF5 files at random and read them with the patched libhdf5 under AddressSanitizer (EMSuite/FormatoKit#214). Linux with clang and
+# its libFuzzer, CMake, Ninja, zlib and libaec (Ubuntu: clang libclang-rt-18-dev cmake ninja-build zlib1g-dev libaec-dev).
+#
+#   tools/hdf5-fuzz/run.sh <seconds> [workdir]      default workdir: /tmp/formato-hdf5-fuzz
+#
+# Run it for every new HDF5 version and every new patch. Three rounds of <seconds> each: read; read with every checksum accepted, so that
+# damage behind a checksum is reached too; and change, as an app changes its own session file. They start from the kit's own HDF5
+# fixtures. A file that crashes the library, or takes it longer than 5 s, is kept in <workdir>/found-*, and the script then fails.
+# Files that only need much memory under the sanitizer are kept as oom-* and named, without failing.
+set -euo pipefail
+seconds=${1:?seconds}
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+work=${2:-/tmp/formato-hdf5-fuzz}
+sha=efff93b5a904d66e8f626d7da60b5eedc9faf544be27dbabbaa87967b8ad798b   # NOTICE: HDF5 2.1.1
+mkdir -p "$work/corpus"
+[ -f "$work/hdf5.tar.gz" ] || curl -fsSL -o "$work/hdf5.tar.gz" https://github.com/HDFGroup/hdf5/releases/download/2.1.1/hdf5-2.1.1.tar.gz
+echo "$sha  $work/hdf5.tar.gz" | sha256sum -c - >&2
+
+build() {   # name
+  local source=$work/$1-source out=$work/$1-build
+  rm -rf "$source" && mkdir "$source"
+  tar -xzf "$work/hdf5.tar.gz" -C "$source" --strip-components 1
+  for patch in "$root"/tools/xcframework/patches/*.patch; do patch -s -d "$source" -p1 --fuzz=0 < "$patch"; done
+  if [ "$1" = unchecked ]; then
+    # the stored checksum is also the computed one
+    sed -i 's/\*c_chksum = H5_checksum_metadata(buf, buf_size - H5_SIZEOF_CHKSUM, 0);/{ const uint8_t *q = buf + buf_size - H5_SIZEOF_CHKSUM; UINT32DECODE(q, *c_chksum); }/' "$source/src/H5Fio.c"
+    grep -q 'UINT32DECODE(q, \*c_chksum)' "$source/src/H5Fio.c"
+  fi
+  cmake -G Ninja -S "$source" -B "$out" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang \
+    "-DCMAKE_C_FLAGS=-fsanitize=address,fuzzer-no-link -fno-omit-frame-pointer" -DHDF5_ENABLE_USING_MEMCHECKER=ON \
+    -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_TESTING=OFF -DHDF5_BUILD_TOOLS=OFF -DHDF5_BUILD_CPP_LIB=OFF -DHDF5_BUILD_HL_LIB=OFF \
+    -DHDF5_BUILD_FORTRAN=OFF -DHDF5_BUILD_EXAMPLES=OFF -DHDF5_ENABLE_SZIP_SUPPORT=ON -DHDF5_ENABLE_ZLIB_SUPPORT=ON \
+    -DHDF5_ENABLE_NONSTANDARD_FEATURE_FLOAT16=OFF > "$work/$1.log" 2>&1 || { tail -30 "$work/$1.log" >&2; exit 1; }
+  ninja -C "$out" >> "$work/$1.log" 2>&1 || { tail -30 "$work/$1.log" >&2; exit 1; }
+  clang -g -O1 -fsanitize=address,fuzzer "$here/fuzz.c" -I"$source/src" -I"$source/src/H5FDsubfiling" \
+    -I"$(dirname "$(find "$out" -name H5pubconf.h | head -1)")" "$out/bin/libhdf5.a" -lsz -laec -lz -lm -ldl -lpthread -o "$work/$1"
+}
+build checked
+build unchecked
+
+while IFS= read -r file; do
+  if [ "$(head -c 8 "$file" | od -An -tx1 | tr -d ' \n')" = 894844460d0a1a0a ]; then cp "$file" "$work/corpus/$(sha256sum "$file" | cut -c1-16)"; fi
+done < <(find "$root/Tests" -type f -size -400k)
+echo "$(ls "$work/corpus" | wc -l) files to start from"
+
+export ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1
+bad=0
+round() {   # name binary mode
+  mkdir -p "$work/found-$1" "$work/seen-$1"
+  FUZZ_MODE=$3 "$work/$2" -fork="$(nproc)" -ignore_crashes=1 -ignore_ooms=1 -ignore_timeouts=1 -timeout=5 -rss_limit_mb=2000 \
+    -malloc_limit_mb=8000 -max_len=360000 -max_total_time="$seconds" -artifact_prefix="$work/found-$1/" \
+    "$work/seen-$1" "$work/corpus" > "$work/$1.run.log" 2>&1 || true
+  echo "$1: $(grep -a 'oom/timeout/crash' "$work/$1.run.log" | tail -1 | sed 's/ dft_time.*//')"
+  find "$work/found-$1" -type f
+  if find "$work/found-$1" -type f ! -name 'oom-*' | grep -q .; then bad=1; fi
+}
+round read checked r
+round read-unchecked unchecked r
+round change checked w
+exit $bad

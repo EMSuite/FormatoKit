@@ -138,11 +138,12 @@ attributes to the file, root or BraggVectors group.
 
 macOS 15 or later on Apple silicon, or iPadOS 18 or later; Swift 6.2 tools (Xcode 26 or later). Every library builds for iPad and the
 iPad Simulator. The shipped binaries are arm64 only: an Intel Mac cannot load them.
-**libhdf5 is inside the package** (HDF5 2.1.1 with libsz and libaec, arm64, as three binary-target XCFrameworks that Xcode embeds and signs in an app), so `swift build`
+**libhdf5 is inside the package** (HDF5 2.1.1 with libsz and libaec, arm64, as binary-target XCFrameworks that Xcode embeds and signs in an app), so `swift build`
 and `swift test` need nothing installed. The Velox reader looks for libhdf5 in this order: the path in the
 `FORMATO_HDF5_PATH` environment variable, the host app's `Frameworks` folder, the shipped copy (the `FormatoLibHDF5` framework), then the loader's path.
-On iPad libhdf5 is one framework with libaec and libsz inside, `Frameworks/FormatoLibHDF5iOS.xcframework`, built from the same HDF5 and libaec sources by
-`tools/xcframework/build-ios.sh`; Xcode embeds and signs it, and it carries a privacy manifest for the file-timestamp calls HDF5 makes.
+`Frameworks/FormatoLibHDF5.xcframework` holds it for the Mac, the iPad and the iPad Simulator, built from source by `tools/xcframework/build-hdf5.sh` with
+patches that refuse a damaged file where the HDF Group's 2.1.1 crashes, hangs or returns other memory as data. On iPad libsz and libaec are inside it, and it
+carries a privacy manifest for the file-timestamp calls HDF5 makes.
 
 ## Licence
 
@@ -169,7 +170,7 @@ matches it. Tags are made by the maintainer; what each tag changes for a consume
 
 ## Known limits
 
-- The three XCFrameworks embedded and signed by Xcode in a Developer ID archive of an app: not tried here (no signing
+- The XCFrameworks embedded and signed by Xcode in a Developer ID archive of an app: not tried here (no signing
   identity); checked only through `swift test` and the consumer check.
 - Big-endian DM files: none exists to test; not detected.
 - Velox: `lazy=True` is not ported; hostile grids and bin counts were run on FormatoKit only, not

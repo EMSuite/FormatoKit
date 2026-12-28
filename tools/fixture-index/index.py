@@ -118,6 +118,7 @@ RULES = [
     ("FormatoHDF5Tests/Fixtures/emd-bundle/*", "emd-bundle/check.py", "written by the kit, checked with h5py and py4DSTEM f050d207"),
     ("FormatoHDF5Tests/Fixtures/lzf/*", "hdf5-lzf/generate.py", "h5py 3.16.0"),
     ("FormatoHDF5Tests/Fixtures/virtual/*", "hdf5-virtual/generate.py", "h5py 3.16.0"),
+    ("FormatoHDF5Tests/Fixtures/damaged/*", "hdf5-damaged/generate.py", "h5py 3.16.0"),
     ("FormatoHDF5Tests/Fixtures/root-attributes/*", "hdf5-write/generate.py", "h5py 3.16.0"),
     # FormatoMRCTests
     ("FormatoMRCTests/Fixtures/*", "acq-metadata/generate.py", ACQ),

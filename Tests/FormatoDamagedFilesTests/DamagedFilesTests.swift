@@ -1,12 +1,12 @@
 //
 //  DamagedFilesTests.swift
 //  Role: a file of nearly every format, whole and then empty, all zeros, replaced by a line of text, cut at the header's steps and through its
-//        data, and (but for the HDF5 formats) with bytes overwritten: every way the kit can open it must read it or refuse it in
+//        data, and with bytes overwritten: every way the kit can open it must read it or refuse it in
 //        words, never crash, never hang, and never give other data than the whole file without saying so.
 //        `formato-check damage` runs the same on any file, with as many overwritten bytes as asked for.
 //
-//  The HDF5 formats are left out of the overwritten bytes: libhdf5 2.1.1 itself ends the process on a few of them (a link name it frees
-//  twice, a global heap it walks for ever; docs/parity.md, "Damaged files", EMSuite/FormatoKit#214). Cut, empty and wrong HDF5 files are refused.
+//  libhdf5 2.1.1 as released ends the process or hangs on some of the HDF5 files here; the one the kit ships is patched
+//  (docs/parity.md, "Damaged files", EMSuite/FormatoKit#214).
 //
 
 import Foundation
@@ -78,11 +78,11 @@ private let files: [DamagedFile] = [
     // A NORDIF pattern file has no header: whatever its bytes are, they are pixels. One that is short says so.
     DamagedFile(path: "FormatoEBSDTests/Fixtures/sem/nordif/Pattern.dat", beside: ["Setting.txt"], overwrites: 20, allowed: [("NORDIF", nothing)]),
 
-    DamagedFile(path: "FormatoHDF5Tests/Fixtures/4d/uint16.h5", overwrites: 0),
-    DamagedFile(path: "FormatoHDF5Tests/Fixtures/bragg/swift-basic.h5", overwrites: 0),
-    DamagedFile(path: "FormatoHSPYTests/Fixtures/reader/eels-spectrum-f32.hspy", overwrites: 0),
-    DamagedFile(path: "FormatoEMDTests/Fixtures/velox-spectrum-image/refuter/stream-lzf.emd", overwrites: 0),
-    DamagedFile(path: "FormatoEBSDTests/Fixtures/ebsd-oxford-map-patterns.h5oina", overwrites: 0),
+    DamagedFile(path: "FormatoHDF5Tests/Fixtures/4d/uint16.h5"),
+    DamagedFile(path: "FormatoHDF5Tests/Fixtures/bragg/swift-basic.h5"),
+    DamagedFile(path: "FormatoHSPYTests/Fixtures/reader/eels-spectrum-f32.hspy"),
+    DamagedFile(path: "FormatoEMDTests/Fixtures/velox-spectrum-image/refuter/stream-lzf.emd"),
+    DamagedFile(path: "FormatoEBSDTests/Fixtures/ebsd-oxford-map-patterns.h5oina"),
 ]
 
 @Suite struct DamagedFilesTests {
