@@ -34,6 +34,7 @@ let package = Package(
             .product(name: "FormatoArina", package: formatoKit),
             .product(name: "FormatoBlockfile", package: formatoKit),
             .product(name: "FormatoTVIPS", package: formatoKit),
+            .product(name: "FormatoNPY", package: formatoKit),
         ]),
     ],
     swiftLanguageModes: [.v6]

@@ -133,6 +133,9 @@ RULES = [
     ("FormatoBlockfileTests/Fixtures/*.blo", "blockfile/make_fixtures.py", "planted, byte-reproducible"),
     ("FormatoTVIPSTests/Fixtures/truth.json", "tvips/make_fixtures.py", "RosettaSciIO 0.16.0 `tvips.file_reader` (the planted array for version 1)"),
     ("FormatoTVIPSTests/Fixtures/*.tvips", "tvips/make_fixtures.py", "planted, byte-reproducible"),
+    # FormatoNPYTests
+    ("FormatoNPYTests/Fixtures/truth.json", "npy/make_fixtures.py", "NumPy 2.5.5 `numpy.load`"),
+    ("FormatoNPYTests/Fixtures/*.npy", "npy/make_fixtures.py", "planted, byte-reproducible"),
     # FormatoMSATests
     ("FormatoMSATests/Fixtures/public/*", "msa/pins.py", RSCIIO_PUBLIC + " (`msa`)"),
     ("FormatoMSATests/Fixtures/msa-pins.json", "msa/pins.py", RSCIIO),

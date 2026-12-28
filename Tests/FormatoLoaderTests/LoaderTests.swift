@@ -128,6 +128,17 @@ private func path(_ relative: String) -> String { tests.appendingPathComponent(r
     #expect(try eds.count == 1 && eds[0].get().array.shape == [2048])
 }
 
+@Test func sniffsAndLoadsNumPyFiles() throws {
+    let scan = path("FormatoNPYTests/Fixtures/scan.npy")
+    #expect(FormatoLoader.sniff(path: scan) == .npy)
+    #expect(try FormatoLoader.load(path: scan).map { try $0.get().array.shape } == [[2, 3, 5, 7]])
+    // The extension alone is not enough.
+    let other = FileManager.default.temporaryDirectory.appendingPathComponent("loader-\(UUID().uuidString).npy")
+    defer { try? FileManager.default.removeItem(at: other) }
+    try Data("no array".utf8).write(to: other)
+    #expect(FormatoLoader.sniff(path: other.path) == .unknown)
+}
+
 @Test func sniffsAndNames4DSTEMScans() throws {
     let master = path("FormatoArinaTests/Fixtures/square_master.h5"), blockfile = path("FormatoBlockfileTests/Fixtures/scan.blo")
     let stream = path("FormatoTVIPSTests/Fixtures/scan_000.tvips")

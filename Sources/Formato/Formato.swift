@@ -4,7 +4,7 @@
 //        from the extension, then the plugin checks the content) and returns its signals the way that format's module does.
 //        Detection: the extension picks the candidates, the first bytes confirm them (TIFF and HDF5 signatures, DM's version word,
 //        Velox's `Version` dataset, a DECTRIS master file's groups, HDF5's signature under `.hspy`, a TIA series header under `.ser`, the SFS signature of a Bruker
-//        `.bcf`, the first word of a JEOL `.pts`, `.img`, `.map` or `.asw`, a blockfile's or a TVIPS stream's header; an `.emi`, a Bruker `.spx`, an EDAX `.spd`, `.lsd` or `.spc`
+//        `.bcf`, the first word of a JEOL `.pts`, `.img`, `.map` or `.asw`, a blockfile's or a TVIPS stream's header, NumPy's signature; an `.emi`, a Bruker `.spx`, an EDAX `.spd`, `.lsd` or `.spc`
 //        and a JEOL `.eds` by their extension, as RosettaSciIO checks no bytes of them); a file whose extension and bytes disagree is `.unknown`.
 //        Formats whose data are not signals (4D datacubes: EMPAD, MIB, py4DSTEM HDF5, ARINA, blockfiles, TVIPS) are named, not loaded: they have
 //        dedicated readers with their own options.
@@ -20,6 +20,7 @@ import FormatoEMD
 import FormatoHSPY
 import FormatoMRC
 import FormatoMSA
+import FormatoNPY
 import FormatoTIA
 import FormatoTIFF
 import FormatoTVIPS
@@ -53,6 +54,8 @@ public nonisolated enum FormatoFileKind: Sendable, Equatable {
     /// The first part of a TVIPS camera stream (`_000.tvips`): `TVIPSReader` reads the series (FormatoKit#97; checked on
     /// synthetic files only).
     case tvips
+    /// A NumPy array file (`.npy`), an image, a stack or a 4D-STEM scan: `NPYReader` reads it (FormatoKit#194).
+    case npy
     case unknown
 }
 
@@ -119,6 +122,7 @@ public nonisolated enum FormatoLoader {
         case "blo": return BlockfileReader.isBlockfile(bytes) ? .blockfile : .unknown
         // Only a series' first part carries the header; the parts after it are frames alone.
         case "tvips": return TVIPSReader.isFirstPart(bytes) ? .tvips : .unknown
+        case "npy": return NPYReader.isNPY(bytes) ? .npy : .unknown
         default: return .unknown
         }
     }
@@ -164,6 +168,8 @@ public nonisolated enum FormatoLoader {
             let url = URL(fileURLWithPath: path)
             if url.pathExtension.lowercased() == "emi" { return try TIAReader.readEMI(url: url).map { .success($0) } }
             return [.success(try TIAReader.read(url: url))]
+        case .npy:
+            return [.success(try NPYReader(path: path).signal)]
         case .brukerEDS, .edaxEDS, .jeolEDS:
             return try EDSReader.read(url: URL(fileURLWithPath: path)).signals.map { .success($0) }
         case .empad:
