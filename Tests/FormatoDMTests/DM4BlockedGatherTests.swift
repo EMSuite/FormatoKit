@@ -89,6 +89,7 @@ import FormatoDM
         defer { try? FileManager.default.removeItem(at: URL(fileURLWithPath: path).deletingLastPathComponent()) }
         for convention in [DM4GatherConvention.rosettaSciIO, .appCalibratedAxes] {
             let cube = try DM4Datacube(path: path, convention: convention)
+            let pieces = try DM4Datacube(path: path, convention: convention, storage: .readInPieces)
             let app = convention == .appCalibratedAxes
             #expect(cube.layout.permutation == (app && scanFirst ? [2, 3, 1, 0] : [0, 1, 2, 3]))
             let shape = cube.signal.array.shape
@@ -99,6 +100,24 @@ import FormatoDM
                                          start: start, count: count)
                 let got = Self.floats(slab, as: slab.dataType)
                 #expect(got.map(\.bitPattern) == want.map(\.bitPattern), "\(type) scanFirst \(scanFirst) \(convention) \(start) \(count)")
+                #expect(try pieces.signal.array.read(start: start, count: count) == slab, "in pieces: \(type) \(scanFirst) \(convention) \(start) \(count)")
+            }
+        }
+    }
+
+    /// A larger scan, whose detector pixels lie further apart than `gapBytes`: read in pieces, each is read by itself or, for
+    /// slabs of most of the scan, together with its neighbours.
+    @Test(arguments: Stored.allCases)
+    func aLargeScanReadInPiecesEqualsTheMappedOne(type: Stored) throws {
+        let path = try Self.file(type, dims: [210, 130, 3, 18], scanFirst: true)
+        defer { try? FileManager.default.removeItem(at: URL(fileURLWithPath: path).deletingLastPathComponent()) }
+        for keep in [true, false] {
+            let mapped = try DM4Datacube(path: path, convention: .appCalibratedAxes, storage: .mapped, keepStoredType: keep).signal.array
+            let pieces = try DM4Datacube(path: path, convention: .appCalibratedAxes, storage: .readInPieces, keepStoredType: keep).signal.array
+            #expect(mapped.shape == [130, 210, 3, 18])
+            for (start, count) in [([0, 0, 0, 0], [130, 210, 3, 18]), ([129, 209, 0, 0], [1, 1, 3, 18]), ([64, 7, 1, 1], [1, 1, 2, 17]),
+                                   ([3, 5, 0, 15], [2, 200, 3, 3]), ([10, 0, 1, 0], [100, 210, 1, 17]), ([0, 209, 2, 17], [130, 1, 1, 1])] {
+                #expect(try pieces.read(start: start, count: count) == mapped.read(start: start, count: count), "\(type) \(keep) \(start) \(count)")
             }
         }
     }

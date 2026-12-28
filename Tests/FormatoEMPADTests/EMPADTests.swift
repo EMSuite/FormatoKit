@@ -25,14 +25,14 @@ private func temporaryPair() throws -> URL {
     return dir
 }
 
-@Test func empadOracleBytesAxesAndMetadata() throws {
+@Test(arguments: FormatoFileStorage.allCases) func empadOracleBytesAxesAndMetadata(storage: FormatoFileStorage) throws {
     let pins = try JSONDecoder().decode(Pins.self, from: Data(contentsOf: fixtures.appendingPathComponent("pins.json")))
     let dir = try temporaryPair()
     defer { try? FileManager.default.removeItem(at: dir) }
     for pin in pins.cases {
         let xml = dir.appendingPathComponent(pin.name + ".xml")
         try FileManager.default.copyItem(at: fixtures.appendingPathComponent(pin.name + ".xml"), to: xml)
-        let file = try EMPADReader(path: xml.path, qCalibration: pin.options["q_calibration"])
+        let file = try EMPADReader(path: xml.path, qCalibration: pin.options["q_calibration"], storage: storage)
         let lazy = file.signal
         let eager = try lazy.load()
         #expect(eager.data.shape == pin.shape)
@@ -62,42 +62,42 @@ private func temporaryPair() throws -> URL {
     }
 }
 
-@Test func empadMalformedFilesThrowTypedErrors() throws {
+@Test(arguments: [FormatoFileStorage.mapped, .readInPieces]) func empadMalformedFilesThrowTypedErrors(storage: FormatoFileStorage) throws {
     let dir = try temporaryPair()
     defer { try? FileManager.default.removeItem(at: dir) }
     let xml = dir.appendingPathComponent("legacy.xml")
     let raw = dir.appendingPathComponent("scan_x3_y2.raw")
-    #expect(throws: EMPADError.self) { try EMPADReader(path: xml.path) }
+    #expect(throws: EMPADError.self) { try EMPADReader(path: xml.path, storage: storage) }
     try FileManager.default.copyItem(at: fixtures.appendingPathComponent("legacy.xml"), to: xml)
-    #expect(throws: EMPADError.self) { try EMPADReader(path: raw.path) }
+    #expect(throws: EMPADError.self) { try EMPADReader(path: raw.path, storage: storage) }
     let bytes = try Data(contentsOf: raw)
     try bytes.dropLast().write(to: raw)
-    #expect(throws: EMPADError.rawSizeMismatch(expected: bytes.count, actual: bytes.count - 1)) { try EMPADReader(path: xml.path) }
+    #expect(throws: EMPADError.rawSizeMismatch(expected: bytes.count, actual: bytes.count - 1)) { try EMPADReader(path: xml.path, storage: storage) }
     try (bytes + Data([0])).write(to: raw)
-    #expect(throws: EMPADError.rawSizeMismatch(expected: bytes.count, actual: bytes.count + 1)) { try EMPADReader(path: xml.path) }
+    #expect(throws: EMPADError.rawSizeMismatch(expected: bytes.count, actual: bytes.count + 1)) { try EMPADReader(path: xml.path, storage: storage) }
     for body in ["<root>", "<root/>", "<root><raw_file filename='scan_x3_y2.raw'/><pix_x>0</pix_x><pix_y>2</pix_y></root>",
                  "<root><raw_file filename='scan_x3_y2.raw'/><pix_x>9223372036854775807</pix_x><pix_y>2</pix_y></root>"] {
         try Data(body.utf8).write(to: xml)
-        #expect(throws: EMPADError.self) { try EMPADReader(path: xml.path) }
+        #expect(throws: EMPADError.self) { try EMPADReader(path: xml.path, storage: storage) }
     }
 }
 
-@Test func empadMissingRawCalibrationAndMappingLifetime() throws {
+@Test(arguments: [FormatoFileStorage.mapped, .readInPieces]) func empadMissingRawCalibrationAndMappingLifetime(storage: FormatoFileStorage) throws {
     let dir = try temporaryPair()
     defer { try? FileManager.default.removeItem(at: dir) }
     let xml = dir.appendingPathComponent("scan_x3_y2.xml")
     let raw = dir.appendingPathComponent("scan_x3_y2.raw")
     try FileManager.default.copyItem(at: fixtures.appendingPathComponent("legacy.xml"), to: xml)
-    let lazy = try EMPADReader(path: raw.path).signal
+    let lazy = try EMPADReader(path: raw.path, storage: storage).signal
     // The mapping stays alive after the reader value leaves scope, without materializing the full signal.
     #expect(try lazy.array.read(start: [1, 2, 127, 127], count: [1, 1, 1, 1]).doubles() == [5.125])
-    #expect(throws: EMPADError.self) { try EMPADReader(path: xml.path, qCalibration: .infinity) }
+    #expect(throws: EMPADError.self) { try EMPADReader(path: xml.path, qCalibration: .infinity, storage: storage) }
     let handle = try FileHandle(forWritingTo: raw)
     try handle.truncate(atOffset: 1)
     try handle.close()
     #expect(throws: EMPADError.self) { try lazy.load() }
     try FileManager.default.removeItem(at: raw)
-    #expect(throws: EMPADError.self) { try EMPADReader(path: xml.path) }
+    #expect(throws: EMPADError.self) { try EMPADReader(path: xml.path, storage: storage) }
 }
 
 /// 0.7.0 asks: `scan_resolution_x/y` under any raw file name, a raw file with no XML, the resolved raw path.

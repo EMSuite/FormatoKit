@@ -138,7 +138,7 @@ nonisolated extension AcquisitionMetadata {
         return tiff(page: page, convention: convention)
     }
 
-    /// The file at `path`, memory-mapped.
+    /// The file at `path`: its directories alone are looked at.
     public static func tiff(path: String, convention: AcquisitionMetadataConvention = .rosettaSciIO) throws -> AcquisitionMetadata {
         let file = try TIFFFile(path: path)
         guard let page = file.directories.first else { return AcquisitionMetadata() }

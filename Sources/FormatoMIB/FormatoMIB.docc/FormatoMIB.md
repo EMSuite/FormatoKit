@@ -1,6 +1,6 @@
 # ``FormatoMIB``
 
-Reads Quantum Detectors Merlin `.mib` files as lazy, memory-mapped FormatoCore signals.
+Reads Quantum Detectors Merlin `.mib` files as lazy FormatoCore signals, mapped or read in pieces.
 
 ## Overview
 

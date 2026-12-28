@@ -115,12 +115,8 @@ public nonisolated enum TIFFAppImage {
     // MARK: - Reading
 
     public static func read(path: String, acceptUnequalChannels: Bool = false, colour: ColourReading = .refuse) throws -> Image {
-        let data: Data
-        do { data = try Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) } catch {
-            throw FormatoReadError.cannotOpen(formatoDisplayFileName(path), error.localizedDescription)
-        }
-        return try read(data: data, fileName: formatoDisplayFileName(path), acceptUnequalChannels: acceptUnequalChannels,
-                        colour: colour)
+        try read(bytes: FormatoBytes(path: path, storage: .standard), fileName: formatoDisplayFileName(path),
+                 acceptUnequalChannels: acceptUnequalChannels, colour: colour)
     }
 
     /// `acceptUnequalChannels` exists for one caller: the negative control that must show the unequal-channel refusal is
@@ -128,7 +124,11 @@ public nonisolated enum TIFFAppImage {
     /// wins over `acceptUnequalChannels`.
     public static func read(data: Data, fileName: String, acceptUnequalChannels: Bool = false,
                             colour: ColourReading = .refuse) throws -> Image {
-        let page = try decodePage(data: data, fileName: fileName)
+        try read(bytes: .memory(data), fileName: fileName, acceptUnequalChannels: acceptUnequalChannels, colour: colour)
+    }
+
+    static func read(bytes: FormatoBytes, fileName: String, acceptUnequalChannels: Bool, colour: ColourReading) throws -> Image {
+        let page = try decodePage(bytes, fileName: fileName)
         let (width, height, bytesPerSample) = (page.width, page.height, page.bytesPerSample)
         let decode = try decoder(bits: page.bitsPerSample, format: page.format, bigEndian: page.samplesBigEndian)
         var pixels = [Float](repeating: 0, count: width * height)
@@ -183,17 +183,17 @@ public nonisolated enum TIFFAppImage {
 
     /// `read(path:)` at the stored bit depth: no Float32 array is made on the way.
     public static func readStored(path: String, colour: ColourReading = .refuse) throws -> StoredImage {
-        let data: Data
-        do { data = try Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) } catch {
-            throw FormatoReadError.cannotOpen(formatoDisplayFileName(path), error.localizedDescription)
-        }
-        return try readStored(data: data, fileName: formatoDisplayFileName(path), colour: colour)
+        try readStored(bytes: FormatoBytes(path: path, storage: .standard), fileName: formatoDisplayFileName(path), colour: colour)
     }
 
     /// `read(data:fileName:)` at the stored bit depth: the samples, swapped to little-endian where the file is big-endian,
     /// in one array the size of the stored image.
     public static func readStored(data: Data, fileName: String, colour: ColourReading = .refuse) throws -> StoredImage {
-        let page = try decodePage(data: data, fileName: fileName)
+        try readStored(bytes: .memory(data), fileName: fileName, colour: colour)
+    }
+
+    static func readStored(bytes source: FormatoBytes, fileName: String, colour: ColourReading) throws -> StoredImage {
+        let page = try decodePage(source, fileName: fileName)
         let (width, height, size) = (page.width, page.height, page.bytesPerSample)
         let count = width * height
         let type = try storedType(bits: page.bitsPerSample, format: page.format)
@@ -265,10 +265,10 @@ public nonisolated enum TIFFAppImage {
         let notes: [String]
     }
 
-    private static func decodePage(data: Data, fileName: String) throws -> Page {
-        try checkFirstDirectory(data)
+    private static func decodePage(_ bytes: FormatoBytes, fileName: String) throws -> Page {
+        try checkFirstDirectory(bytes)
         let file: TIFFFile
-        do { file = try TIFFFile(data: data, path: fileName) } catch TIFFError.notTIFF { throw Refusal.notTIFF } catch {
+        do { file = try TIFFFile(bytes: bytes, path: fileName) } catch TIFFError.notTIFF { throw Refusal.notTIFF } catch {
             throw Refusal.truncated
         }
         guard let first = file.directories.first else { throw Refusal.truncated }
@@ -339,7 +339,7 @@ public nonisolated enum TIFFAppImage {
         // Strips that together hold more than the file point at the same bytes: a corrupt header, refused before copying.
         var stripped = 0
         for (offset, count) in zip(offsets, counts) {
-            guard offset >= 0, count >= 0, count <= data.count, offset <= data.count - count, count <= data.count - stripped else {
+            guard offset >= 0, count >= 0, count <= bytes.count, offset <= bytes.count - count, count <= bytes.count - stripped else {
                 throw Refusal.truncated
             }
             stripped += count
@@ -351,7 +351,8 @@ public nonisolated enum TIFFAppImage {
             raw = Data(capacity: needed)
             for (offset, count) in zip(offsets, counts) where raw.count < needed {
                 let take = min(count, needed - raw.count)
-                raw.append(data[data.startIndex + offset ..< data.startIndex + offset + take])
+                guard let part = bytes.sub(offset, take) else { throw Refusal.truncated }
+                raw.append(part)
             }
         } else {
             // A claim larger than the strips can decode to is a corrupt header, refused before allocating.
@@ -362,7 +363,8 @@ public nonisolated enum TIFFAppImage {
                     compression: compression, predictor: predictor, rows: height, rowsPerStrip: rowsPerStrip, width: width,
                     samples: samples, bytesPerSample: bytesPerSample, bigEndian: file.bigEndian, strips: offsets.count,
                     tileWidth: tile?.width) { s in
-                        data.subdata(in: data.startIndex + offsets[s] ..< data.startIndex + offsets[s] + counts[s])
+                        guard let part = bytes.sub(offsets[s], counts[s]) else { throw Refusal.truncated }
+                        return Data(part)
                     }
             } catch let failure as TIFFCompression.Failure {
                 throw Refusal.sampleFormat(failure.reason.replacingOccurrences(of: "its ", with: ""))
@@ -393,19 +395,18 @@ public nonisolated enum TIFFAppImage {
 
     /// What the consumer's walker checks before it looks at a tag, in its order: eight bytes, the byte order, the magic
     /// (BigTIFF is refused by name), the first directory's table inside the file, then a following directory.
-    private static func checkFirstDirectory(_ data: Data) throws {
-        guard data.count >= 8 else { throw Refusal.notTIFF }
-        let b0 = data[data.startIndex], b1 = data[data.startIndex + 1]
-        guard (b0 == 0x49 && b1 == 0x49) || (b0 == 0x4D && b1 == 0x4D) else { throw Refusal.notTIFF }
-        let reader = ByteReader(data: data, bigEndian: b0 == 0x4D)
-        let magic = reader.u16u(2)
-        if magic == 43 { throw Refusal.sampleFormat("BigTIFF") }
-        guard magic == 42 else { throw Refusal.notTIFF }
-        let start = Int(reader.u32u(4))
-        guard start + 2 <= data.count else { throw Refusal.truncated }
-        let n = Int(reader.u16u(start))
-        guard start + 2 + 12 * n + 4 <= data.count else { throw Refusal.truncated }
-        if reader.u32u(start + 2 + 12 * n) != 0 { throw Refusal.multiPage }
+    private static func checkFirstDirectory(_ bytes: FormatoBytes) throws {
+        guard bytes.count >= 8, let head = bytes.sub(0, 2).map({ [UInt8]($0) }) else { throw Refusal.notTIFF }
+        guard (head[0] == 0x49 && head[1] == 0x49) || (head[0] == 0x4D && head[1] == 0x4D) else { throw Refusal.notTIFF }
+        let reader = TIFFFileReader(bytes, bigEndian: head[0] == 0x4D)
+        do {
+            let magic = try reader.u16(2, "")
+            if magic == 43 { throw Refusal.sampleFormat("BigTIFF") }
+            guard magic == 42 else { throw Refusal.notTIFF }
+            let start = Int(try reader.u32(4, ""))
+            let n = Int(try reader.u16(start, ""))
+            if try reader.u32(start + 2 + 12 * n, "") != 0 { throw Refusal.multiPage }
+        } catch is TIFFError { throw Refusal.truncated }
     }
 
     /// The tag values as the consumer's walker decodes them, from the bytes `TIFFFile` stored (its own decoders differ for

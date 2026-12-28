@@ -5,7 +5,7 @@ import FormatoCore
 
 /// Failures opening or validating an EMPAD pair. Invalid dimensions and calibrations are refused before mapping.
 public nonisolated enum EMPADError: Error, Sendable, Equatable, LocalizedError {
-    /// A companion file could not be opened or memory-mapped.
+    /// A companion file could not be opened or read.
     case cannotOpen(String)
     /// The XML is malformed, lacks a required field, or contains an unsupported value.
     case invalidXML(String)
@@ -27,9 +27,10 @@ public nonisolated enum EMPADError: Error, Sendable, Equatable, LocalizedError {
 /// Reads RosettaSciIO's legacy `pix_x/pix_y`, modern `scan_xN_yN.raw` names and image series.
 /// Stored frames are 130 rows by 128 columns of little-endian Float32; the last two rows are omitted.
 /// Singleton axes are squeezed, and uncalibrated diffraction axes use empty units (RosettaSciIO's `None`).
-/// The raw file is memory-mapped read-only; callers must keep it unchanged while the reader or signal exists.
+/// The raw file is mapped read-only on a Mac and read in pieces on an iPad (`FormatoFileStorage.standard`); callers must keep it
+/// unchanged while the reader or signal exists.
 public nonisolated struct EMPADReader: Sendable {
-    /// The signal; only requested slabs are copied from the mapping. `load()` reads every detector pixel.
+    /// The signal; only requested slabs are copied from the file. `load()` reads every detector pixel.
     public let signal: FormatoLazySignal
     /// The raw file the frames come from, after the XML's `raw_file.filename` was resolved against the XML's folder.
     public let rawPath: String
@@ -41,8 +42,10 @@ public nonisolated struct EMPADReader: Sendable {
     ///     The default uses the XML value times 1e9, or pixel scales if absent.
     ///   - preferScanResolution: When the header has both `pix_x/pix_y` and `scan_parameters/scan_resolution_x/y`, use the
     ///     latter (default false: RosettaSciIO's order, `pix_x/pix_y` first).
+    ///   - storage: How the raw file is held: mapped on a Mac and read in pieces on an iPad unless the caller chooses.
     /// - Throws: `EMPADError` for missing files, invalid headers, overflowing dimensions or incorrect raw length.
-    public init(path: String, qCalibration: Double? = nil, preferScanResolution: Bool = false) throws {
+    public init(path: String, qCalibration: Double? = nil, preferScanResolution: Bool = false,
+                storage: FormatoFileStorage = .standard) throws {
         let input = URL(fileURLWithPath: path)
         let xml = input.pathExtension.lowercased() == "raw" ? input.deletingPathExtension().appendingPathExtension("xml") : input
         // The header goes through `GuardedXML`'s bounds first (size, depth, characters, no entity), as every other XML reader in
@@ -68,14 +71,17 @@ public nonisolated struct EMPADReader: Sendable {
            fields["root.scan_parameters.scan_resolution_y"] != nil {
             fields["root.pix_x"] = nil; fields["root.pix_y"] = nil
         }
-        try self.init(xml: xml, fields: fields, qCalibration: qCalibration)
+        try self.init(xml: xml, fields: fields, qCalibration: qCalibration, storage: storage)
     }
 
     /// Opens a raw file that has no XML header: `scan_x{N}_y{M}` in its name, `scanSize` when given, or else a square scan
     /// whose frame count is the file's. Calibrations are absent (pixels), as RosettaSciIO's for an XML without them.
-    /// - Parameter scanSize: `(y, x)` scan extents; they must account for the file's length exactly.
+    /// - Parameters:
+    ///   - scanSize: `(y, x)` scan extents; they must account for the file's length exactly.
+    ///   - storage: How the raw file is held, as in `init(path:)`.
     /// - Throws: `EMPADError.invalidXML("Missing scan dimensions")` when neither the name nor the length gives a scan.
-    public init(rawPath: String, scanSize: (y: Int, x: Int)? = nil, qCalibration: Double? = nil) throws {
+    public init(rawPath: String, scanSize: (y: Int, x: Int)? = nil, qCalibration: Double? = nil,
+                storage: FormatoFileStorage = .standard) throws {
         let raw = URL(fileURLWithPath: rawPath)
         var fields = ["root.raw_file.filename": raw.lastPathComponent]
         if let scanSize {
@@ -92,7 +98,7 @@ public nonisolated struct EMPADReader: Sendable {
             fields["root.scan_parameters.scan_resolution_x"] = String(side)
             fields["root.scan_parameters.scan_resolution_y"] = String(side)
         }
-        try self.init(xml: raw, fields: fields, qCalibration: qCalibration)
+        try self.init(xml: raw, fields: fields, qCalibration: qCalibration, storage: storage)
     }
 
     /// True for a relative path with no `..` component and no leading `~` (the XML's `raw_file.filename`).
@@ -100,7 +106,7 @@ public nonisolated struct EMPADReader: Sendable {
         !filename.hasPrefix("/") && !filename.hasPrefix("~") && !filename.split(separator: "/", omittingEmptySubsequences: false).contains("..")
     }
 
-    private init(xml: URL, fields: [String: String], qCalibration: Double?) throws {
+    private init(xml: URL, fields: [String: String], qCalibration: Double?, storage: FormatoFileStorage) throws {
         guard let filename = fields["root.raw_file.filename"], !filename.isEmpty else {
             throw EMPADError.invalidXML("Missing raw_file.filename")
         }
@@ -204,10 +210,16 @@ public nonisolated struct EMPADReader: Sendable {
         // must sit in the header's folder or below it, so a sidecar cannot point the reader at another file on the disk.
         guard Self.isConfined(filename) else { throw EMPADError.invalidXML("raw_file.filename '\(filename)' leaves the header's folder") }
         let raw = URL(fileURLWithPath: filename, relativeTo: xml.deletingLastPathComponent()).standardizedFileURL
-        let mapping = try Mapping(path: raw.path, expected: expected)
+        let file: FormatoFileBytes
+        do {
+            file = try FormatoFileBytes(path: raw.path, storage: storage) { _, length in
+                guard length == expected else { throw EMPADError.rawSizeMismatch(expected: expected, actual: length) }
+                return 0 ..< length
+            }
+        } catch is FormatoFileBytes.Failure { throw EMPADError.cannotOpen(raw.lastPathComponent) }
         rawPath = raw.path
         signal = FormatoLazySignal(title: title, signalType: "electron_diffraction", axes: axes, metadata: metadata,
-                                 array: EMPADArray(mapping: mapping, shape: axes.map(\.size)))
+                                 array: EMPADArray(file: file, shape: axes.map(\.size)))
     }
 }
 
@@ -244,45 +256,35 @@ private final class Header: NSObject, XMLParserDelegate {
     }
 }
 
-// Immutable read-only mapping shared across concurrent slab reads; lifetime owns both fd and address.
-private final class Mapping: @unchecked Sendable {
-    let fd: Int32
-    let pointer: UnsafeMutableRawPointer
-    let length: Int
-    init(path: String, expected: Int) throws {
-        let descriptor = open(path, O_RDONLY)
-        guard descriptor >= 0 else { throw EMPADError.cannotOpen(URL(fileURLWithPath: path).lastPathComponent) }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0 else { close(descriptor); throw EMPADError.cannotOpen(path) }
-        guard info.st_size == expected else {
-            close(descriptor); throw EMPADError.rawSizeMismatch(expected: expected, actual: Int(info.st_size))
-        }
-        guard let address = mmap(nil, expected, PROT_READ, MAP_PRIVATE, descriptor, 0), address != MAP_FAILED else {
-            close(descriptor); throw EMPADError.cannotOpen(path)
-        }
-        fd = descriptor; pointer = address; length = expected
-    }
-    deinit { munmap(pointer, length); close(fd) }
-    func checkSize() throws {
-        var info = stat()
-        guard fstat(fd, &info) == 0 else { throw EMPADError.cannotOpen("raw file") }
-        guard info.st_size == length else { throw EMPADError.rawSizeMismatch(expected: length, actual: Int(info.st_size)) }
-    }
-}
-
 private struct EMPADArray: FormatoLazyArray {
-    let mapping: Mapping
+    let file: FormatoFileBytes
     let shape: [Int]
     var dataType: FormatoDataType { .float32 }
     func read(start: [Int], count: [Int]) throws -> FormatoArray {
         try FormatoArray.validateSlab(start: start, count: count, shape: shape)
-        try mapping.checkSize()
+        guard file.isUnchanged else { throw changed() }
         var bytes = Data(capacity: try FormatoArray.elementCount(count) * 4)
+        // Read in pieces, a frame's bytes come in one go, from the first row asked for to the last. The two detector axes are never
+        // squeezed out.
+        let first = start.suffix(2), size = count.suffix(2)
+        let top = first.first! * 128 + first.last!, bottom = top + (size.first! - 1) * 128 + size.last!
+        let reader = file.reader()
+        var failure: FormatoFileBytes.Failure?
         try FormatoArray.forEachContiguousRun(start: start, count: count, shape: shape, cancelled: FormatoCancellation.task) { element, length in
-            let frame = element / (128 * 128)
+            guard failure == nil else { return }
+            let frame = element / (128 * 128) * 130 * 128
             let pixel = element % (128 * 128)
-            bytes.append(mapping.pointer.advanced(by: (frame * 130 * 128 + pixel) * 4).assumingMemoryBound(to: UInt8.self), count: length * 4)
+            do {
+                let row = try reader.bytes(at: (frame + pixel) * 4, count: length * 4, within: (frame + top) * 4 ..< (frame + bottom) * 4)
+                bytes.append(row.assumingMemoryBound(to: UInt8.self), count: length * 4)
+            } catch { failure = error as? FormatoFileBytes.Failure ?? .cannotOpen }
         }
+        if failure != nil { throw changed() }
         return try FormatoArray(dataType: .float32, shape: count, bytes: bytes)
+    }
+    /// The raw file is not the one that was opened.
+    private func changed() -> EMPADError {
+        guard let length = file.lengthNow else { return .cannotOpen("raw file") }
+        return .rawSizeMismatch(expected: file.length, actual: length)
     }
 }

@@ -55,15 +55,15 @@ public nonisolated enum MRCAppImage {
     /// `acceptStacks` exists for one caller: tools/parity/mrc-reader-parity's negative control, which must show the stack
     /// refusal is live. It reads the first image instead of refusing.
     public static func read(path: String, acceptStacks: Bool = false) throws -> Image {
-        let data: Data
-        do { data = try Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) } catch {
-            throw FormatoReadError.cannotOpen(formatoDisplayFileName(path), error.localizedDescription)
-        }
-        return try read(data: data, fileName: formatoDisplayFileName(path), acceptStacks: acceptStacks)
+        try read(FormatoBytes(path: path, storage: .standard), fileName: formatoDisplayFileName(path), acceptStacks: acceptStacks)
     }
 
     public static func read(data: Data, fileName: String, acceptStacks: Bool = false) throws -> Image {
-        let header = try decodeHeader(data: data, acceptStacks: acceptStacks)
+        try read(.memory(data), fileName: fileName, acceptStacks: acceptStacks)
+    }
+
+    static func read(_ bytes: FormatoBytes, fileName: String, acceptStacks: Bool) throws -> Image {
+        let header = try decodeHeader(bytes, acceptStacks: acceptStacks)
         let (count, mode, bigEndian) = (header.width * header.height, header.mode, header.bigEndian)
         var pixels = [Float](repeating: 0, count: count)
         header.pixelBytes.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
@@ -108,16 +108,16 @@ public nonisolated enum MRCAppImage {
 
     /// `read(path:)` at the stored bit depth: no Float32 array is made on the way (except for mode 12, see `StoredImage`).
     public static func readStored(path: String, acceptStacks: Bool = false) throws -> StoredImage {
-        let data: Data
-        do { data = try Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) } catch {
-            throw FormatoReadError.cannotOpen(formatoDisplayFileName(path), error.localizedDescription)
-        }
-        return try readStored(data: data, fileName: formatoDisplayFileName(path), acceptStacks: acceptStacks)
+        try readStored(FormatoBytes(path: path, storage: .standard), fileName: formatoDisplayFileName(path), acceptStacks: acceptStacks)
     }
 
     /// The samples copied once from the file, swapped to little-endian where the stamp says big-endian.
     public static func readStored(data: Data, fileName: String, acceptStacks: Bool = false) throws -> StoredImage {
-        let header = try decodeHeader(data: data, acceptStacks: acceptStacks)
+        try readStored(.memory(data), fileName: fileName, acceptStacks: acceptStacks)
+    }
+
+    static func readStored(_ source: FormatoBytes, fileName: String, acceptStacks: Bool) throws -> StoredImage {
+        let header = try decodeHeader(source, acceptStacks: acceptStacks)
         let count = header.width * header.height
         let type: FormatoDataType
         var bytes: Data
@@ -171,9 +171,9 @@ public nonisolated enum MRCAppImage {
         let notes: [String]
     }
 
-    private static func decodeHeader(data: Data, acceptStacks: Bool) throws -> Header {
-        guard data.count >= 1024 else { throw MRCError.notMRC("\(data.count) bytes, shorter than an MRC header") }
-        let bytes = [UInt8](data.prefix(1024))
+    private static func decodeHeader(_ source: FormatoBytes, acceptStacks: Bool) throws -> Header {
+        guard let start = source.sub(0, 1024) else { throw MRCError.notMRC("\(source.count) bytes, shorter than an MRC header") }
+        let bytes = [UInt8](start)
         guard bytes[208..<212].elementsEqual(Array("MAP ".utf8)) else { throw MRCError.notMRC("no \"MAP \" id") }
         let stamp = Array(bytes[212..<216])
         let bigEndian: Bool
@@ -208,10 +208,9 @@ public nonisolated enum MRCAppImage {
         guard extended >= 0 else { throw MRCError.truncated }
         let (count, overflow) = nx.multipliedReportingOverflow(by: ny)
         let (needed, overflow2) = count.multipliedReportingOverflow(by: size)
-        guard !overflow, !overflow2, extended <= data.count - 1024, needed <= data.count - 1024 - extended else {
+        guard !overflow, !overflow2, let pixels = source.sub(1024 + extended, needed) else {
             throw MRCError.truncated
         }
-        let start = data.startIndex + 1024 + extended
         // mrcfile's voxel_size: float32 cella over the integer sampling, computed in float64, stored as float32.
         let mx = int(7), my = int(8)
         let xScale = Double(Float(Double(float(10)) / Double(mx)))
@@ -227,7 +226,7 @@ public nonisolated enum MRCAppImage {
         }
         let kind = ["int8", "int16", "float32", "", "", "", "uint16"].indices.contains(mode)
             ? ["int8", "int16", "float32", "", "", "", "uint16"][mode] : "float16"
-        return Header(width: nx, height: ny, mode: mode, bigEndian: bigEndian, pixelBytes: data[start ..< start + needed], x: x, y: y,
+        return Header(width: nx, height: ny, mode: mode, bigEndian: bigEndian, pixelBytes: pixels, x: x, y: y,
                       source: (["MRC · mode \(mode) \(kind)"] + notes).joined(separator: " · "), notes: notes)
     }
 }

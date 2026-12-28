@@ -115,7 +115,7 @@ a shorter spectrum and an empty one (`MSAReader.parse` still gives the empty one
 | | `dataset_path`, `stack_group` (NCEM / Berkeley EMD) | no: NCEM EMD is not read |
 | TIFF | `lazy` | always lazy (L1) |
 | | `force_read_resolution`, `multipage_as_list`, `hamamatsu_streak_axis_type` | no: refused branches, or the default |
-| EMPAD | `lazy`, `q_calibration` | always memory-mapped; `EMPADReader(path:qCalibration:)`, XML calibration by default |
+| EMPAD | `lazy`, `q_calibration` | memory-mapped on a Mac, read in pieces on an iPad (`FormatoFileStorage`); `EMPADReader(path:qCalibration:)`, XML calibration by default |
 | | `remove_nans` | default false only: preserves all stored Float32 bits |
 | MSA | `lazy`, `encoding` | `MSAReader.read(path:encoding:)`; lazy is not supported by RosettaSciIO either; `encoding` latin-1 (default) or UTF-8 |
 | | writer `format`, `separator`, `encoding` | `MSAWriter.encode/write`, byte-pinned (`Y`, `XY`, own separator, UTF-8) |

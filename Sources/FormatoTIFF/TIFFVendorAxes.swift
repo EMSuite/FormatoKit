@@ -21,8 +21,8 @@ extension TIFFSignals {
         case "Zeiss SEM":
             // `op["CZ_SEM"][""][3] * 1024 / tiff.pages[0].shape[1]`, in metres.
             guard let tag = page[34118] else { throw TIFFError.unsupportedLayout("KeyError") }
-            let at = try readerOffset(tag, file: file), data = file.data
-            let unnamed = czSEMUnnamed(data[(data.startIndex + at)..<(data.startIndex + at + tag.count)])
+            let at = try readerOffset(tag, file: file)
+            let unnamed = czSEMUnnamed(try file.bytes.tiff(at, tag.count, "The tag lies past the file."))
             guard unnamed.count > 3 else { throw TIFFError.unsupportedLayout("IndexError") }
             guard let width = file.directories[0][256]?.integer, width != 0 else { throw TIFFError.unsupportedLayout("no width") }
             let scale: Double
@@ -115,14 +115,12 @@ extension TIFFSignals {
         guard !overflow else { throw TIFFError.unsupportedLayout("invalid value offset") }
         var offset = tag.valueOffset
         if valueSize <= field {
-            let data = file.data
-            guard tag.valueOffset >= 0, tag.valueOffset <= data.count - field else { throw TIFFError.truncated("The tag lies past the file.") }
-            let b = [UInt8](data[(data.startIndex + tag.valueOffset)..<(data.startIndex + tag.valueOffset + field)])
+            let b = [UInt8](try file.bytes.tiff(tag.valueOffset, field, "The tag lies past the file."))
             let v = file.bigEndian ? b.reduce(UInt64(0)) { $0 << 8 | UInt64($1) } : b.reversed().reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
             guard v <= UInt64(Int.max) else { throw TIFFError.unsupportedLayout("invalid value offset") }
             offset = Int(v)
         }
-        guard offset >= 8, offset <= file.data.count - valueSize else { throw TIFFError.unsupportedLayout("invalid value offset") }
+        guard offset >= 8, offset <= file.bytes.count - valueSize else { throw TIFFError.unsupportedLayout("invalid value offset") }
         return offset
     }
 
@@ -130,21 +128,19 @@ extension TIFFSignals {
     /// nil where `read_tvips_header` gives no such keys (a v1 record; a v2 record without the magic number; an unknown
     /// version). Throws where the record does not fit in the file (tifffile then has no dictionary to look in).
     static func tvipsPixelSize(file: TIFFFile, at offset: Int) throws -> (Double, Double)? {
-        let data = file.data
         func u32(_ at: Int) throws -> UInt32 {
-            guard at >= 0, at <= data.count - 4 else { throw TIFFError.truncated("The TVIPS record ends past the file.") }
-            let b = [UInt8](data[(data.startIndex + at)..<(data.startIndex + at + 4)])
+            let b = [UInt8](try file.bytes.tiff(at, 4, "The TVIPS record ends past the file."))
             return file.bigEndian
                 ? b.reduce(0) { $0 << 8 | UInt32($1) }
                 : b.reversed().reduce(0) { $0 << 8 | UInt32($1) }
         }
         let v1Size = 244, v2Size = 6068
         // A short read makes tifffile keep the raw value (a tuple without "PixelSizeX"): the resolution path follows.
-        guard offset >= 0, offset <= data.count - v1Size else { return nil }
+        guard offset >= 0, offset <= file.bytes.count - v1Size else { return nil }
         let version = Int32(bitPattern: try u32(offset))
         guard version == 2 else { return nil }
         let v2 = offset + v1Size
-        guard v2 <= data.count - v2Size else { return nil }
+        guard v2 <= file.bytes.count - v2Size else { return nil }
         guard try u32(v2 + 6064) == 0xAAAA_AAAA else { return nil }
         let x = Float(bitPattern: try u32(v2 + 2724)), y = Float(bitPattern: try u32(v2 + 2728))
         return (Double(x), Double(y))

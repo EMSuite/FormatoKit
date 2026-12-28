@@ -30,7 +30,7 @@ public nonisolated enum MIBConvention: Sendable {
     case appScanXY
 }
 
-/// Lazy, read-only memory-mapped Merlin MIB frames with a FormatoCore signal.
+/// Lazy, read-only Merlin MIB frames, mapped or read in pieces, with a FormatoCore signal.
 /// Keep the file unchanged while the reader or its signal exists. Processed U08 (1/6-bit), U16 (12-bit),
 /// and U32 (24-bit) are supported. Packed R64 is refused, as in both pinned readers.
 public nonisolated struct MIBReader: Sendable {
@@ -48,13 +48,15 @@ public nonisolated struct MIBReader: Sendable {
     ///   - convention: Reference behavior by default; the app compatibility option is pinned separately.
     ///   - keepStoredType: In the app convention, return the stored integer type (little-endian) instead of Float32: the same
     ///     shape, each value the file's own (FormatoKit#115 part 2). The reference convention keeps it always.
+    ///   - storage: How the file is held: mapped on a Mac and read in pieces on an iPad unless the caller chooses.
     /// - Throws: `MIBError` for malformed files and unsupported layouts, including R64.
     public init(path: String, navigationShape: [Int]? = nil, firstFrame: Int? = nil, lastFrame: Int? = nil,
-                convention: MIBConvention = .rosettaSciIO, keepStoredType: Bool = false) throws {
+                convention: MIBConvention = .rosettaSciIO, keepStoredType: Bool = false,
+                storage: FormatoFileStorage = .standard) throws {
         let hdr = URL(fileURLWithPath: path).deletingPathExtension().appendingPathExtension("hdr")
         try self.init(parts: [path], hdrPath: FileManager.default.fileExists(atPath: hdr.path) ? hdr : nil,
                       navigationShape: navigationShape, firstFrame: firstFrame, lastFrame: lastFrame, convention: convention,
-                      keepStoredType: keepStoredType)
+                      keepStoredType: keepStoredType, storage: storage)
     }
 
     /// Opens a Merlin acquisition saved as several files (`MerlinSet`) as one scan, in the app convention: the parts' frames in
@@ -62,20 +64,22 @@ public nonisolated struct MIBReader: Sendable {
     /// file at a time; this reads the set the way LiberTEM's MIB data set does (all `<stem>*.mib` beside the `.hdr`, ordered).
     /// - Throws: `MIBError` when a part is missing or out of order (the frame numbers must run on), when the parts disagree on
     ///   their frame layout, or when the frames do not make the header's scan.
-    /// - Parameter keepStoredType: return the stored integer type instead of Float32, as in `init(path:)`.
-    public init(set: MerlinSet, keepStoredType: Bool = false) throws {
+    /// - Parameters:
+    ///   - keepStoredType: return the stored integer type instead of Float32, as in `init(path:)`.
+    ///   - storage: How the parts are held, as in `init(path:)`.
+    public init(set: MerlinSet, keepStoredType: Bool = false, storage: FormatoFileStorage = .standard) throws {
         try self.init(parts: set.parts, hdrPath: URL(fileURLWithPath: set.header), navigationShape: nil, firstFrame: nil, lastFrame: nil,
-                      convention: .appScanXY, keepStoredType: keepStoredType)
+                      convention: .appScanXY, keepStoredType: keepStoredType, storage: storage)
     }
 
     private init(parts: [String], hdrPath: URL?, navigationShape: [Int]?, firstFrame: Int?, lastFrame: Int?,
-                 convention: MIBConvention, keepStoredType: Bool) throws {
+                 convention: MIBConvention, keepStoredType: Bool, storage: FormatoFileStorage) throws {
         guard let path = parts.first else { throw MIBError.malformed("no file was named") }
-        // A set's parts are mapped without keeping a descriptor each (a save can have more parts than a process may hold open);
+        // A set's parts are held without keeping a descriptor each (a save can have more parts than a process may hold open);
         // their sizes are checked by path, for the parts a read touches.
-        let mappings = try parts.map { try MIBMapping(path: $0, anyHeaderSize: convention == .appScanXY, keepDescriptor: parts.count == 1) }
+        let mappings = try parts.map { try MIBMapping(path: $0, anyHeaderSize: convention == .appScanXY, storage: storage, keepDescriptor: parts.count == 1) }
         let mapping = mappings[0]
-        var header = try mapping.header(at: 0)
+        var header = try mapping.header(at: 0, mapping.file.reader())
         pixelCode = header.code
         if header.code == "R64" { throw MIBError.unsupported("RAW MIB data not supported.") }
         let type: FormatoDataType
@@ -108,7 +112,7 @@ public nonisolated struct MIBReader: Sendable {
             }
             if index > 0 {
                 // A set's parts carry one frame layout, and their frame numbers run on: a missing or misordered part is refused.
-                let first = try part.header(at: 0)
+                let first = try part.header(at: 0, part.file.reader())
                 let name = URL(fileURLWithPath: parts[index]).lastPathComponent
                 guard first.size == header.size, first.code == header.code, first.layout == header.layout else {
                     throw MIBError.malformed("\(name) has another frame layout than \(URL(fileURLWithPath: path).lastPathComponent)")
@@ -178,7 +182,8 @@ public nonisolated struct MIBReader: Sendable {
                 }
                 if trigger == 1 {
                     var times: [Int64] = []
-                    for i in 0..<min(frames, 10000) { times.append(try timestampNanoseconds(store.header(frame: i).timestamp)) }
+                    let cursor = MIBCursor(store)
+                    for i in 0..<min(frames, 10000) { times.append(try timestampNanoseconds(cursor.header(frame: i).timestamp)) }
                     let differences = try zip(times.dropFirst(), times).map { a, b -> Double in
                         let (difference, overflow) = a.subtractingReportingOverflow(b)
                         guard !overflow else { throw MIBError.malformed("Timestamp interval overflows") }
@@ -333,49 +338,64 @@ private final class MIBFrames: @unchecked Sendable {
         while low < high { let mid = (low + high + 1) / 2; if starts[mid] <= frame { low = mid } else { high = mid - 1 } }
         return low
     }
-    func header(frame: Int) throws -> MIBHeader {
-        let p = part(of: frame)
-        return try mappings[p].header(at: (frame - starts[p]) * stride)
-    }
-    func frameStart(_ frame: Int) -> UnsafeMutableRawPointer {
-        let p = part(of: frame)
-        return mappings[p].pointer + (frame - starts[p]) * stride
-    }
     /// One file: its size, once per read. A set: nothing here; `checkSize(frame:)` checks each part a read reaches.
     func checkSize() throws { if mappings.count == 1 { try mappings[0].checkSize() } }
     func checkSize(frame: Int) throws { if mappings.count > 1 { try mappings[part(of: frame)].checkSize() } }
 }
-// Immutable mapping; lifetime is retained by the signal and reads use no shared mutable cursor.
-private final class MIBMapping: @unchecked Sendable {
-    /// The open descriptor, or -1 for a set's part (closed after mapping; `checkSize` then reads the size by path).
-    let fd: Int32; let pointer: UnsafeMutableRawPointer; let length: Int; let path: String
+/// The reads of one call: the part a frame lies in, opened for as long as the call stays in it.
+private final class MIBCursor {
+    private let store: MIBFrames
+    private var part = -1
+    private var reader: FormatoFileBytes.Reader?
+    init(_ store: MIBFrames) { self.store = store }
+    private func go(to frame: Int) -> (reader: FormatoFileBytes.Reader, start: Int) {
+        let p = store.part(of: frame)
+        let start = (frame - store.starts[p]) * store.stride
+        if p == part, let reader { return (reader, start) }
+        let reader = store.mappings[p].file.reader()
+        (part, self.reader) = (p, reader)
+        return (reader, start)
+    }
+    /// - Parameter alongside: the bytes of the frame, counted from its start, that the caller reads next.
+    func header(frame: Int, alongside: Range<Int>? = nil) throws -> MIBHeader {
+        let (reader, start) = go(to: frame)
+        return try store.mappings[store.part(of: frame)].header(at: start, reader, within: alongside.map { start + $0.lowerBound ..< start + $0.upperBound })
+    }
+    func bytes(frame: Int, at offset: Int, count: Int, within: Range<Int>) throws -> UnsafeRawPointer {
+        let (reader, start) = go(to: frame)
+        do { return try reader.bytes(at: start + offset, count: count, within: start + within.lowerBound ..< start + within.upperBound) } catch {
+            throw MIBError.malformed("File size changed")
+        }
+    }
+}
+// Immutable; its lifetime is retained by the signal and reads use no shared mutable cursor.
+private final class MIBMapping: Sendable {
+    let file: FormatoFileBytes
+    var length: Int { file.length }
     /// RosettaSciIO's two header sizes only (false), or the original app's reader (true): any size from 384 to 64 KiB, and a header
     /// whose width and height (or exposure) are not numbers is still read (the frame shape comes from the assembly).
     let anyHeaderSize: Bool
-    init(path: String, anyHeaderSize: Bool, keepDescriptor: Bool = true) throws {
+    init(path: String, anyHeaderSize: Bool, storage: FormatoFileStorage, keepDescriptor: Bool) throws {
         self.anyHeaderSize = anyHeaderSize
-        self.path = path
-        let descriptor = open(path, O_RDONLY)
-        guard descriptor >= 0 else { throw MIBError.cannotOpen(path) }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_size > 0, info.st_size <= Int.max else { close(descriptor); throw MIBError.malformed("Empty or unreadable file") }
-        let size = Int(info.st_size)
-        guard let address = mmap(nil, size, PROT_READ, MAP_PRIVATE, descriptor, 0), address != MAP_FAILED else { close(descriptor); throw MIBError.cannotOpen(path) }
-        pointer = address; length = size
-        if keepDescriptor { fd = descriptor } else { close(descriptor); fd = -1 }
+        do {
+            file = try FormatoFileBytes(path: path, storage: storage, keepDescriptor: keepDescriptor) { _, length in
+                guard length > 0 else { throw MIBError.malformed("Empty or unreadable file") }
+                return 0 ..< length
+            }
+        } catch is FormatoFileBytes.Failure { throw MIBError.cannotOpen(path) }
     }
-    deinit { munmap(pointer, length); if fd >= 0 { close(fd) } }
-    func checkSize() throws {
-        var info = stat()
-        let status = fd >= 0 ? fstat(fd, &info) : stat(path, &info)
-        guard status == 0, info.st_size == length else { throw MIBError.malformed("File size changed") }
-    }
-    func header(at offset: Int) throws -> MIBHeader {
+    func checkSize() throws { guard file.isUnchanged else { throw MIBError.malformed("File size changed") } }
+    func header(at offset: Int, _ reader: FormatoFileBytes.Reader, within: Range<Int>? = nil) throws -> MIBHeader {
         guard offset >= 0, offset <= length, length - offset >= 384 else { throw MIBError.malformed("Truncated header") }
-        let prefix = String(decoding: UnsafeRawBufferPointer(start: pointer + offset, count: 384), as: UTF8.self).split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+        func read(_ count: Int) throws -> UnsafeRawBufferPointer {
+            do { return UnsafeRawBufferPointer(start: try reader.bytes(at: offset, count: count, within: within), count: count) } catch {
+                throw MIBError.malformed("File size changed")
+            }
+        }
+        let prefix = String(decoding: try read(384), as: UTF8.self).split(separator: ",", omittingEmptySubsequences: false).map(String.init)
         guard prefix.count >= 8, prefix[0] == "MQ1", let size = Int(prefix[2]),
               anyHeaderSize ? (384...65536).contains(size) : [384,768].contains(size), size <= length - offset else { throw MIBError.malformed("Invalid MIB header") }
-        let bytes = UnsafeRawBufferPointer(start: pointer + offset, count: size)
+        let bytes = try read(size)
         guard bytes.allSatisfy({ $0 < 128 }) else { throw MIBError.malformed("Non-ASCII header") }
         let fields = String(decoding: bytes, as: UTF8.self).split(separator: ",", omittingEmptySubsequences: false).map(String.init)
         guard fields.count >= 11 else { throw MIBError.malformed("Invalid MIB header") }
@@ -397,12 +417,23 @@ private final class MIBMapping: @unchecked Sendable {
 private struct MIBArray: FormatoLazyArray {
     let store: MIBFrames; let header: MIBHeader; let storedType: FormatoDataType
     let dataType: FormatoDataType; let shape: [Int]; let first: Int; let flip: Bool
+    /// The pixels of a frame, first to last as stored, that a slab reads; the whole frame when squeezed axes hide its rows.
+    private func pixelRange(start: [Int], count: [Int]) -> Range<Int> {
+        let row = shape.count - 2, width = header.width, whole = 0 ..< header.height * width
+        guard shape.count >= 2, shape[row] == header.height, shape[row + 1] == width, count[row] > 0, count[row + 1] > 0 else { return whole }
+        let top = flip ? header.height - start[row] - count[row] : start[row]
+        return top * width + start[row + 1] ..< (top + count[row] - 1) * width + start[row + 1] + count[row + 1]
+    }
     func read(start: [Int], count: [Int]) throws -> FormatoArray {
         try FormatoArray.validateSlab(start: start, count: count, shape: shape); try store.checkSize()
         let elements = try FormatoArray.elementCount(count)
         let outSize = dataType.byteSize, inSize = storedType.byteSize
         var bytes = Data(count: elements * outSize)
         let framePixels = header.height * header.width
+        // Read in pieces, a frame's bytes come in one go: from its header, or from the first row asked for, to the last row asked for.
+        let asked = pixelRange(start: start, count: count)
+        let pixels = header.size + asked.lowerBound * inSize ..< header.size + asked.upperBound * inSize
+        let cursor = MIBCursor(store)
         var checkedFrame = -1
         var failure: MIBError?
         var written = 0
@@ -426,7 +457,7 @@ private struct MIBArray: FormatoLazyArray {
                     if frame != checkedFrame {
                         do {
                             try store.checkSize(frame: frame)
-                            let actual = try store.header(frame: frame)
+                            let actual = try cursor.header(frame: frame, alongside: pixels.lowerBound == header.size ? 0 ..< pixels.upperBound : nil)
                             // Under the app's rules the frame shape is the assembly's, so a frame header's width and height are not compared.
                             let sameShape = store.anyHeaderSize ? actual.layout == header.layout
                                 : actual.width == header.width && actual.height == header.height
@@ -434,7 +465,10 @@ private struct MIBArray: FormatoLazyArray {
                             checkedFrame = frame
                         } catch let error as MIBError { failure = error; return } catch { failure = .malformed("Invalid frame"); return }
                     }
-                    let base = store.frameStart(frame) + header.size + pixel * inSize
+                    let base: UnsafeRawPointer
+                    do { base = try cursor.bytes(frame: frame, at: header.size + pixel * inSize, count: piece * inSize, within: pixels) } catch {
+                        failure = error as? MIBError ?? .malformed("Invalid frame"); return
+                    }
                     let destination = out.baseAddress! + written * outSize
                     switch (storedType, dataType) {
                     case (.uint8, .uint8):

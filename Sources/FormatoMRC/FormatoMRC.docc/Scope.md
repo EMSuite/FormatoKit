@@ -7,7 +7,7 @@ What FormatoMRC reads, and what it is checked against.
 MRC and MRC2014 images and stacks, as RosettaSciIO 049e7d70's `mrc` plugin (`file_reader`) reads them: the standard header
 read little-endian whatever the machine stamp says, the data after the extended header, modes 0 (uint8, as RosettaSciIO
 reads it), 1, 2 and 6. Scales are the cell length over the sampling, in nanometres; a Thermo Fisher (FEI) extended header
-gives the pixel size instead. Reads are lazy and memory-mapped.
+gives the pixel size instead. Reads are lazy: the header is read when the file is opened, the pixels when they are asked for.
 
 ## Not read
 
