@@ -199,6 +199,8 @@ package nonisolated enum LZ4Filters {
     /// `HDF5Serial`, so one value is enough. HDF5 does not compare them itself: it returns whatever lies behind a shorter buffer.
     /// Outside `reading` it is nil and nothing is decoded.
     nonisolated(unsafe) private static var chunkBytes: Int?
+    /// The chunks decoded in the last `reading`; read it before the lock is let go.
+    nonisolated(unsafe) private(set) static var decodedChunks = 0
 
     /// Chunks that were found right, by their place in the grid of chunks. Forgotten when there are many: a look is cheap beside a
     /// large read, and one more of each chunk does no harm.
@@ -217,6 +219,7 @@ package nonisolated enum LZ4Filters {
     /// out of HDF5's cache and it would be decoded for every small read (FormatoKit#219).
     static func reading(_ dataset: hid_t, _ path: String, start: [Int], count: [Int], checked: inout Chunks, _ h5: SharedHDF5,
                         _ body: () -> herr_t) throws -> herr_t {
+        decodedChunks = 0
         guard let (chunk, bytes) = try chunkLayout(dataset, path, h5), chunk.count == start.count, !count.contains(0) else { return body() }
         guard let readChunk = h5.h5dreadChunk else { throw HDF5FileError.library("libhdf5 without H5Dread_chunk2") }
         let first = start.indices.map { start[$0] / chunk[$0] }
@@ -290,6 +293,7 @@ package nonisolated enum LZ4Filters {
         free(input)
         buffer.pointee = decoded
         bufferSize.pointee = count
+        decodedChunks += 1
         return count
     }
 
