@@ -22,7 +22,13 @@ nonisolated enum JSONValue: Decodable, Sendable, Equatable {
     case list([JSONValue])
     case object([String: JSONValue])
 
+    /// The deepest list or object that is read. Every level takes a few KB of the stack, of which a background thread has 512 KB.
+    private static let deepest = 32
+
     init(from decoder: any Decoder) throws {
+        guard decoder.codingPath.count <= JSONValue.deepest else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "nested too deep"))
+        }
         let value = try decoder.singleValueContainer()
         if value.decodeNil() { self = .null; return }
         if let flag = try? value.decode(Bool.self) { self = .flag(flag); return }
@@ -59,6 +65,8 @@ nonisolated final class ZarrStore: HSPYStore {
     private let name: String
     /// The attributes of the object asked for last: a reader takes them one by one.
     private let latest = Mutex<(path: String, attributes: [String: JSONValue])?>(nil)
+    /// The bytes that compressed lists of texts may still decode to, all together: a few KB can stand for many MB.
+    private let textRoom = Mutex(1 << 24)
 
     init(url: URL) throws {
         files = try ZarrFiles(url: url)
@@ -154,7 +162,8 @@ nonisolated final class ZarrStore: HSPYStore {
         var bytes = Data(file.bytes)
         if header.compressor != nil {
             let decoder = ZstandardDecoder()
-            guard let blosc = BloscChunk(file.bytes), blosc.unreadCompressor == nil, blosc.size <= ZarrStore.longestTexts else { return nil }
+            guard let blosc = BloscChunk(file.bytes), blosc.unreadCompressor == nil,
+                  textRoom.withLock({ $0 -= blosc.size; return $0 >= 0 }) else { return nil }
             bytes = Data(count: blosc.size)
             let isWhole = bytes.withUnsafeMutableBytes { raw in
                 raw.baseAddress.map { base in (0 ..< blosc.blocks).allSatisfy { blosc.decode($0, into: base, with: decoder) } } ?? true
@@ -164,9 +173,6 @@ nonisolated final class ZarrStore: HSPYStore {
         guard let texts = ZarrStore.texts(in: bytes), texts.count == header.shape[0] else { throw damaged(path, "0") }
         return texts
     }
-
-    /// The most bytes of a list of texts that are read.
-    private static let longestTexts = 1 << 24
 
     private static func texts(in data: Data) -> [String]? {
         data.withUnsafeBytes { bytes in

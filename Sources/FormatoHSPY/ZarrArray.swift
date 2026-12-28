@@ -39,6 +39,7 @@ nonisolated struct ZarrArray: FormatoLazyArray {
             fill = json["fill_value"] ?? .null
             isFortran = json["order"]?.text == "F" && shape.count > 1
             separator = json["dimension_separator"]?.text ?? "."
+            guard [".", "/"].contains(separator) else { return nil }
         }
     }
 
@@ -97,9 +98,9 @@ nonisolated struct ZarrArray: FormatoLazyArray {
         case .integer(let value):
             switch type {
             case .int8, .uint8, .int16, .uint16, .int32, .uint32, .int64, .uint64:
-                guard !isHalf else { return nil }
-                let bytes = little(value), size = type.byteSize
-                return Array(bytes[..<size])
+                let bits = 8 * type.byteSize, isSigned = [.int8, .int16, .int32, .int64].contains(type)
+                guard !isHalf, isSigned ? value >> (bits - 1) == value >> 63 : value >> bits == 0 else { return nil }
+                return Array(little(value).prefix(type.byteSize))
             default: number = Double(value)
             }
         case .real(let value): number = value
@@ -164,7 +165,7 @@ nonisolated struct ZarrArray: FormatoLazyArray {
     private func read(_ pieces: [Piece], _ count: [Int], into target: UnsafeMutableRawBufferPointer) throws {
         guard let out = target.baseAddress else { return }
         var open: [Open?] = []
-        defer { for chunk in open { chunk?.memory?.deallocate() } }
+        defer { for chunk in open { free(chunk?.memory) } }
         var jobs: [(piece: Int, block: Int)] = []
         let size = stored.byteSize
         for piece in pieces {
@@ -189,7 +190,10 @@ nonisolated struct ZarrArray: FormatoLazyArray {
             }
             jobs += isNeeded.indices.filter { isNeeded[$0] }.map { (open.count, $0) }
             // Only the pages of the blocks that are decoded are ever touched.
-            open.append(Open(file: file, blosc: blosc, memory: .allocate(byteCount: chunkBytes, alignment: 16)))
+            guard let memory = malloc(chunkBytes) else {
+                throw FormatoReadError.unsupported("There is not enough memory for part \(piece.name) of the data in \(store).")
+            }
+            open.append(Open(file: file, blosc: blosc, memory: memory))
         }
         let chunks = open, tasks = jobs
         let failed = UnsafeMutablePointer<Bool>.allocate(capacity: tasks.count)

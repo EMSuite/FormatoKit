@@ -91,6 +91,30 @@ struct ZSPYTests {
         #expect(try HSPYReader.read(url: url).axes == HSPYReader.read(url: ZSPYPin.url("scan")).axes)
     }
 
+    /// Chunks without a file hold the fill value at every type and in both byte orders; one that the type cannot hold is refused.
+    @Test func missingChunksHoldTheFillValue() throws {
+        let dir = try hspyScratchDirectory(); defer { try? FileManager.default.removeItem(at: dir) }
+        let header = "Experiments/scan/data/.zarray"
+        let json = try String(contentsOf: ZSPYPin.url("scan").appendingPathComponent(header), encoding: .utf8)
+        func missing(_ dtype: String, _ fill: String) throws -> FormatoArray {
+            let changed = json.replacingOccurrences(of: "<u2", with: dtype).replacingOccurrences(of: "\"fill_value\": 7", with: "\"fill_value\": \(fill)")
+            return try HSPYReader.read(url: scan(in: dir, header, Data(changed.utf8))).array.read(start: [0, 3, 5, 0], count: [1, 1, 1, 3])
+        }
+        func bytes<T>(_ value: T) -> Data { [value, value, value].withUnsafeBytes { Data($0) } }
+        #expect(try missing("<u2", "7").bytes == bytes(UInt16(7)))
+        #expect(try missing(">u2", "258").bytes == bytes(UInt16(258)))
+        #expect(try missing("|i1", "-128").bytes == bytes(Int8(-128)))
+        #expect(try missing("|u1", "255").bytes == bytes(UInt8(255)))
+        #expect(try missing(">i8", "-9223372036854775808").bytes == bytes(Int64.min))
+        #expect(try missing(">f8", "1.5").bytes == bytes(1.5))
+        #expect(try missing("<f4", "-3").bytes == bytes(Float(-3)))
+        #expect(try missing("<f4", "\"-Infinity\"").bytes == bytes(-Float.infinity))
+        #expect(try missing("<f8", "\"NaN\"").bytes.withUnsafeBytes { $0.loadUnaligned(as: Double.self).isNaN })
+        for (dtype, fill) in [("|u1", "256"), ("|u1", "-1"), ("|i1", "128"), ("|i1", "-129"), ("<u8", "-1"), ("<u2", "1.5"), ("<i4", "\"NaN\"")] {
+            #expect(throws: FormatoReadError.self, "\(fill) in \(dtype)") { try missing(dtype, fill) }
+        }
+    }
+
     // MARK: Damaged files
 
     /// A copy of the folder store whose file `name` holds `bytes`, or is gone.
@@ -106,9 +130,10 @@ struct ZSPYTests {
         let dir = try hspyScratchDirectory(); defer { try? FileManager.default.removeItem(at: dir) }
         let chunk = "Experiments/scan/data/0/0/0/0", header = "Experiments/scan/data/.zarray"
         let good = try Data(contentsOf: ZSPYPin.url("scan").appendingPathComponent(chunk))
-        var long = good
+        var long = good, wide = good
         long[4] = 0xFF                                                  // the decoded size
-        for bytes in [Data(), good.prefix(15), good.prefix(good.count - 1), good + [0], long] {
+        wide[11] = 0x40                                                 // the size of a block, above the chunk's
+        for bytes in [Data(), good.prefix(15), good.prefix(good.count - 1), good + [0], long, wide] {
             let url = try scan(in: dir, chunk, bytes)
             let message = bytes.isEmpty ? "\(chunk) in \(url.lastPathComponent) is damaged."
                 : "Part 0/0/0/0 of the data in \(url.lastPathComponent) is damaged."
@@ -118,6 +143,7 @@ struct ZSPYTests {
         }
         let json = try #require(String(data: Data(contentsOf: ZSPYPin.url("scan").appendingPathComponent(header)), encoding: .utf8))
         let headers = [("\"zarr_format\": 2", "\"zarr_format\": 1"), ("\"chunks\"", "\"chunk\""), ("\"shape\"", "\"shap\""), ("{", "["),
+                       ("\"dimension_separator\": \"/\"", "\"dimension_separator\": \"/../data/\""),
                        ("            2,\n", "            0,\n"), ("        2,\n", "        0,\n"), ("        3,\n", "        -3,\n")]
         var changed = 0
         for (old, new) in headers where json.contains(old) {
@@ -126,7 +152,7 @@ struct ZSPYTests {
             let refusal = try HSPYReader.experiments(url: url)[0].refusal?.errorDescription
             #expect(refusal?.contains("Experiments/scan/data/.zarray in \(url.lastPathComponent) is damaged.") == true, "\(new): \(refusal ?? "")")
         }
-        #expect(changed == 6)
+        #expect(changed == 7)
         // Without a compressor a chunk is as long as its elements.
         let start = try #require(json.range(of: "{\n        \"blocksize\"")?.lowerBound), end = try #require(json.range(of: "},")?.upperBound)
         let plain = try scan(in: dir, header, Data(json.replacingCharacters(in: start ..< end, with: "null,").utf8))
@@ -160,6 +186,80 @@ struct ZSPYTests {
             bytes[at] ^= 0xFF
             try bytes.write(to: url)
             _ = try? HSPYReader.readStored(url: url)
+        }
+    }
+
+    // MARK: Harmful files
+
+    /// The folder store as an archive, `more` behind its files. The last file is listed `times` times, under names of its own.
+    private func archive(adding more: [(name: String, bytes: Data)], listed times: Int = 1) throws -> Data {
+        func little(_ value: some FixedWidthInteger) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+        let folder = ZSPYPin.url("scan"), names = try FileManager.default.subpathsOfDirectory(atPath: folder.path)
+        let files = names.compactMap { name in (try? Data(contentsOf: folder.appendingPathComponent(name))).map { (name: name, bytes: $0) } } + more
+        var out = Data(), list = Data(), count = 0
+        for (n, file) in files.enumerated() {
+            for time in 0 ..< (n == files.count - 1 ? times : 1) {
+                let name = Data((time == 0 ? "" : "\(time)/").utf8) + Data(file.name.utf8)
+                list += little(UInt32(0x0201_4B50)) + Data(count: 16) + little(UInt32(file.bytes.count)) + little(UInt32(file.bytes.count))
+                list += little(UInt16(name.count)) + Data(count: 12) + little(UInt32(out.count)) + name
+                count += 1
+            }
+            out += little(UInt32(0x0403_4B50)) + Data(count: 14) + little(UInt32(file.bytes.count)) + little(UInt32(file.bytes.count))
+            out += little(UInt16(file.name.utf8.count)) + Data(count: 2) + Data(file.name.utf8) + file.bytes
+        }
+        let end = Data(count: 6) + little(UInt16(count)) + little(UInt32(list.count)) + little(UInt32(out.count)) + Data(count: 2)
+        return out + list + little(UInt32(0x0605_4B50)) + end
+    }
+
+    /// Small archives made to cost a great deal: the reader stays quick and small, or refuses.
+    @Test(.timeLimit(.minutes(1))) func aHarmfulArchiveCostsLittle() throws {
+        let dir = try hspyScratchDirectory(); defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("a.zspy"), group = Data("{\"zarr_format\": 2}".utf8)
+        let scan = try HSPYReader.readStored(url: ZSPYPin.url("scan"))
+        // Folders in folders, as deep as a name can say.
+        try archive(adding: [("b/" + String(repeating: "a/", count: 32000) + ".zgroup", group)]).write(to: url)
+        #expect(try HSPYReader.readStored(url: url).data == scan.data)
+        // Many names for one file.
+        try archive(adding: [("b/.zattrs", Data(count: 10000))], listed: 2).write(to: url)
+        #expect(throws: FormatoReadError.unsupported("The list of files in a.zspy is damaged.")) { try HSPYReader.experiments(url: url) }
+        // A long name above many attributes, each of which would repeat it.
+        for (length, isRead) in [(900, true), (1100, false)] {
+            let name = "Experiments/scan/metadata/" + String(repeating: "n", count: length)
+            try archive(adding: [(name + "/.zgroup", group), (name + "/.zattrs", Data("{\"a\": 1}".utf8))]).write(to: url)
+            if isRead {
+                #expect(try HSPYReader.read(url: url).metadata.entries.contains { $0.key.hasSuffix("n.a") })
+            } else {
+                #expect(throws: HDF5FileError.limitExceeded("metadata has a path of more than 1024 bytes")) { try HSPYReader.read(url: url) }
+            }
+        }
+    }
+
+    /// Two lists of one text of 9 MB, which their file holds in 7 KB: the second is more than is read in all.
+    @Test func listsOfTextsHaveOneLimit() throws {
+        let lists = try HSPYReader.read(url: ZSPYPin.url("texts")).metadata.entries.filter { $0.key.hasPrefix("Long.") }
+        #expect(lists.map(\.key) == ["Long.a"])
+        #expect(lists.first?.value == .texts([String(repeating: "a", count: 9_000_000)]))
+    }
+
+    /// Attributes nested deep, read on a stack as small as a background thread's: left out or refused, never the end of the process.
+    @Test(arguments: [(30, true), (40, false), (500, false), (100_000, false)])
+    func deepAttributesFitASmallStack(_ depth: Int, _ isRead: Bool) async throws {
+        let dir = try hspyScratchDirectory(); defer { try? FileManager.default.removeItem(at: dir) }
+        for (open, close) in [("[", "]"), ("{\"a\": ", "}")] {
+            let deep = String(repeating: open, count: depth) + "1" + String(repeating: close, count: depth)
+            let url = try scan(in: dir, ".zattrs", Data("{\"file_format\": \"ZSpy\", \"file_format_version\": \"3.3\", \"x\": \(deep)}".utf8))
+            let message = await withCheckedContinuation { continuation in
+                let thread = Thread {
+                    do {
+                        continuation.resume(returning: try HSPYReader.read(url: url).title)
+                    } catch {
+                        continuation.resume(returning: error.localizedDescription)
+                    }
+                }
+                thread.stackSize = 512 << 10
+                thread.start()
+            }
+            #expect(message.contains(isRead ? "scan" : ".zattrs in \(url.lastPathComponent) is damaged."), "\(depth) \(open): \(message)")
         }
     }
 
@@ -198,6 +298,10 @@ struct ZSPYTests {
                 #expect(decoded(frame.prefix(frame.count - cut), room: size, decoder)?.count != size, "frame \(n), \(cut) cut off")
             }
         }
+        // A bit changed in the sequences leaves some of their stream unread: the size is right, the bytes are not.
+        var changed = frames[6].frame
+        changed[33] ^= 0x80
+        #expect(decoded(changed, room: 63, decoder) == nil)
         // One stored block of 5 bytes in a frame that names its size.
         let frame = Data([0x28, 0xB5, 0x2F, 0xFD, 0x20, 5, 0x29, 0, 0] + Array("bytes".utf8))
         #expect(decoded(frame, room: 5, decoder) == Data("bytes".utf8))

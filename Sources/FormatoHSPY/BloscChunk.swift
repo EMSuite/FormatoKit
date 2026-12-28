@@ -27,7 +27,8 @@ nonisolated struct BloscChunk {
         elementSize = Int(bytes[3])
         size = Int(bytes.littleEndian(UInt32.self, at: 4))
         blockSize = Int(bytes.littleEndian(UInt32.self, at: 8))
-        guard elementSize > 0, size == 0 || blockSize > 0, bytes.littleEndian(UInt32.self, at: 12) == bytes.count else { return nil }
+        // As c-blosc: no more than 2 GB, and no block longer than the chunk.
+        guard elementSize > 0, size <= Int32.max, size == 0 || (1 ... size).contains(blockSize), bytes.littleEndian(UInt32.self, at: 12) == bytes.count else { return nil }
         guard isStored ? bytes.count - 16 >= size : (bytes.count - 16) / 4 >= blocks else { return nil }
     }
 
@@ -58,9 +59,9 @@ nonisolated struct BloscChunk {
         // Bits are shuffled only where the elements make whole bytes of them.
         let shufflesBits = flags & 0x04 != 0 && flags & 0x01 == 0 && count > 0 && count.isMultiple(of: 8)
         guard flags & 0x01 != 0 && elementSize > 1 || shufflesBits else { return decompress(index, into: target, with: decoder) }
-        let shuffled = UnsafeMutableRawBufferPointer.allocate(byteCount: length, alignment: 16)
-        defer { shuffled.deallocate() }
-        guard decompress(index, into: shuffled, with: decoder), let source = shuffled.baseAddress else { return false }
+        guard let source = malloc(length) else { return false }
+        defer { free(source) }
+        guard decompress(index, into: UnsafeMutableRawBufferPointer(start: source, count: length), with: decoder) else { return false }
         let from = source.assumingMemoryBound(to: UInt8.self), to = (output + start).assumingMemoryBound(to: UInt8.self)
         if shufflesBits {
             Bitshuffle.unshuffle(from, into: to, count: count, size: elementSize)

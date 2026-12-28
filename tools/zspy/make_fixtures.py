@@ -10,6 +10,7 @@
 #   packed.zspy     the same folder in an archive that zip compressed
 #   codecs.zspy     a signal of every number type, big-endian ones too, and of every way Blosc packs a chunk that is read here
 #   refusals.zspy   what is refused, an experiment each
+#   texts.zspy      two lists of one text of 9 MB each, which pack into 7 KB
 #   v3.zspy         the root of a store of Zarr format 3
 #   frames.bin      Zstandard frames of the reference library: for each the lengths of the frame and of its content (UInt32), the
 #                   content's SHA-256, the frame
@@ -197,6 +198,7 @@ refused = [
 ]
 many("refusals.zspy", [(one, options) for one, options, _ in refused])
 record("refusals.zspy", {one["metadata"]["General"]["title"]: case for one, _, case in refused})
+many("texts.zspy", [(signal("texts", small, metadata={"Long": {"a": ["a" * 9_000_000], "b": ["b" * 9_000_000]}}), default)])
 (out / "v3.zspy").mkdir()
 (out / "v3.zspy/zarr.json").write_text('{"zarr_format": 3, "node_type": "group", "attributes": {"file_format": "ZSpy"}}\n')
 

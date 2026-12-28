@@ -296,6 +296,8 @@ public nonisolated enum HSPYReader {
     static func readTree(_ reader: any HSPYStore, group: String, prefix: String, file: String, into metadata: inout FormatoMetadata,
                          depth: Int) throws {
         guard depth <= 64 else { throw HDF5FileError.limitExceeded("metadata nests deeper than 64 below \(group)") }
+        // Every entry below repeats the path.
+        guard group.utf8.count <= 1024 else { throw HDF5FileError.limitExceeded("metadata has a path of more than 1024 bytes") }
         guard try reader.exists(group), try reader.kind(of: group) == .group else { return }
         func add(_ key: String, _ value: FormatoValue, _ source: String) {
             var value = value

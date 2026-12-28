@@ -47,7 +47,7 @@ nonisolated enum ZarrFiles: Sendable {
     /// The names directly under the folder `path`, "" for the store itself.
     func names(in path: String) -> [String] {
         switch self {
-        case .archive(let archive): return archive.folders[path].map(Array.init) ?? []
+        case .archive(let archive): return archive.names(in: path)
         case .folder(let url): return (try? FileManager.default.contentsOfDirectory(atPath: url.appendingPathComponent(path).path)) ?? []
         }
     }
@@ -59,8 +59,9 @@ nonisolated struct ZipArchive: Sendable {
     private let file: FormatoMappedFile
     private let name: String
     private let entries: [String: Entry]
-    /// The names in each folder that holds others; the parts of arrays are left out, there can be a great many.
-    let folders: [String: Set<String>]
+    /// The folders, from the store itself at 0: the names in each, with their places in this list. The parts of arrays are left out,
+    /// there can be a great many.
+    private let folders: [[String: Int]]
 
     init(path: String) throws {
         name = formatoDisplayFileName(path)
@@ -82,7 +83,9 @@ nonisolated struct ZipArchive: Sendable {
             (count, at) = (entries, start)
         }
         guard at <= end, count <= (end - at) / 46 else { throw damaged }
-        var entries: [String: Entry] = [:], folders: [String: Set<String>] = [:]
+        // The files lie before the list, one after another. Entries that share bytes could make a small archive hold any amount.
+        var room = at
+        var entries: [String: Entry] = [:], folders: [[String: Int]] = [[:]]
         entries.reserveCapacity(count)
         for _ in 0 ..< count {
             guard end - at >= 46, bytes.littleEndian(UInt32.self, at: at) == 0x0201_4B50 else { throw damaged }
@@ -91,14 +94,19 @@ nonisolated struct ZipArchive: Sendable {
             guard extraEnd <= end else { throw damaged }
             let key = String(decoding: bytes[at + 46 ..< nameEnd], as: UTF8.self)
             let isPlain = bytes.littleEndian(UInt16.self, at: at + 10) == 0 && bytes[at + 8] & 1 == 0
-            guard let entry = ZipArchive.entry(bytes, at, nameEnd ..< extraEnd, isPlain: isPlain) else { throw damaged }
+            guard let entry = ZipArchive.entry(bytes, at, nameEnd ..< extraEnd, isPlain: isPlain), entry.size <= room - 30 else { throw damaged }
+            room -= 30 + entry.size
             entries[key] = entry
             at = extraEnd + Int(bytes.littleEndian(UInt16.self, at: at + 32))
             // `a/b/.zattrs` makes `b` a name in `a`.
             let parts = key.split(separator: "/")
             guard parts.last?.hasPrefix(".z") == true else { continue }
-            for depth in 0 ..< parts.count - 1 {
-                folders[parts[..<depth].joined(separator: "/"), default: []].insert(String(parts[depth]))
+            var folder = 0
+            for part in parts.dropLast().map(String.init) {
+                if let known = folders[folder][part] { folder = known; continue }
+                folders[folder][part] = folders.count
+                folder = folders.count
+                folders.append([:])
             }
         }
         self.entries = entries
@@ -125,6 +133,15 @@ nonisolated struct ZipArchive: Sendable {
         }
         guard let size = Int(exactly: values[1]), let header = Int(exactly: values[2]), !isPlain || values[0] == values[1] else { return nil }
         return Entry(header: header, size: size, isPlain: isPlain)
+    }
+
+    func names(in path: String) -> [String] {
+        var folder = 0
+        for part in path.split(separator: "/") {
+            guard let next = folders[folder][String(part)] else { return [] }
+            folder = next
+        }
+        return Array(folders[folder].keys)
     }
 
     func file(_ key: String) throws -> ZarrFile? {
