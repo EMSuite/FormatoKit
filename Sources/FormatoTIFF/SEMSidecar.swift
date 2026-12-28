@@ -14,7 +14,8 @@
 //        number of a known length unit, or it does not fit the magnification: pixel size x magnification x width is the width of the
 //        photograph the magnification refers to, 120 to 128 mm in every public file, and a value outside 1 cm to 1 m means another unit.
 //        Older JEOL files do not state the width. For them the picture must have the width of a JEOL scan (640, 1280, 2560 or 5120) and
-//        the photograph must be 115 to 135 mm wide, which no resized picture fits; without a magnification the scale is not used.
+//        the photograph must be 115 to 135 mm wide, which no resized picture fits; a file whose pixel size and magnification fit none
+//        of these widths, or that states no magnification, gives no pixel size at all.
 //
 
 import Foundation
@@ -194,11 +195,22 @@ public nonisolated struct SEMSidecar: Sendable, Equatable {
         date.map { MetadataReading([$0, time].compactMap { $0 }.joined(separator: " "), note: AcquisitionMetadata.localTimeNote + ", as written") }
     }
 
-    /// Whether the pixel size, the magnification and the width describe a photograph `millimetres` wide (see the header); true where one
-    /// is not known.
-    private static func fits(_ pixelNM: Double?, _ magnification: Double?, _ width: Int?, _ millimetres: ClosedRange<Double> = 10...1000) -> Bool {
-        guard let pixelNM, let magnification, let width else { return pixelNM != nil }
-        return millimetres.contains(pixelNM * 1e-6 * magnification * Double(width))
+    /// The widths a JEOL SEM scans, for the files that state none.
+    private static let scanWidths = [640, 1280, 2560, 5120]
+
+    /// Whether the pixel size, the magnification and the stated width describe a photograph (see the header). With a width and no
+    /// magnification nothing speaks against the pixel size; without a width it must fit one of the scan widths.
+    private static func fits(_ pixelNM: Double?, _ magnification: Double?, _ width: Int?) -> Bool {
+        guard let pixelNM else { return false }
+        guard let width else { return scanWidths.contains { isScan(pixelNM, magnification, width: $0) } }
+        guard let magnification else { return true }
+        return (10...1000).contains(pixelNM * 1e-6 * magnification * Double(width))
+    }
+
+    /// Whether a picture `width` pixels wide is the scan of a file that does not state its width.
+    private static func isScan(_ pixelNM: Double, _ magnification: Double?, width: Int) -> Bool {
+        guard let magnification, scanWidths.contains(width) else { return false }
+        return (115...135).contains(pixelNM * 1e-6 * magnification * Double(width))
     }
 
     /// Half a pixel in `bar`, in percent, to one digit.
@@ -208,13 +220,8 @@ public nonisolated struct SEMSidecar: Sendable, Equatable {
 
     /// The axis of a picture `width` pixels wide, nil where this file gives no scale for it.
     public func axis(pictureWidth: Int) -> TIFFAppImage.Axis? {
-        guard let pixelSizeNM else { return nil }
-        if let width {
-            guard width == pictureWidth else { return nil }
-        } else {
-            guard [640, 1280, 2560, 5120].contains(pictureWidth), let magnification = metadata.magnification?.value,
-                  Self.fits(pixelSizeNM, magnification, pictureWidth, 115...135) else { return nil }
-        }
+        guard let pixelSizeNM,
+              width.map({ $0 == pictureWidth }) ?? Self.isScan(pixelSizeNM, metadata.magnification?.value, width: pictureWidth) else { return nil }
         return TIFFAppImage.Axis(origin: 0, scale: pixelSizeNM, units: "nm")
     }
 

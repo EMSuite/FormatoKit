@@ -123,8 +123,8 @@ never written (RosettaSciIO tests `"General.item"`, a typo, as RosettaSciIO does
 
 - **DM image stacks (Electron-Microscopy-Studio#536).** `DM4Experiment.imageStack` reads one frame at a time at the stored type; frame `i` is
   RosettaSciIO's `data[i]`, the axes its axes, exact on planted stacks (uint16, float32, int32; `tools/dm-stacks-lines`). A stack is three
-  dimensions longer than 1 with no axis in eV or keV and no spectrum format or signal, whose first two axes make a picture (both lengths or
-  both of diffraction space; a line of diffraction patterns is refused). Refused by name: Data Order Swapped, RGB and complex.
+  dimensions longer than 1 with no axis in eV or keV and no spectrum format or signal, whose first two axes make a picture: both lengths, both
+  of diffraction space, or one without a unit, unless the other two are of diffraction space (a line of diffraction patterns, refused). Refused by name: Data Order Swapped, RGB and complex.
 - **DM EELS line scans and lone spectra (Electron-Microscopy-Studio#535).** `DM4Experiment.readEELSSpectrumImage` also reads [energy, x],
   [x, energy] and [energy]: a line is `ny` 1, a spectrum 1 x 1. The energy axis is the one in eV (RosettaSciIO takes the first dimension of a
   "Spectrum" as energy and does not look at units; equal wherever the file names eV, exact on planted files, and on real ones: 3 lone
@@ -139,8 +139,9 @@ never written (RosettaSciIO tests `"General.item"`, a typo, as RosettaSciIO does
   tested exact). Refused by name: the pre-6.0 old-style LZW, a strip that decodes short, any other compression (JPEG, ZSTD, ...).
 - **TIFF tiles, Deflate and PackBits (equal, FormatoKit#6).** Tiled pages (TIFF 6.0 §15; edge tiles cut), Deflate (8 and 32946, RFC 1950/1951;
   Predictors 2 and 3; the Adler-32 checked) and PackBits (§9), in strips or tiles and either byte order: bytes equal to tifffile's on the
-  files of `tools/tiff-layouts`. A Deflate stream that ends early, fails its checksum, or runs on past its rows is refused, as tifffile
-  refuses it; a last strip stored with all the rows of a full one, which tifffile refuses too, is read.
+  files of `tools/tiff-layouts`. A Deflate stream that ends early, fails its checksum, or runs on far past its rows is refused. The kit is more lenient than
+  tifffile, which refuses every stream longer than its rows: one that ends within 4096 bytes past them, within their own size again, or
+  within the rows of a full strip (a short last strip stored whole) is read, the surplus dropped after its checksum was compared.
 - **TIFF shaped series (equal since 0.11.0).** tifffile's `series_shaped` (the description `{"shape": [...]}` that `imwrite(array)` stores, with
   `axes`, `name`, `truncated` and any user keys, or the old `shape=(...)`), `check_shape`, `reshape_axes`, the contiguous (one IFD, the data
   after it) and appended-series cases, and `pyramidize_series(reduced=True)`: 48 tifffile-written files under `Tests/FormatoTIFFTests/Fixtures/shaped`
@@ -420,7 +421,8 @@ rules were checked on the files themselves: the scale each gives against the len
 
 On all of them pixel size x magnification x width is 120 to 128 mm, the photograph a magnification refers to. A scale for which it is
 outside 1 cm to 1 m is in another unit and is not given; nor is one for a picture of another width than the file states. Older JEOL files
-state no width: for them the picture must be as wide as a JEOL scan (640, 1280, 2560 or 5120) and the product 115 to 135 mm. `sources.tsv` in
+state no width: for them the picture must be as wide as a JEOL scan (640, 1280, 2560 or 5120) and the product 115 to 135 mm; a
+file that fits none of these widths, or states no magnification, gives no pixel size, in its metadata either. `sources.tsv` in
 `tools/real-files` lists the files.
 
 ## Real files

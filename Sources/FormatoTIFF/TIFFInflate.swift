@@ -4,7 +4,7 @@
 //        older number of the same zlib stream) and PackBits (32773, TIFF 6.0 section 9).
 //
 //  Both decode into a buffer of the size the rows need: a damaged or crafted strip cannot grow the output. A Deflate stream is followed
-//  to its end, so that its checksum can be compared, but only as far as `padding` past the rows (a last strip is sometimes stored whole);
+//  to its end, so that its checksum can be compared, but only as far as `padding` past the rows (TIFFCompression.decodePage);
 //  one that runs on further, ends before its rows do, breaks a rule of the format, or whose checksum (Adler-32, RFC 1950) does not match
 //  the pixels is refused.
 //

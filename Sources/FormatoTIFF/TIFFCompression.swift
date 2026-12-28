@@ -94,7 +94,7 @@ nonisolated enum TIFFCompression {
             case 1: decoded = stored
             case 5: decoded = try lzwDecode(stored, expected: need)
             case 8, 32946:
-                // A last strip may be stored with all the rows of a full one.
+                // A last strip may be stored with all the rows of a full one, and any block may hold a little more than its rows.
                 let (rest, tooMany) = (blockWidth * samples * bytesPerSample).multipliedReportingOverflow(by: rowsPerStrip - blockRows)
                 decoded = try inflate(stored, expected: need, padding: max(4096, need, tooMany ? 0 : min(rest, mostPadding)))
             case 32773: decoded = try unpackBits(stored, expected: need)

@@ -4,9 +4,9 @@
 //        stored bit depth (Electron-Microscopy-Studio#536). Opening walks the tags only; a frame reads that frame's bytes only.
 //
 //  WHAT IS A STACK: an image object with three dimensions longer than 1, fastest first [x, y, frame] (dimensions of length 1 are
-//  dropped, as the 2D reader drops them), whose first two are of one kind (lengths, or reciprocal lengths and angles: else it is a line of
-//  diffraction patterns), and that is not a spectrum image: no axis in eV or keV, no "Spectrum" or "Spectrum image"
-//  format, no EELS, EDS or CL signal. RosettaSciIO reads the same object as (frame, y, x) with the frame as its navigation axis;
+//  dropped, as the 2D reader drops them), whose first two are of one kind (lengths, or reciprocal lengths and angles) or partly without a
+//  unit, but not when the last two alone are of diffraction space (a line of diffraction patterns), and
+//  that is not a spectrum image: no axis in eV or keV, no "Spectrum" or "Spectrum image" format, no EELS, EDS or CL signal. RosettaSciIO reads the same object as (frame, y, x) with the frame as its navigation axis;
 //  frame `i` here is its `data[i]`, and the axes are its axes (`offset` = -origin * scale).
 //
 
@@ -86,7 +86,8 @@ public nonisolated extension DM4ImageObject {
 
     /// Whether a unit is one of diffraction space: a reciprocal length or an angle.
     private static func isReciprocal(_ units: String) -> Bool {
-        units.contains("1/") || units.contains("-1") || units.contains("\u{207B}") || units.hasSuffix("rad") || units == "deg" || units == "\u{00B0}"
+        units.contains("1/") || units.contains("-1") || units.contains("\u{207B}") || units.hasSuffix("rad")
+            || ["deg", "degree", "degrees", "\u{00B0}"].contains(units.lowercased())
     }
 }
 
