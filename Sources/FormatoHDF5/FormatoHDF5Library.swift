@@ -3,7 +3,8 @@
 //  Role: Where the libhdf5 that FormatoKit ships lives. HDF5 2.1.1 with libsz and libaec are three dynamic-framework
 //        XCFrameworks (binary targets FormatoLibHDF5, FormatoLibSZ, FormatoLibAEC; tools/xcframework/build.sh), so Xcode embeds
 //        them in an app and signs them with the app's own identity at archive time. The readers `dlopen` libhdf5 (they never
-//        call it through a link); this is one more place for them to look, after the host's own copy.
+//        call it through a link); this is one more place for them to look, after the host's own copy. On iPadOS it is one framework
+//        of the same name with libsz and libaec inside (binary target FormatoLibHDF5iOS; tools/xcframework/build-ios.sh).
 //
 //  The framework is FOUND, never assumed: a host that strips it must get "not here", never a crash.
 //

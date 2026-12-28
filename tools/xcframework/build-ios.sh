@@ -2,7 +2,10 @@
 # Build libhdf5 for iPadOS from source: one dynamic-framework XCFramework (ios-arm64 and ios-arm64-simulator), FormatoLibHDF5iOS,
 # with libaec and libsz linked in statically. HDF5 2.1.1 and libaec 1.1.7, the sources and options of the macOS build (NOTICE).
 #
-#   tools/xcframework/build-ios.sh [workdir] [outdir]   default workdir: a fresh temporary folder; outdir: Frameworks
+#   tools/xcframework/build-ios.sh [workdir] [outdir]   default workdir: /private/tmp/formato-hdf5-ios; outdir: Frameworks
+#
+# HDF5 writes its build folder and the day into the library, so both are fixed here: the same Xcode and macOS give the same bytes again.
+# NOTICE has their sha256, which the script prints at the end.
 #
 # The result is committed (Frameworks/FormatoLibHDF5iOS.xcframework) and Package.swift takes it by path, so no release asset is
 # needed and the three macOS XCFrameworks stay the files every tag pins. The macOS slices cannot be reused: a dylib is built for one
@@ -15,7 +18,8 @@
 set -euo pipefail
 here=${0:A:h}
 root=${here:h:h}
-work=${1:-$(mktemp -d)}
+work=${1:-/private/tmp/formato-hdf5-ios}
+mkdir -p $work
 work=${work:A}
 out=${2:-$root/Frameworks}
 out=${out:A}
@@ -23,6 +27,7 @@ jobs=4   # per slice; the two slices build at the same time
 minos=18.0
 version=2.1.1
 name=FormatoLibHDF5
+export SOURCE_DATE_EPOCH=1798416000   # 2026-12-28, the day HDF5 says it was configured on
 mkdir -p $work/src $out
 
 fetch() {   # url sha256 file
@@ -49,10 +54,12 @@ slice() {   # sdk
     -DCMAKE_BUILD_TYPE=Release "-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local" -DBUILD_TESTING=OFF
     "-DCMAKE_C_FLAGS=-ffile-prefix-map=$work=."
   )
-  cmake -S $aecsrc -B $b/libaec $common -DCMAKE_INSTALL_PREFIX=$prefix -DBUILD_SHARED_LIBS=OFF \
+  cmake --fresh -S $aecsrc -B $b/libaec $common -DCMAKE_INSTALL_PREFIX=$prefix -DBUILD_SHARED_LIBS=OFF \
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON > $b.libaec.log 2>&1 || { tail -40 $b.libaec.log >&2; exit 1 }
   cmake --build $b/libaec -j $jobs --target install >> $b.libaec.log 2>&1 || { tail -40 $b.libaec.log >&2; exit 1 }
-  cmake -S $hdf5src -B $b/hdf5 $common -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_PREFIX_PATH=$prefix \
+  # H5_HAVE_DARWIN: HDF5 sets it only when the system is called Darwin, and CMake calls this one iOS. Without it HDF5 hands Darwin's
+  # qsort_r its arguments in GNU's order, and asks for more than 2 GB in one read, which Darwin refuses.
+  cmake --fresh -S $hdf5src -B $b/hdf5 $common -DH5_HAVE_DARWIN=1 -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_PREFIX_PATH=$prefix \
     -DCMAKE_FIND_ROOT_PATH=$prefix -Dlibaec_DIR=$prefix/lib/cmake/libaec -DZLIB_LIBRARY=$sysroot/usr/lib/libz.tbd \
     -DZLIB_INCLUDE_DIR=$sysroot/usr/include -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DHDF5_USE_GNU_DIRS=ON \
     -DHDF5_BUILD_FORTRAN=OFF -DHDF5_BUILD_CPP_LIB=OFF -DHDF5_BUILD_HL_LIB=OFF -DHDF5_BUILD_EXAMPLES=OFF -DHDF5_BUILD_TOOLS=OFF \
@@ -63,7 +70,7 @@ slice() {   # sdk
   [[ -n $lib ]] || { print -u2 "build-ios.sh: no libhdf5 dylib in $b/hdf5"; exit 1 }
 
   f=$b/$name.framework
-  rm -rf $f; mkdir -p $f
+  mkdir -p $f
   cp $lib $f/$name
   install_name_tool -id @rpath/$name.framework/$name $f/$name 2>/dev/null
   cp $here/PrivacyInfo.xcprivacy $f/PrivacyInfo.xcprivacy
@@ -85,6 +92,8 @@ slice() {   # sdk
 </dict></plist>
 PL
   plutil -lint -s $f/Info.plist $f/PrivacyInfo.xcprivacy
+  # HDqsort_context is in the library only when HDF5 knows it is on Darwin
+  nm -gU $f/$name | grep _HDqsort_context > /dev/null || { print -u2 "build-ios.sh: the $sdk slice was not configured for Darwin"; exit 1 }
   # nothing outside the system may remain in a load command: libaec and libsz are inside
   if otool -L $f/$name | tail -n +2 | awk '{print $1}' | grep -vE "^(@rpath/$name\.framework/$name|/usr/lib/|/System/)"; then
     print -u2 "build-ios.sh: the $sdk slice has a load command outside /usr/lib and /System"; exit 1
@@ -93,7 +102,8 @@ PL
 pids=()
 for sdk in iphoneos iphonesimulator; do slice $sdk & pids+=($!); done
 for pid in $pids; do wait $pid || { print -u2 "build-ios.sh: a slice failed"; exit 1 }; done
-rm -rf $out/FormatoLibHDF5iOS.xcframework
+new=$(mktemp -d $work/new.XXXXXX)
 xcodebuild -create-xcframework -framework $work/iphoneos/$name.framework -framework $work/iphonesimulator/$name.framework \
-  -output $out/FormatoLibHDF5iOS.xcframework > /dev/null
+  -output $new/FormatoLibHDF5iOS.xcframework > /dev/null
+ditto $new/FormatoLibHDF5iOS.xcframework $out/FormatoLibHDF5iOS.xcframework   # the same files, so none is left over
 find $out/FormatoLibHDF5iOS.xcframework -type f -exec shasum -a 256 {} +
