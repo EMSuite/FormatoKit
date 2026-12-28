@@ -4,8 +4,8 @@
 //        lazy 4D signal. Follows RosettaSciIO 0.16.0's `rsciio/arina/_api.py` (GPL-3.0-or-later): the data sets in name order,
 //        a square scan when no shape is known, counts stored as uint32 read as uint16, and the scan step from the companion
 //        `<name>.h5`'s "STEM Metadata". The compressed chunks decode in FormatoHDF5 (LZ4Filters.swift).
-//        BEYOND THE REFERENCE: the scan shape the detector stored (`entry/instrument/scanning`, newer firmware), the beam energy
-//        and the date. DEVIATIONS: uint32 counts stay uint32 when the detector's saturation value does not fit uint16 (or is not
+//        BEYOND THE REFERENCE: the scan shape the detector stored (`entry/instrument/scanning`, newer firmware), the beam energy,
+//        the date and the pixel mask. DEVIATIONS: uint32 counts stay uint32 when the detector's saturation value does not fit uint16 (or is not
 //        stated), where RosettaSciIO's cast wraps them; the axes are named slow scan first (y, x, qy, qx), the order the frames
 //        are stored in; a data file outside the master's folder is refused.
 //        Tests: ArinaTests.
@@ -61,6 +61,10 @@ public nonisolated struct ArinaReader: Sendable {
     /// Scan rows, scan columns, pattern rows, pattern columns.
     public let signal: FormatoLazySignal
     public let scanSource: ScanSource
+    /// The pixels the detector's mask marks as dead or unreliable, as row times columns plus column, in order; empty when the
+    /// file has no mask. The patterns are given as stored: a detector that did not apply its mask leaves the largest value of
+    /// the type in these pixels (or counts), one that did leaves zeros.
+    public let maskedPixels: [Int]
 
     private static let dataGroup = "/entry/data"
     private static let detector = "/entry/instrument/detector"
@@ -139,6 +143,13 @@ public nonisolated struct ArinaReader: Sendable {
             (scan, scanSource) = ((side, side), .assumedSquare)
         } else {
             throw ArinaError.unknownScan(patterns: patterns)
+        }
+
+        let maskPath = ArinaReader.detector + "/detectorSpecific/pixel_mask"
+        if (try? master.exists(maskPath)) == true, let mask = try? master.readDataset(maskPath), mask.shape == Array(first.shape.dropFirst()) {
+            maskedPixels = mask.doubles().enumerated().compactMap { $0.element == 0 ? nil : $0.offset }
+        } else {
+            maskedPixels = []
         }
 
         // The flag of a masked pixel, 2^32 - 1, becomes 65535 in the narrower type, as in RosettaSciIO's cast.

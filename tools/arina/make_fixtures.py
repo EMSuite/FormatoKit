@@ -43,7 +43,7 @@ def patterns(count, height, width, top, dtype):
     return np.stack(frames).astype(dtype)
 
 
-def write_master(name, links, saturation, patterns, scan=None):
+def write_master(name, links, saturation, patterns, scan=None, mask=None):
     with h5py.File(out / f"{name}_master.h5", "w") as f:
         f["entry/definition"] = b"NXmx"
         detector = f.create_group("entry/instrument/detector")
@@ -52,6 +52,8 @@ def write_master(name, links, saturation, patterns, scan=None):
         detector["detectorSpecific/photon_energy"] = 200000.0
         detector["detectorSpecific/data_collection_date"] = b"2026-02-03T14:50:52.341+01:00"
         detector["detectorSpecific/ntrigger"] = np.uint64(patterns)
+        if mask is not None:
+            detector["detectorSpecific/pixel_mask"] = mask
         if scan:
             f["entry/instrument/scanning/n_slow"], f["entry/instrument/scanning/n_fast"] = scan
         group = f.create_group("entry/data")
@@ -59,9 +61,9 @@ def write_master(name, links, saturation, patterns, scan=None):
             group[f"data_{i + 1:06d}"] = h5py.ExternalLink(link, "/entry/data/data")
 
 
-def write(name, data, split, compression, saturation, scan=None):
+def write(name, data, split, compression, saturation, scan=None, mask=None):
     links = [f"{name}_data_{i + 1:06d}.h5" for i in range(len(split) - 1)]
-    write_master(name, links, saturation, len(data), scan)
+    write_master(name, links, saturation, len(data), scan, mask)
     for i, link in enumerate(links):
         part = data[split[i]:split[i + 1]]
         with h5py.File(out / link, "w") as d:
@@ -82,7 +84,9 @@ def pin(array):
 bitshuffle, lz4 = hdf5plugin.Bitshuffle(cname="lz4"), hdf5plugin.LZ4()
 wide = patterns(12, 24, 40, 9000, np.uint32)
 wide[:, 3, 5] = 0xFFFFFFFF
-write("wide", wide, [0, 7, 12], bitshuffle, 16656, scan=(3, 4))
+mask = np.zeros((24, 40), np.uint32)
+mask[3, 5], mask[23, 39] = 20, 2
+write("wide", wide, [0, 7, 12], bitshuffle, 16656, scan=(3, 4), mask=mask)
 square = patterns(9, 16, 16, 900, np.uint16)
 write("square", square, [0, 9], lz4, 930)
 with h5py.File(out / "square.h5", "w") as f:

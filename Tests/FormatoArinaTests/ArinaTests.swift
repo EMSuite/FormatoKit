@@ -53,6 +53,8 @@ struct ArinaTests {
         let signal = try ArinaReader(path: Self.master("wide")).signal
         #expect(try signal.array.read(start: [2, 3, 3, 5], count: [1, 1, 1, 1]).doubles() == [65535])
         #expect(try signal.array.read(start: [2, 3, 3, 4], count: [1, 1, 1, 1]).doubles()[0] < 7)
+        #expect(try ArinaReader(path: Self.master("wide")).maskedPixels == [3 * 40 + 5, 23 * 40 + 39])
+        #expect(try ArinaReader(path: Self.master("odd"), scanShape: (1, 5)).maskedPixels.isEmpty, "a file without a mask")
     }
 
     @Test func testTheScanShape() throws {

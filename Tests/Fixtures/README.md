@@ -44,7 +44,7 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoArinaTests/Fixtures/truth.json` | 927 B | `tools/arina/make_fixtures.py` | RosettaSciIO 0.16.0 `arina.file_reader` (the planted array where it cannot read the file) |
 | `FormatoArinaTests/Fixtures/wide_data_000001.h5` | 9.1 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/wide_data_000002.h5` | 8.4 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
-| `FormatoArinaTests/Fixtures/wide_master.h5` | 15.2 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoArinaTests/Fixtures/wide_master.h5` | 19.3 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/zstd_data_000001.h5` | 7.0 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/zstd_master.h5` | 13.6 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoBlockfileTests/Fixtures/deep.blo` | 4.2 KB | `tools/blockfile/make_fixtures.py` | planted, byte-reproducible |
