@@ -483,6 +483,8 @@ one file of nearly every format, and `formato-check damage` (`tools/README.md`) 
 | JEOL `.pts` | cut in its events, or a map that was stopped early: its complete sweeps, and a sentence in `EDSFile.notes` | RosettaSciIO the same, with a warning in its log when an incomplete sweep is left out |
 | NORDIF `.dat` | cut: the patterns that are there, and a note. It has no header, so any bytes are pixels | kikuchipy the same, with a warning |
 | Merlin `.mib` | cut between two frames: the frames that are there; refused with `.appScanXY`, which asks the `.hdr` | RosettaSciIO the same as the first |
+| TVIPS `.tvips` | cut, or a last file that is missing: the whole frames that are there; a file in the middle that ends inside a frame: refused | RosettaSciIO 0.16.0 stops with a `ValueError` |
+| NanoMEGAS `.blo`, DECTRIS ARINA, Direct Electron's movies | cut, or a scan that was stopped: the scan's shape, zeros for the patterns that are missing, and how many there are in `storedPatterns` | RosettaSciIO pads the `.blo` the same with a warning, takes the ARINA patterns that are there for a square scan, and refuses the movie |
 | EDAX `.up1`, hexagonal `.up2` | cut: the patterns that are there, because the header does not say how many there were | kikuchipy the same |
 | `.ang`, `.ctf` | cut at the end of a row, or a map that was stopped early: the points that are there, and a sentence in `notes`; cut inside a row: refused | orix reads the points that are there without a word, and refuses the same |
 | `.ang`, `.ctf`, MSA | cut in the digits of the last number, so that every number is there: read with the shorter one | orix and RosettaSciIO the same |

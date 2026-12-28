@@ -127,8 +127,9 @@ let package = Package(
         // Opens a file every way the kit can, whole and damaged, and compares very large scans with the formula they were written from
         // (tools/README.md, "Damaged and very large files"). Not products.
         .target(name: "FormatoFileCheck",
-                dependencies: ["Formato", "FormatoCore", "FormatoDM", "FormatoEBSD", "FormatoEDS", "FormatoEMD", "FormatoEMPAD", "FormatoHDF5",
-                               "FormatoHSPY", "FormatoMIB", "FormatoMRC", "FormatoMSA", "FormatoPeek", "FormatoRipple", "FormatoTIA", "FormatoTIFF"],
+                dependencies: ["Formato", "FormatoArina", "FormatoBlockfile", "FormatoCore", "FormatoDM", "FormatoEBSD", "FormatoEDS", "FormatoEMD",
+                               "FormatoEMPAD", "FormatoHDF5", "FormatoHSPY", "FormatoMIB", "FormatoMRC", "FormatoMSA", "FormatoNPY", "FormatoPeek",
+                               "FormatoRipple", "FormatoTIA", "FormatoTIFF", "FormatoTVIPS"],
                 path: "tools/file-check/FormatoFileCheck", swiftSettings: settings),
         .executableTarget(name: "formato-check", dependencies: ["FormatoFileCheck"], path: "tools/file-check/formato-check", swiftSettings: settings),
 
