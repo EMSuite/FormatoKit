@@ -2,6 +2,8 @@
 
 FormatoKit ships HDF5 2.1.1 with its compression libraries, libsz and libaec. The three arm64 libraries are dynamic-framework XCFrameworks, binary targets of the package (`FormatoLibHDF5`, `FormatoLibSZ`, `FormatoLibAEC`), so a package that depends on FormatoKit reads HDF5 files with nothing installed and no variable set. An app that embeds them has Xcode embed and sign them with the app's own identity at archive time, so they pass Hardened Runtime and notarisation.
 
+On iPadOS one framework does the work of the three: `FormatoLibHDF5iOS` holds the same HDF5 2.1.1 with libsz and libaec inside it, for the iPad and for the iPad Simulator on Apple silicon. The package takes the right one for the platform. HDF5's high-level library is not in it.
+
 The readers open the library at run time. They never link it, so the copy they use can be replaced without rebuilding them.
 
 The library reads gzip (deflate), szip, shuffle and Fletcher-32 itself. FormatoKit adds one filter when it loads the library: h5py's LZF (filter 32000), decode only, which AZtec uses for an `.h5oina`'s patterns. Datasets compressed with any other filter, such as Blosc or bitshuffle, fail to read.
@@ -18,7 +20,7 @@ The Velox reader looks for libhdf5 in this order, and uses the first copy it can
 
 The library it loads must also be libhdf5 2.1.x, the version the readers' structure layouts were measured on. Any other version is refused with a message that names it. A library that lacks one of the functions the readers call is closed again and refused before any of its code runs.
 
-The libraries are macOS-only (arm64, macOS 15 or later), like the package. Set `FORMATO_HDF5_PATH` in the process environment before the process starts reading files. A host that embeds its own copy and leaves out the framework gets nil from ``FormatoHDF5Library/bundledLibraryPath``, not a crash, and the search goes on to the next candidate.
+The libraries are arm64 only: macOS 15 or later, and iPadOS 18 or later with its Simulator. Set `FORMATO_HDF5_PATH` in the process environment before the process starts reading files. A host that embeds its own copy and leaves out the framework gets nil from ``FormatoHDF5Library/bundledLibraryPath``, not a crash, and the search goes on to the next candidate.
 
 ```swift
 import FormatoHDF5

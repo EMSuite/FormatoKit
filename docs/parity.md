@@ -427,7 +427,7 @@ one file of nearly every format, and `formato-check damage` (`tools/README.md`) 
 Bytes overwritten in the middle of a file were tried on every fixture of up to 400 KB, 100 places in each, four and eight bytes wide. The readers
 that do not use libhdf5 refuse or read all of them. In HDF5 files two faults of libhdf5 2.1.1 itself end the process or never return
 (EMSuite/FormatoKit#214); with `tools/xcframework/patches/hdf5-2.1.1-damaged-files.patch`, 40 places in each fixture, none does. The libhdf5 the kit
-ships for macOS is not patched yet. One cost stays with the patch: libhdf5 clears a buffer of the length a text states before it finds that
+ships, for macOS and iPadOS, is not patched yet. One cost stays with the patch: libhdf5 clears a buffer of the length a text states before it finds that
 the text is shorter, so a damaged length can take up to 4 GB for a moment.
 
 ## Peek (0.10.0)
