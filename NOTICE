@@ -151,6 +151,14 @@ The recipe (2026-10-15, Apple clang from Xcode 27, cmake from Homebrew, scratch 
     check    otool -l: minos 15.0 in all three; no load command names an absolute path (libz is /usr/lib/libz.1.dylib).
     note     libhdf5's build stamp ("Installation point") names the scratch prefix of the build.
 
+Frameworks/FormatoLibHDF5iOS.xcframework carries the same HDF5 2.1.1 and libaec 1.1.7 for iPadOS (ios-arm64 and
+ios-arm64-simulator, minos 18.0), built from the two source archives above, unmodified, with the same options by
+tools/xcframework/build-ios.sh (2026-12-28, Xcode 27.3); libaec and libsz are linked into libhdf5 statically, and HDF5's
+high-level library, which FormatoKit never calls, is left out. HDF5 is told that iPadOS is a Darwin system (H5_HAVE_DARWIN=1),
+which it does not see for itself. sha256 of the two binaries, the same from every run of the script with that Xcode:
+    ios-arm64            1a62c1ae41b4c52c5d93cdb68dfdcd5a582633c6e3062de22fcf85c65366b250
+    ios-arm64-simulator  bd6bbaca8bf7f45c51896185c1dce54c1e018d7e6cc820c05eb42b234b67bc9e
+
 HDF5 - https://www.hdfgroup.org/, copyright The HDF Group and the Board of
 Trustees of the University of Illinois, BSD-style license: Licenses/HDF5-LICENSE.txt.
 libaec (with libsz) - https://gitlab.dkrz.de/k202009/libaec, BSD 2-Clause:
