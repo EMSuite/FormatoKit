@@ -105,7 +105,7 @@ package nonisolated enum LZ4Filters {
     /// Most bytes one compressed byte decodes to.
     package static let maximumExpansion = 255
     /// The compression named by bitshuffle's fifth value: none when it is absent or 0.
-    private static let bitshuffleLZ4: UInt32 = 2
+    package static let bitshuffleLZ4: UInt32 = 2
 
     /// Filter 32004: the decoded size (8 bytes, big-endian), the block size (4), then per block its stored size (4) and its
     /// bytes. A block stored at its full size is not compressed.

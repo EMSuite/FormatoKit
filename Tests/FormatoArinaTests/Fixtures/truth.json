@@ -23,6 +23,26 @@
    ],
    "sha256": "ccc2a89daabbf55888f0c81bb9a711c794bcc84e30142036d1183aeaa2e933ad"
   },
+  "stopped": {
+   "dtype": "uint16",
+   "shape": [
+    3,
+    3,
+    16,
+    16
+   ],
+   "sha256": "a8c736781d015e1634e66e4e30f316ef05eca320db565e8c4813658e9656d54c"
+  },
+  "plain": {
+   "dtype": "uint16",
+   "shape": [
+    2,
+    2,
+    16,
+    16
+   ],
+   "sha256": "5badff3083c6fbc9e4935df3bdf6dc19d5108048a005e42a676cc84d0b81c714"
+  },
   "strong": {
    "dtype": "uint32",
    "shape": [

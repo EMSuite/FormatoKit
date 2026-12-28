@@ -10,7 +10,14 @@
 #            and one masked pixel (2^32 - 1). Patterns 24 rows x 40 columns, so no axis can be swapped
 #   square   3 x 3 scan, uint16 behind LZ4 (filter 32004), no scan shape stored, and the companion `square.h5` with the scan step
 #   strong   2 x 2 scan, uint32 with a saturation value above 65535 and counts to match: RosettaSciIO wraps them, the kit keeps them
+#   stopped  3 x 3 scan of which 5 patterns were written, one of them uncompressed (its filter mask set): the rest read as zeros
+#   plain    2 x 2 scan, uint32 without compression, read through HDF5 and narrowed to uint16
 #   odd      5 patterns without a scan shape: refused until one is given
+#   zstd     bitshuffle with Zstandard: refused
+#   many     40 links to the 9 patterns of `square`: more files than the reader keeps open
+#   outside  a link out of the scan's folder: refused
+# and three files of a few kilobytes that state sizes no memory holds:
+#   sum      two links to 2^62 patterns each; `most` 2^63 - 1 patterns; `tera` 2^20 patterns of 1024 x 1024 pixels
 import hashlib
 import json
 import sys
@@ -35,7 +42,7 @@ def patterns(count, height, width, top, dtype):
     return np.stack(frames).astype(dtype)
 
 
-def write(name, data, split, compression, saturation, scan=None):
+def write_master(name, links, saturation, patterns, scan=None):
     with h5py.File(out / f"{name}_master.h5", "w") as f:
         f["entry/definition"] = b"NXmx"
         detector = f.create_group("entry/instrument/detector")
@@ -43,16 +50,28 @@ def write(name, data, split, compression, saturation, scan=None):
         detector["saturation_value"] = np.int64(saturation)
         detector["detectorSpecific/photon_energy"] = 200000.0
         detector["detectorSpecific/data_collection_date"] = b"2026-02-03T14:50:52.341+01:00"
-        detector["detectorSpecific/ntrigger"] = np.uint64(len(data))
+        detector["detectorSpecific/ntrigger"] = np.uint64(patterns)
         if scan:
             f["entry/instrument/scanning/n_slow"], f["entry/instrument/scanning/n_fast"] = scan
         group = f.create_group("entry/data")
-        for i in range(len(split) - 1):
-            file = f"{name}_data_{i + 1:06d}.h5"
-            group[f"data_{i + 1:06d}"] = h5py.ExternalLink(file, "/entry/data/data")
-            part = data[split[i]:split[i + 1]]
-            with h5py.File(out / file, "w") as d:
-                d.create_dataset("entry/data/data", data=part, chunks=(1,) + part.shape[1:], **compression)
+        for i, link in enumerate(links):
+            group[f"data_{i + 1:06d}"] = h5py.ExternalLink(link, "/entry/data/data")
+
+
+def write(name, data, split, compression, saturation, scan=None):
+    links = [f"{name}_data_{i + 1:06d}.h5" for i in range(len(split) - 1)]
+    write_master(name, links, saturation, len(data), scan)
+    for i, link in enumerate(links):
+        part = data[split[i]:split[i + 1]]
+        with h5py.File(out / link, "w") as d:
+            layout = {} if compression is None else {"chunks": (1,) + part.shape[1:], **compression}
+            d.create_dataset("entry/data/data", data=part, **layout)
+
+
+def write_empty(name, shape, dtype, compression):
+    write_master(name, [f"{name}_data_000001.h5"], 930, min(shape[0], 1 << 62))
+    with h5py.File(out / f"{name}_data_000001.h5", "w") as d:
+        return d.create_dataset("entry/data/data", shape=shape, dtype=dtype, chunks=(1,) + shape[1:], **compression) and None
 
 
 def pin(array):
@@ -70,11 +89,27 @@ with h5py.File(out / "square.h5", "w") as f:
 strong = patterns(4, 16, 16, 100000, np.uint32)
 write("strong", strong, [0, 4], bitshuffle, 1 << 20)
 write("odd", patterns(5, 8, 8, 100, np.uint16), [0, 5], bitshuffle, 930)
+write("zstd", patterns(4, 16, 16, 900, np.uint16), [0, 4], hdf5plugin.Bitshuffle(cname="zstd"), 930)
+write("plain", patterns(4, 16, 16, 900, np.uint32), [0, 4], None, 930)
+write_empty("stopped", (9, 16, 16), np.uint16, bitshuffle)
+with h5py.File(out / "stopped_data_000001.h5", "r+") as f:
+    stack, planted = f["entry/data/data"], patterns(5, 16, 16, 900, np.uint16)
+    for i in range(4):
+        stack[i] = planted[i]
+    stack.id.write_direct_chunk((4, 0, 0), planted[4].tobytes(), filter_mask=1)
+write_master("many", ["square_data_000001.h5"] * 40, 930, 360)
+write_master("outside", ["../square_data_000001.h5"], 930, 9)
+write_empty("most", (2**63 - 1, 1, 1), np.uint8, {})
+write_empty("tera", (2**20, 2**10, 2**10), np.uint16, bitshuffle)
+write_empty("sum", (2**62, 1, 1), np.uint8, {})
+write_master("sum", ["sum_data_000001.h5"] * 2, 930, 9)
 
 read = file_reader(str(out / "square_master.h5"))[0]
 files = {
     "square": pin(read["data"]) | {"step": float(read["axes"][0]["scale"]), "units": read["axes"][0]["units"]},
     "wide": pin(wide.astype(np.uint16).reshape(3, 4, 24, 40)),
 }
+for name in ["stopped", "plain"]:
+    files[name] = pin(file_reader(str(out / f"{name}_master.h5"))[0]["data"])
 files["strong"] = pin(strong.reshape(2, 2, 16, 16))
 (out / "truth.json").write_text(json.dumps({"rosettasciio": rsciio.__version__, "files": files}, indent=1) + "\n")

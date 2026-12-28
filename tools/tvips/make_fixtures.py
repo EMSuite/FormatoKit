@@ -29,11 +29,11 @@ def signal(data, energy, step):
         "data": data,
         "axes": [
             {"name": "time", "size": count, "scale": step, "offset": 0.0, "units": "ms", "navigate": True},
-            {"name": "dy", "size": height, "scale": 2.0, "offset": 0.0, "units": "1/nm", "navigate": False},
-            {"name": "dx", "size": width, "scale": 2.0, "offset": 0.0, "units": "1/nm", "navigate": False},
+            {"name": "dy", "size": height, "scale": 2.0, "offset": 3.0, "units": "1/nm", "navigate": False},
+            {"name": "dx", "size": width, "scale": 2.0, "offset": 7.0, "units": "1/nm", "navigate": False},
         ],
         "metadata": {"General": {"date": "2026-03-04", "time": "05:06:07", "time_zone": "UTC"},
-                     "Acquisition_instrument": {"TEM": {"beam_energy": energy, "camera_length": 80, "Stage": {"x": 1.5, "y": -2.0, "z": 0.25}}}},
+                     "Acquisition_instrument": {"TEM": {"beam_energy": energy, "camera_length": 80, "tilt_alpha": 1.25, "tilt_beta": -3.5, "Stage": {"x": 1.5, "y": -2.0, "z": 0.25}}}},
         "original_metadata": {}, "attributes": {"_lazy": False},
     }
 
@@ -41,6 +41,7 @@ def signal(data, energy, step):
 def pin(read):
     data = read["data"]
     return {"dtype": data.dtype.name, "shape": list(data.shape), "sha256": hashlib.sha256(np.ascontiguousarray(data).tobytes()).hexdigest(),
+            "stage": {k: float(v) for k, v in read["metadata"]["Acquisition_instrument"]["TEM"]["Stage"].items()},
             "axes": [{"name": a["name"], "size": int(a["size"]), "scale": float(a["scale"]), "offset": float(a["offset"]), "units": a["units"],
                       "navigate": bool(a["navigate"])} for a in read["axes"]]}
 

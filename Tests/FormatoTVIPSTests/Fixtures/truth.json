@@ -9,6 +9,13 @@
     6
    ],
    "sha256": "3811cc31ed1974239479a304f3a2358f178282ddd3be6f79d61f5c817357123a",
+   "stage": {
+    "tilt_alpha": 1.25,
+    "tilt_beta": -3.5,
+    "x": 1.5,
+    "y": -2.0,
+    "z": 0.25
+   },
    "axes": [
     {
      "name": "time",
@@ -22,7 +29,7 @@
      "name": "dy",
      "size": 5,
      "scale": 100.0,
-     "offset": 0.0,
+     "offset": 3.0,
      "units": "1/nm",
      "navigate": false
     },
@@ -30,7 +37,7 @@
      "name": "dx",
      "size": 6,
      "scale": 100.0,
-     "offset": 0.0,
+     "offset": 7.0,
      "units": "1/nm",
      "navigate": false
     }
@@ -44,6 +51,13 @@
     6
    ],
    "sha256": "8c554ca9e3a5fe591f6a3120b909de9eb2aa47bc464721481e86139221358ec8",
+   "stage": {
+    "tilt_alpha": 1.25,
+    "tilt_beta": -3.5,
+    "x": 1.5,
+    "y": -2.0,
+    "z": 0.25
+   },
    "axes": [
     {
      "name": "time",
@@ -57,7 +71,7 @@
      "name": "dy",
      "size": 4,
      "scale": 5.0,
-     "offset": 0.0,
+     "offset": 3.0,
      "units": "1/nm",
      "navigate": false
     },
@@ -65,7 +79,7 @@
      "name": "dx",
      "size": 6,
      "scale": 5.0,
-     "offset": 0.0,
+     "offset": 7.0,
      "units": "1/nm",
      "navigate": false
     }
@@ -80,6 +94,13 @@
     6
    ],
    "sha256": "d14f03a07cf690f4be5486b67d2ecfa630eeb1659882c02707463ec93cc242aa",
+   "stage": {
+    "tilt_alpha": 1.25,
+    "tilt_beta": -3.5,
+    "x": 1.5,
+    "y": -2.0,
+    "z": 0.25
+   },
    "axes": [
     {
      "name": "y",
@@ -101,7 +122,7 @@
      "name": "dy",
      "size": 4,
      "scale": 5.0,
-     "offset": 0.0,
+     "offset": 3.0,
      "units": "1/nm",
      "navigate": false
     },
@@ -109,7 +130,7 @@
      "name": "dx",
      "size": 6,
      "scale": 5.0,
-     "offset": 0.0,
+     "offset": 7.0,
      "units": "1/nm",
      "navigate": false
     }
@@ -124,6 +145,13 @@
     6
    ],
    "sha256": "75fcdd5244a9629616c1851d2655538e5681d81f71844c6835a91b12e2616af3",
+   "stage": {
+    "tilt_alpha": 1.25,
+    "tilt_beta": -3.5,
+    "x": 1.5,
+    "y": -2.0,
+    "z": 0.25
+   },
    "axes": [
     {
      "name": "y",
@@ -145,7 +173,7 @@
      "name": "dy",
      "size": 4,
      "scale": 5.0,
-     "offset": 0.0,
+     "offset": 3.0,
      "units": "1/nm",
      "navigate": false
     },
@@ -153,7 +181,7 @@
      "name": "dx",
      "size": 6,
      "scale": 5.0,
-     "offset": 0.0,
+     "offset": 7.0,
      "units": "1/nm",
      "navigate": false
     }
@@ -168,6 +196,13 @@
     6
    ],
    "sha256": "b2e0a8a2d69d6575d7bf2b936dca5e03aae67f475b9f441a17dec200fcf2c365",
+   "stage": {
+    "tilt_alpha": 1.25,
+    "tilt_beta": -3.5,
+    "x": 1.5,
+    "y": -2.0,
+    "z": 0.25
+   },
    "axes": [
     {
      "name": "y",
@@ -189,7 +224,7 @@
      "name": "dy",
      "size": 4,
      "scale": 5.0,
-     "offset": 0.0,
+     "offset": 3.0,
      "units": "1/nm",
      "navigate": false
     },
@@ -197,7 +232,7 @@
      "name": "dx",
      "size": 6,
      "scale": 5.0,
-     "offset": 0.0,
+     "offset": 7.0,
      "units": "1/nm",
      "navigate": false
     }
@@ -212,6 +247,13 @@
     6
    ],
    "sha256": "4c30abd3bd53cf7c57a62b22a6d9f183e3c8b61ebaec7c25c662c9ec1a799c64",
+   "stage": {
+    "tilt_alpha": 1.25,
+    "tilt_beta": -3.5,
+    "x": 1.5,
+    "y": -2.0,
+    "z": 0.25
+   },
    "axes": [
     {
      "name": "y",
@@ -233,7 +275,7 @@
      "name": "dy",
      "size": 4,
      "scale": 5.0,
-     "offset": 0.0,
+     "offset": 3.0,
      "units": "1/nm",
      "navigate": false
     },
@@ -241,7 +283,7 @@
      "name": "dx",
      "size": 6,
      "scale": 5.0,
-     "offset": 0.0,
+     "offset": 7.0,
      "units": "1/nm",
      "navigate": false
     }
@@ -256,6 +298,13 @@
     6
    ],
    "sha256": "bf740715297a6adbd39ff85dbbd4800c3da8cc4900b900f00393e48b82fdf26d",
+   "stage": {
+    "tilt_alpha": 1.25,
+    "tilt_beta": -3.5,
+    "x": 1.5,
+    "y": -2.0,
+    "z": 0.25
+   },
    "axes": [
     {
      "name": "y",
@@ -277,7 +326,7 @@
      "name": "dy",
      "size": 4,
      "scale": 5.0,
-     "offset": 0.0,
+     "offset": 3.0,
      "units": "1/nm",
      "navigate": false
     },
@@ -285,7 +334,7 @@
      "name": "dx",
      "size": 6,
      "scale": 5.0,
-     "offset": 0.0,
+     "offset": 7.0,
      "units": "1/nm",
      "navigate": false
     }

@@ -11,6 +11,7 @@ import Foundation
 import Testing
 import FormatoArina
 import FormatoCore
+import FormatoHDF5
 
 struct ArinaTests {
     struct Truth: Decodable {
@@ -24,7 +25,7 @@ struct ArinaTests {
 
     @Test func testEveryFixtureReadsAsPlanted() throws {
         let truth = try JSONDecoder().decode(Truth.self, from: Data(contentsOf: Self.folder.appendingPathComponent("truth.json")))
-        #expect(truth.files.count == 3)
+        #expect(truth.files.count == 5)
         for (name, want) in truth.files {
             let reader = try ArinaReader(path: Self.master(name))
             let whole = try reader.signal.load()
@@ -78,6 +79,66 @@ struct ArinaTests {
         #expect(ArinaReader.isMaster(path: Self.master("wide", in: alone)), "without its data files too")
         #expect(throws: ArinaError.missingDataFiles(["wide_data_000002.h5"])) { try ArinaReader(path: Self.master("wide", in: alone)) }
         #expect(throws: ArinaError.notAMaster("square.h5")) { try ArinaReader(path: Self.folder.appendingPathComponent("square.h5").path) }
+    }
+
+    /// A folder with copies of the named fixtures, removed after `body`.
+    static func withCopies(_ files: [String], _ body: (URL) throws -> Void) throws {
+        let copies = FileManager.default.temporaryDirectory.appendingPathComponent("arina-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: copies) }
+        for file in files { try FileManager.default.copyItem(at: folder.appendingPathComponent(file), to: copies.appendingPathComponent(file)) }
+        try body(copies)
+    }
+
+    /// A damaged pattern is an error that names it, never zeros or other values; the patterns beside it still read.
+    @Test func testADamagedPatternIsNamed() throws {
+        let stack = try HDF5SlabReader(url: Self.folder.appendingPathComponent("wide_data_000001.h5"), path: "/entry/data/data")
+        let chunk = try #require(try stack.compressedFrames(first: 2, count: 1)?.first)
+        try Self.withCopies(["wide_master.h5", "wide_data_000001.h5", "wide_data_000002.h5"]) { copies in
+            let file = copies.appendingPathComponent("wide_data_000001.h5")
+            let whole = try Data(contentsOf: file)
+            let at = try #require(whole.range(of: chunk))
+            // The pattern's decoded size made smaller (byte 7 of the chunk), then its first block's length made too large.
+            for byte in [7, 12] {
+                var damaged = whole
+                damaged[at.lowerBound + byte] = byte == 7 ? 0x80 : 0x7F
+                try damaged.write(to: file)
+                let array = try ArinaReader(path: Self.master("wide", in: copies)).signal.array
+                #expect(throws: ArinaError.malformed("pattern 3 of wide_data_000001.h5 is damaged")) {
+                    try array.read(start: [0, 0, 0, 0], count: [1, 4, 24, 40])
+                }
+                #expect(try array.read(start: [0, 3, 0, 0], count: [1, 1, 24, 40])
+                    == ArinaReader(path: Self.master("wide")).signal.array.read(start: [0, 3, 0, 0], count: [1, 1, 24, 40]))
+            }
+        }
+    }
+
+    @Test func testRefusals() throws {
+        #expect(throws: ArinaError.malformed("data_000001 points to ../square_data_000001.h5, outside the scan's folder")) {
+            try ArinaReader(path: Self.master("outside"))
+        }
+        #expect(throws: ArinaError.unsupported("bitshuffle without LZ4")) { try ArinaReader(path: Self.master("zstd")) }
+        #expect(throws: ArinaError.malformed("the files state more patterns than can be counted")) { try ArinaReader(path: Self.master("sum")) }
+        #expect(throws: ArinaError.unknownScan(patterns: .max)) { try ArinaReader(path: Self.master("most")) }
+        // 2 TB in a file of a few kilobytes: it opens, a pattern reads, the whole does not.
+        let vast = try ArinaReader(path: Self.master("tera")).signal
+        #expect(vast.array.shape == [1024, 1024, 1024, 1024])
+        #expect(throws: FormatoReadError.self) { try vast.load() }
+        #expect(try vast.array.read(start: [1023, 1023, 0, 0], count: [1, 1, 1, 2]).doubles() == [0, 0])
+    }
+
+    /// More data files than stay open at a time: every one reads, forwards, backwards and side by side.
+    @Test func testAScanInManyFiles() async throws {
+        let square = try ArinaReader(path: Self.master("square")).signal.load().data.bytes
+        let many = try ArinaReader(path: Self.master("many"), scanShape: (40, 9)).signal
+        #expect(try many.load().data.bytes == (0 ..< 40).reduce(into: Data()) { bytes, _ in bytes.append(square) })
+        for row in (0 ..< 40).reversed() {
+            #expect(try many.array.read(start: [row, 0, 0, 0], count: [1, 9, 16, 16]).bytes == square, "\(row)")
+        }
+        try await withThrowingTaskGroup(of: Bool.self) { group in
+            for row in 0 ..< 40 { group.addTask { try many.array.read(start: [39 - row, 0, 0, 0], count: [1, 9, 16, 16]).bytes == square } }
+            for try await same in group { #expect(same) }
+        }
     }
 
     @Test func testACancelledReadStops() async throws {

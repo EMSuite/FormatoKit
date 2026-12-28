@@ -129,6 +129,12 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
         case lz4
         case bitshuffle([UInt32])
 
+        /// False for bitshuffle with a compression other than LZ4 (Zstandard), which neither `decode` nor the filter reads.
+        package var isSupported: Bool {
+            guard case .bitshuffle(let values) = self, values.count > 4 else { return true }
+            return values[4] == 0 || values[4] == LZ4Filters.bitshuffleLZ4
+        }
+
         /// The frame's bytes in a `malloc`ed buffer the caller frees; nil for a damaged chunk.
         package func decode(_ chunk: UnsafeRawBufferPointer) -> (UnsafeMutableRawPointer, Int)? {
             switch self {
@@ -165,7 +171,8 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
     }
 
     /// The stored bytes of `count` frames from `first`, read in one hold of the HDF5 lock, for a dataset that has a
-    /// `frameCompression`: decoding them needs no lock. Nil when a frame was never written or is stored uncompressed.
+    /// `frameCompression`: decoding them needs no lock. Nil when a frame was never written (HDF5 has
+    /// no size for it) or is stored uncompressed: `read` takes those.
     package func compressedFrames(first: Int, count: Int) throws -> [Data]? {
         try HDF5Serial.run {
             guard file >= 0 else { throw HDF5FileError.invalidArgument("the reader is closed") }
@@ -178,8 +185,7 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
             for frame in first ..< first + count {
                 let offset: [hsize_t] = [hsize_t(frame), 0, 0]
                 var stored: hsize_t = 0
-                guard sizeOf(dataset, offset, &stored) >= 0 else { throw HDF5RootAttributes.hdf5Failure("reading \(path)", h5) }
-                guard stored > 0 else { return nil }
+                guard sizeOf(dataset, offset, &stored) >= 0, stored > 0 else { return nil }
                 guard stored <= hsize_t(HDF5Reader.defaultMaximumBytes) else {
                     throw HDF5FileError.limitExceeded("frame \(frame) of \(path) is stored in more than \(HDF5Reader.defaultMaximumBytes) bytes")
                 }

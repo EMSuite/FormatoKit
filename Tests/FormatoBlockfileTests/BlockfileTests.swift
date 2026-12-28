@@ -96,8 +96,23 @@ struct BlockfileTests {
             }
         }
         #expect(throws: FormatoReadError.self) { _ = try BlockfileReader(path: file.path + ".missing") }
-        // The scan's size comes from the header: 65535 x 65535 patterns of 65535 x 65535 pixels is refused or read as zeros, never trapped.
+        // The scan's size comes from the header: what overflows is refused, and 70 TB in a file of a few kilobytes opens but does not load.
         try? open { $0.replaceSubrange(20 ..< 28, with: [UInt8](repeating: 0xFF, count: 8)) }
+        try open { $0.replaceSubrange(20 ..< 22, with: [0, 16]); $0.replaceSubrange(24 ..< 28, with: [0, 8, 0, 8]) }
+        let vast = try BlockfileReader(path: file.path).signal
+        #expect(vast.array.shape == [2048, 2048, 4096, 4096])
+        #expect(throws: FormatoReadError.self) { try vast.load() }
+        #expect(try vast.array.read(start: [2047, 2047, 0, 0], count: [1, 1, 1, 2]).doubles() == [0, 0])
+    }
+
+    @Test func testACancelledReadStops() async throws {
+        let signal = try BlockfileReader(path: Self.path("scan")).signal
+        let task = Task {
+            while !Task.isCancelled { await Task.yield() }
+            return try signal.load()
+        }
+        task.cancel()
+        await #expect(throws: FormatoCancelled.self) { try await task.value }
     }
 
     @Test func testAFileThatShrankIsRefused() throws {

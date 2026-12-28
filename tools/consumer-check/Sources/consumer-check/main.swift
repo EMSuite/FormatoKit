@@ -2,6 +2,8 @@
 // `consumer-check summary: N checks, F failed`; exit 1 on any failure.
 import Foundation
 import Formato
+import FormatoArina
+import FormatoBlockfile
 import FormatoCore
 import FormatoDM
 import FormatoEBSD
@@ -17,6 +19,7 @@ import FormatoTIA
 import FormatoPeek
 import FormatoRipple
 import FormatoTIFF
+import FormatoTVIPS
 
 func need<T>(_ value: T?) throws -> T {
     guard let value else { throw FormatoReadError.unsupported("a value the check needs is missing") }

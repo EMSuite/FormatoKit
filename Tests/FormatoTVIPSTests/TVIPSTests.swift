@@ -15,7 +15,7 @@ import FormatoTVIPS
 struct TVIPSTests {
     struct Truth: Decodable {
         struct Axis: Decodable { var name: String; var size: Int; var scale: Double; var offset: Double; var units: String; var navigate: Bool }
-        struct File: Decodable { var dtype: String; var shape: [Int]; var sha256: String; var axes: [Axis]? }
+        struct File: Decodable { var dtype: String; var shape: [Int]; var sha256: String; var axes: [Axis]?; var stage: [String: Double]? }
         var files: [String: File]
     }
 
@@ -44,6 +44,9 @@ struct TVIPSTests {
             for (axis, expected) in zip(signal.axes, want.axes ?? []) {
                 #expect(axis == FormatoAxis(name: expected.name, size: expected.size, scale: expected.scale, offset: expected.offset,
                                             units: expected.units, navigate: expected.navigate), "\(name)")
+            }
+            for (key, value) in want.stage ?? [:] {
+                #expect(signal.metadata["Acquisition_instrument.TEM.Stage." + key]?.value.number == value, "\(name) \(key)")
             }
         }
     }

@@ -105,9 +105,8 @@ package nonisolated struct FormatoFramedArray: FormatoLazyArray {
         let height = shape[navigation], width = shape[navigation + 1]
         let rows = count[navigation], columns = count[navigation + 1]
         let frameBytes = height * width * size, stride = header + frameBytes
-        let total = try FormatoArray.elementCount(count) * size
-        var out = Data(count: total)
-        guard total > 0 else { return try FormatoArray(dataType: dataType, shape: count, bytes: out) }
+        var out = try FormatoArray.zeros(count, dataType)
+        guard !out.isEmpty else { return try FormatoArray(dataType: dataType, shape: count, bytes: out) }
         var checked = Set<Int>()
         var failure: (any Error)?
         try out.withUnsafeMutableBytes { target in
@@ -146,6 +145,21 @@ package nonisolated struct FormatoFramedArray: FormatoLazyArray {
             if let failure { throw failure }
         }
         return try FormatoArray(dataType: dataType, shape: count, bytes: out)
+    }
+}
+
+extension FormatoArray {
+    /// More than the memory of any Mac: only a damaged or forged header asks for a slab of this size.
+    package nonisolated static let largestSlab = 1 << 40
+
+    /// The bytes of a slab, zeroed. A small file's header can state any shape: what does not fit is thrown here, where
+    /// `Data(count:)` would end the process.
+    package nonisolated static func zeros(_ count: [Int], _ dataType: FormatoDataType) throws -> Data {
+        let (bytes, overflow) = try elementCount(count).multipliedReportingOverflow(by: dataType.byteSize)
+        guard !overflow, bytes <= largestSlab else { throw FormatoReadError.unsupported("A block of \(count) values does not fit into memory.") }
+        guard bytes > 0 else { return Data() }
+        guard let memory = calloc(bytes, 1) else { throw FormatoReadError.unsupported("There is not enough memory for a block of \(count) values.") }
+        return Data(bytesNoCopy: memory, count: bytes, deallocator: .free)
     }
 }
 
