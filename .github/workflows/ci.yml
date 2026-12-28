@@ -101,14 +101,7 @@ jobs:
       # says both. GitHub's runner has the iOS Simulator platform, an org Mac runner's user does not.
       - name: Build every library for iPad (Simulator, not run)
         if: ${{ !cancelled() && runner.environment == 'github-hosted' }}
-        run: |
-          set -euo pipefail
-          for scheme in FormatoCore FormatoDM FormatoTIFF FormatoMRC FormatoMSA FormatoTIA FormatoEMPAD FormatoMIB FormatoEDS FormatoRipple \
-            FormatoHDF5 FormatoEMD FormatoHSPY FormatoEBSD Formato FormatoPeek; do
-            echo "::group::$scheme"
-            xcodebuild -scheme "$scheme" -destination 'generic/platform=iOS Simulator' -quiet build
-            echo "::endgroup::"
-          done
+        run: tools/ipad-build.sh
 
   xcframework-url:
     name: libhdf5 XCFrameworks resolve by URL
@@ -136,14 +129,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build every library for iPad (Simulator, not run)
-        run: |
-          set -euo pipefail
-          for scheme in FormatoCore FormatoDM FormatoTIFF FormatoMRC FormatoMSA FormatoTIA FormatoEMPAD FormatoMIB FormatoEDS FormatoRipple \
-            FormatoBlockfile FormatoTVIPS FormatoHDF5 FormatoArina FormatoEMD FormatoHSPY FormatoEBSD Formato FormatoPeek; do
-            echo "::group::$scheme"
-            xcodebuild -scheme "$scheme" -destination 'generic/platform=iOS Simulator' -quiet build
-            echo "::endgroup::"
-          done
+        run: tools/ipad-build.sh
 
   version:
     name: CHANGELOG version matches the tag
