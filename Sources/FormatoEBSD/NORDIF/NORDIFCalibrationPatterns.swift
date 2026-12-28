@@ -52,7 +52,7 @@ public nonisolated struct NORDIFCalibrationPatterns: Equatable, Sendable {
 
     public var detector: NORDIFSettings.Detector { settings.detector }
 
-    public enum Refusal: Error, Equatable, Sendable {
+    public enum Refusal: Error, Equatable, Sendable, LocalizedError {
         case missingPattern(String)
 
         public var reason: String {
@@ -60,6 +60,8 @@ public nonisolated struct NORDIFCalibrationPatterns: Equatable, Sendable {
             case .missingPattern(let name): "its calibration pattern \(name) is not beside it."
             }
         }
+
+        public var errorDescription: String? { "The file cannot be read: \(reason)" }
     }
 
     /// Reads the settings file and the bitmaps beside it, as `kikuchipy.load("Setting.txt")`.

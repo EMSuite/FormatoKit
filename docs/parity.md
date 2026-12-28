@@ -97,7 +97,9 @@ refused when it is `XPERCHAN` or `OFFSET`; (2) the writer checks `format` before
 process; the kit does not; (4) metadata numbers print as Python floats (a Python int metadata value would print without `.0`); an
 axis scale or offset of exactly 1 or 0 on a spectrum read from a file that has no `XPERCHAN` or `OFFSET` prints as the int RosettaSciIO's
 reader defaults to; (5) the header comment names `creator` (default "FormatoKit"), not RosettaSciIO's version; (6) `General.time` is
-never written (RosettaSciIO tests `"General.item"`, a typo, as RosettaSciIO does; kept).
+never written (RosettaSciIO tests `"General.item"`, a typo, as RosettaSciIO does; kept); (7) a file that ends without `#ENDOFDATA` and with
+fewer points than its `NPOINTS` is refused as cut off, and `MSAReader.read(path:)` refuses a file without a single point; RosettaSciIO reads
+a shorter spectrum and an empty one (`MSAReader.parse` still gives the empty one).
 
 ## Reader options (RosettaSciIO 049e7d70's `file_reader` arguments, for the formats FormatoKit holds)
 
@@ -403,6 +405,28 @@ none), the metadata under `Acquisition_instrument.TEM` in RosettaSciIO's order, 
 | Function | Reference | Test | Tolerance | Notes |
 | --- | --- | --- | --- | --- |
 | `RippleReader.read`, `parseHeader` | `rsciio.ripple.file_reader` 0.16.0 | `RippleReaderTests` on six planted pairs (`tools/ripple/make_fixtures.py`, `ripple-truth.json`): an EDS spectrum image RosettaSciIO wrote, a big-endian float32 EELS one behind an offset, an int32 image stack with CR LF lines, comments and Bruker's `data-Length`, an int64 line scan, a uint8 image, an INCA header | exact (type, shape, sha256 of the data, axes to the bit, metadata and header in order) | Deviations, refused by name where RosettaSciIO reads a broken signal or raises from NumPy: an extent below 1, a negative offset, `record-by dont-care` with a depth above 1, a file of one value, a `.raw` shorter than the header says (checked before any read), a header over 16 MiB. Numbers parse with Swift's `Int` and `Double` (no `_` separators; hexadecimal floats refused). RosettaSciIO's `None` units are FormatoCore's empty units. Not written (RosettaSciIO's `file_writer` is not ported). Not yet checked on a real AZtec or INCA export (FormatoKit#189 stays open for it) |
+
+## Damaged files
+
+What a file gives that was cut off, emptied, never written, or replaced by another under its name. `FormatoDamagedFilesTests` does all of it to
+one file of each format, and `formato-check damage` (`tools/README.md`) to any file. Every error the kit throws has a sentence in
+`localizedDescription`. No such file ends the process or keeps it waiting. Where the kit departs from the Python reader or says more:
+
+| Format | A damaged file | The Python reader |
+|---|---|---|
+| MSA | cut in its data or without data: refused (deviation 7 above) | RosettaSciIO reads what is there |
+| MRC, EDAX `.spc` | a header that states no pixels or no channels: refused | RosettaSciIO returns an empty array |
+| Channel Text File (`.ctf`) | a header without a point below it: refused (`noPoints`) | orix ends in an `IndexError` |
+| JEOL `.pts` | cut in its events: its complete sweeps, and a sentence in `EDSFile.notes` | RosettaSciIO the same, with a warning in its log |
+| NORDIF `.dat` | cut: the patterns that are there, and a note. It has no header, so any bytes are pixels | kikuchipy the same, with a warning |
+| Merlin `.mib` | cut between two frames: the frames that are there; refused with `.appScanXY`, which asks the `.hdr` | RosettaSciIO the same as the first |
+| EDAX `.up1`, hexagonal `.up2` | cut: the patterns that are there, because the header does not say how many there were | kikuchipy the same |
+| `.ang`, `.ctf` | cut in the digits of the last number: read with that number | orix the same |
+
+Bytes overwritten in the middle of a file were tried on every fixture of up to 400 KB, 100 places in each. The readers that do not use libhdf5
+refuse or read all of them. In HDF5 files two faults of libhdf5 2.1.1 itself end the process or never return (EMSuite/FormatoKit#214); with
+`tools/xcframework/patches/hdf5-2.1.1-damaged-files.patch` none of 11,801 damaged HDF5 files does. The libhdf5 the kit ships for macOS is not
+patched yet.
 
 ## Peek (0.10.0)
 

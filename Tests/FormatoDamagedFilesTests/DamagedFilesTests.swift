@@ -1,0 +1,143 @@
+//
+//  DamagedFilesTests.swift
+//  Role: a file of every format, whole and then empty, all zeros, replaced by a line of text, cut at the header's steps and through its
+//        data, and (but for the HDF5 formats) with bytes overwritten: every way the kit can open it must read it or refuse it in
+//        words, never crash, never hang, and never give other data than the whole file without saying so.
+//        `formato-check damage` runs the same on any file, with as many overwritten bytes as asked for.
+//
+//  The HDF5 formats are left out of the overwritten bytes: libhdf5 2.1.1 itself ends the process on a few of them (a link name it frees
+//  twice, a global heap it walks for ever; docs/parity.md, "Damaged files", EMSuite/FormatoKit#214). Cut, empty and wrong HDF5 files are refused.
+//
+
+import Foundation
+import FormatoCore
+import FormatoEBSD
+import FormatoEDS
+import FormatoFileCheck
+import FormatoHDF5
+import FormatoKitTestSupport
+import FormatoMSA
+import Testing
+
+private let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+
+/// One fixture and what is known to read from it when it is damaged, with the reason it may.
+struct DamagedFile: Sendable, CustomTestStringConvertible {
+    let path: String
+    var beside: [String] = []
+    var overwrites = 60
+    /// Findings that are what the file format allows: the way's name and the words of the finding.
+    var allowed: [(way: String, what: String)] = []
+    var testDescription: String { path }
+
+    /// The file and those beside it, inflated where the fixture is gzipped.
+    func subject() throws -> DamageSubject {
+        let url = tests.appendingPathComponent(path)
+        func contents(_ file: URL) throws -> (String, Data) {
+            file.pathExtension == "gz" ? (file.deletingPathExtension().lastPathComponent, try Gunzip.contents(of: file))
+                : (file.lastPathComponent, try Data(contentsOf: file))
+        }
+        let (main, data) = try contents(url)
+        var files = [main: data]
+        for name in beside {
+            let (other, bytes) = try contents(url.deletingLastPathComponent().appendingPathComponent(name))
+            files[other] = bytes
+        }
+        return DamageSubject(main: main, files: files)
+    }
+}
+
+private let cut = "a cut file reads as other data", nothing = "a file with nothing in it reads as data"
+
+private let files: [DamagedFile] = [
+    DamagedFile(path: "FormatoDMTests/Fixtures/gather/detector-10.dm4"),
+    DamagedFile(path: "FormatoDMTests/Fixtures/gather/detector-1.dm3"),
+    DamagedFile(path: "FormatoTIFFTests/Fixtures/app-image/sample-i16-II.tif"),
+    // The acquisition values are the header's alone: a file cut in its pixels still holds them, and a header of zeros holds none.
+    DamagedFile(path: "FormatoMRCTests/Fixtures/image-readers/stack-3.mrc",
+                allowed: [("AcquisitionMetadata.mrc", cut), ("AcquisitionMetadata.mrc", nothing)]),
+    DamagedFile(path: "FormatoMSATests/Fixtures/public/example1_with_seconds.msa"),
+    DamagedFile(path: "FormatoTIATests/Fixtures/public/old/16x16_STEM_BF_DF_acquire_1.ser"),
+    DamagedFile(path: "FormatoRippleTests/Fixtures/ripple-eds-si.rpl", beside: ["ripple-eds-si.raw"]),
+    // The scan is as many whole frames as the file holds unless the .hdr is asked (the app's convention, which refuses), as RosettaSciIO.
+    DamagedFile(path: "FormatoMIBTests/Fixtures/processed12-trigger.mib.gz", beside: ["processed12-trigger.hdr"], allowed: [("MIBReader", cut)]),
+    DamagedFile(path: "FormatoMIBTests/Fixtures/app-U16.mib.gz", beside: ["app-U16.hdr"], overwrites: 20, allowed: [("MIBReader", cut)]),
+    DamagedFile(path: "FormatoEMPADTests/Fixtures/override.xml", beside: ["scan_x3_y2.raw.gz"]),
+    DamagedFile(path: "FormatoEBSDTests/Fixtures/ebsd-edax-binary.up2", overwrites: 20),
+    // A version 1 file states no scan, and a hexagonal one is counted by its length, as kikuchipy reads both.
+    DamagedFile(path: "FormatoEBSDTests/Fixtures/ebsd-edax-binary.up1", overwrites: 20, allowed: [("EDAXBinaryReader", cut)]),
+    DamagedFile(path: "FormatoEBSDTests/Fixtures/sem/oxford/dummy-v4.ebsp"),
+    // The last number of the last line, cut in its digits, is still a number.
+    DamagedFile(path: "FormatoEBSDTests/Fixtures/ebsd-tsl-hex.ang", allowed: [("ANGReader", cut)]),
+    DamagedFile(path: "FormatoEBSDTests/Fixtures/sem/oxford/mtex.ctf", allowed: [("CTFReader", cut)]),
+    DamagedFile(path: "FormatoEDSTests/Fixtures/bundles/fixtures/rsciio/bruker/bruker_nano.spx"),
+    DamagedFile(path: "FormatoEDSTests/Fixtures/bundles/fixtures/rsciio/edax/single_spect.spc"),
+    DamagedFile(path: "FormatoEDSTests/Fixtures/bundles/fixtures/rsciio/edax/line_scan_crop.lsd", overwrites: 20),
+    DamagedFile(path: "FormatoEDSTests/Fixtures/bundles/fixtures/rsciio/bruker/over16bit.bcf", overwrites: 20),
+    // Loaded as signals the map has no place for the note that `EDSReader` gives.
+    DamagedFile(path: "FormatoEDSTests/Fixtures/bundles/fixtures/rsciio/jeol/InvalidFrame/Dummy-Data_0000023.pts", overwrites: 20, allowed: [("load", cut)]),
+    // A NORDIF pattern file has no header: whatever its bytes are, they are pixels. One that is short says so.
+    DamagedFile(path: "FormatoEBSDTests/Fixtures/sem/nordif/Pattern.dat", beside: ["Setting.txt"], overwrites: 20, allowed: [("NORDIF", nothing)]),
+
+    DamagedFile(path: "FormatoHDF5Tests/Fixtures/4d/uint16.h5", overwrites: 0),
+    DamagedFile(path: "FormatoHDF5Tests/Fixtures/bragg/swift-basic.h5", overwrites: 0),
+    DamagedFile(path: "FormatoHSPYTests/Fixtures/reader/eels-spectrum-f32.hspy", overwrites: 0),
+    DamagedFile(path: "FormatoEMDTests/Fixtures/velox-spectrum-image/refuter/stream-lzf.emd", overwrites: 0),
+    DamagedFile(path: "FormatoEBSDTests/Fixtures/ebsd-oxford-map-patterns.h5oina", overwrites: 0),
+]
+
+@Suite struct DamagedFilesTests {
+    @Test(arguments: files) func aDamagedFileIsRefusedInWordsOrSaysWhatIsMissing(_ file: DamagedFile) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("damaged-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let subject = try file.subject()
+        // The whole file reads, so that a refusal below is the damage's.
+        for (name, data) in subject.files { try data.write(to: folder.appendingPathComponent(name)) }
+        #expect(FileCheck.ways(url: folder.appendingPathComponent(subject.main)).contains { if case .read = $0.answer { true } else { false } })
+        let findings = try subject.findings(in: folder, overwrites: file.overwrites, patience: 60)
+            .filter { finding in !file.allowed.contains { finding.way.hasPrefix($0.way) && finding.what == $0.what } }
+        #expect(findings.isEmpty, "\(findings.map(\.description).joined(separator: "\n"))")
+    }
+
+    /// The peak grid's read fails half way: before, the file's own bytes in the cells were freed as pointers, which ended the process.
+    @Test func aBraggGridWithADamagedHeapIsRefused() throws {
+        var bytes = try Data(contentsOf: tests.appendingPathComponent("FormatoHDF5Tests/Fixtures/bragg/swift-basic.h5"))
+        bytes.replaceSubrange(3110..<3114, with: [0, 0, 0, 0x80])
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("damaged-grid-\(UUID().uuidString).h5")
+        try bytes.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let error = #expect(throws: BraggVectorsEMDError.self) { try BraggVectorsEMD.read(path: url.path) }
+        #expect(error?.localizedDescription.contains("peak grid") == true)
+    }
+
+    /// RosettaSciIO reads a cut spectrum as a shorter one. A file that ends without its last line and without all its points is refused;
+    /// one that lacks only the last line reads.
+    @Test func aCutSpectrumIsRefusedAndOneWithoutItsLastLineReads() throws {
+        let whole = try String(contentsOf: tests.appendingPathComponent("FormatoMSATests/Fixtures/public/example1_with_seconds.msa"), encoding: .isoLatin1)
+        let end = try #require(whole.range(of: "#ENDOFDATA"))
+        let points = try MSAReader.parse(bytes: Data(whole.utf8), fileName: "a.msa").signal.data.shape
+        #expect(try MSAReader.parse(bytes: Data(whole[..<end.lowerBound].utf8), fileName: "a.msa").signal.data.shape == points)
+        let breaks = whole[..<end.lowerBound].dropLast().indices.filter { whole[$0].isNewline }
+        let half = breaks[breaks.count - 5]
+        #expect(throws: FormatoReadError.truncated("a.msa")) { try MSAReader.parse(bytes: Data(whole[..<half].utf8), fileName: "a.msa") }
+    }
+
+    /// A JEOL map cut in its events reads its complete sweeps, as RosettaSciIO does, and says how many they are.
+    @Test func aCutJEOLMapSaysHowManySweepsItHolds() throws {
+        let source = tests.appendingPathComponent("FormatoEDSTests/Fixtures/bundles/fixtures/rsciio/jeol/View000_0000006_2.5frames.pts")
+        let whole = try Data(contentsOf: source)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("cut-\(UUID().uuidString).pts")
+        try whole.prefix(whole.count / 2).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let file = try EDSReader.read(url: url)
+        let note = try #require(file.notes.first)
+        #expect(note.contains("complete sweeps of the"))
+    }
+
+    @Test func aMapWithoutPointsIsRefused() throws {
+        let whole = try String(contentsOf: tests.appendingPathComponent("FormatoEBSDTests/Fixtures/sem/oxford/mtex.ctf"), encoding: .utf8)
+        let column = try #require(whole.range(of: "Phase\tX\tY"))
+        #expect(throws: CTFReader.Refusal.noPoints) { try CTFReader.read(text: String(whole[..<column.upperBound])) }
+    }
+}

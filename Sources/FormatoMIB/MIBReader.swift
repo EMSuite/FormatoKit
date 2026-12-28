@@ -4,13 +4,21 @@ import Darwin
 import FormatoCore
 
 /// Typed failures for missing, malformed or unsupported Merlin files.
-public nonisolated enum MIBError: Error, Sendable, Equatable {
+public nonisolated enum MIBError: Error, Sendable, Equatable, LocalizedError {
     /// A file could not be opened or mapped.
     case cannotOpen(String)
     /// Invalid header, dimensions, companion metadata or file length.
     case malformed(String)
     /// An encoding or layout the pinned readers do not support.
     case unsupported(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .cannotOpen(let name): "The Merlin file \(formatoDisplayFileName(name)) could not be opened."
+        case .malformed(let what): "The Merlin file is damaged or incomplete: \(what)."
+        case .unsupported(let what): "The Merlin file is of a kind that is not read: \(what.hasSuffix(".") ? String(what.dropLast()) : what)."
+        }
+    }
 }
 
 /// Which pinned reader's scan shape, orientation and output type to use.

@@ -62,7 +62,7 @@ public nonisolated enum TIFFAppImage {
     }
 
     /// Why a TIFF is not read. Each names what the file holds, so the refusal is specific.
-    public enum Refusal: Error, Equatable, Sendable {
+    public enum Refusal: Error, Equatable, Sendable, LocalizedError {
         case notTIFF
         case truncated
         case multiPage
@@ -84,6 +84,8 @@ public nonisolated enum TIFFAppImage {
             case .sampleFormat(let what): "its pixel layout is not read (\(what))."
             }
         }
+
+        public var errorDescription: String? { "The file cannot be read: \(reason)" }
     }
 
     /// The notes a reading can attach, worded once.

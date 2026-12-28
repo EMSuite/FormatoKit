@@ -177,12 +177,17 @@ private nonisolated func strptimeDate(_ text: String) -> String? {
 // MARK: reader
 
 public nonisolated enum MSAReader {
-    /// RosettaSciIO's `file_reader(filename, encoding=...)`.
+    /// RosettaSciIO's `file_reader(filename, encoding=...)`. A file without a single point (an empty one, or another text file under
+    /// this name) is refused here; RosettaSciIO, and `parse`, give it as an empty spectrum.
     public static func read(path: String, encoding: MSAEncoding = .latin1) throws -> MSASpectrum {
         guard let bytes = FileManager.default.contents(atPath: path) else {
             throw FormatoReadError.cannotOpen(formatoDisplayFileName(path), "the file cannot be read")
         }
-        return try parse(bytes: bytes, fileName: path, encoding: encoding)
+        let spectrum = try parse(bytes: bytes, fileName: path, encoding: encoding)
+        guard spectrum.signal.data.shape != [0] else {
+            throw FormatoReadError.unsupported("\(formatoDisplayFileName(path)) holds no spectrum: no data line follows a #SPECTRUM line.")
+        }
+        return spectrum
     }
 
     /// RosettaSciIO's `parse_msa_string` on the decoded text of `bytes`; `fileName` gives `General.original_filename`.
@@ -197,7 +202,7 @@ public nonisolated enum MSAReader {
             values[key] = .some(value)
         }
         var y: [Double] = []
-        var dataSection = false
+        var dataSection = false, ended = false
         // One reused token list and number buffer: a data line allocates nothing of its own.
         var tokens: [Range<Int>] = []
         var buffer = [CChar](repeating: 0, count: 64)
@@ -236,7 +241,9 @@ public nonisolated enum MSAReader {
                     } else {
                         dataSection = true
                     }
-                } else if first != "#" {
+                } else if first == "#" {
+                    if text[start..<stop].starts(with: "#ENDOFDATA".unicodeScalars) { ended = true }
+                } else {
                     // `line.replace(",", " ").strip().split()`: token ranges, converted one by one (a plain decimal through strtod,
                     // anything else through the Python float rules). The line's "\n" is a space, so it ends no token here.
                     tokens.removeAll(keepingCapacity: true)
@@ -327,6 +334,12 @@ public nonisolated enum MSAReader {
                 mapped.append((path, parameterValue!, "#" + key))
                 if let units { mapped.append((path + "_units", .text(units), "#" + key)) }
             }
+        }
+
+        // A spectrum cut off on its way here reads as a shorter one in RosettaSciIO. The header says how many points
+        // there were, and the last line says that they are all there: a file that lacks both is refused.
+        if !ended, case .some(.some(.number(let points))) = values["NPOINTS"], Double(y.count) < points {
+            throw FormatoReadError.truncated(name)
         }
 
         func text(_ key: String) -> String? {

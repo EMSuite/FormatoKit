@@ -274,10 +274,15 @@ package nonisolated final class BrukerSFS {
             stream.pointee.src_size = src.count
             var status = COMPRESSION_STATUS_OK
             repeat {
+                let left = stream.pointee.src_size
                 stream.pointee.dst_ptr = buffer
                 stream.pointee.dst_size = capacity
                 status = compression_stream_process(stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
                 guard status != COMPRESSION_STATUS_ERROR else { throw EDSReadError(.damaged, "A compressed block of \(name) is damaged.") }
+                // A block cut before its end: the decoder waits for bytes that never come.
+                guard status == COMPRESSION_STATUS_END || stream.pointee.src_size < left || stream.pointee.dst_size < capacity else {
+                    throw EDSReadError(.damaged, "A compressed block of \(name) ends before its data does.")
+                }
                 out.append(contentsOf: UnsafeBufferPointer(start: buffer, count: capacity - stream.pointee.dst_size))
                 guard out.count <= Self.largestRead else {
                     throw EDSReadError(.size, "A compressed block of \(name) inflates past 256 MB, far more than a Bruker block holds.")

@@ -1,0 +1,34 @@
+--- a/src/H5Gent.c
++++ b/src/H5Gent.c
+@@ -410,10 +410,10 @@
+ 
+ done:
+     if (ret_value < 0) {
+-        if (lnk->name)
+-            H5MM_xfree(lnk->name);
++        /* The caller's link table still holds this link and frees it again */
++        lnk->name = (char *)H5MM_xfree(lnk->name);
+         if (ent->type == H5G_CACHED_SLINK && dup_soft)
+-            H5MM_xfree(lnk->u.soft.name);
++            lnk->u.soft.name = (char *)H5MM_xfree(lnk->u.soft.name);
+     }
+ 
+     FUNC_LEAVE_NOAPI(ret_value)
+--- a/src/H5HGcache.c
++++ b/src/H5HGcache.c
+@@ -354,9 +354,14 @@
+                 if (idx > max_idx)
+                     max_idx = idx;
+             }
+-            else
++            else {
+                 need = heap->obj[idx].size;
+ 
++                /* The free space object includes its own header: a smaller one would never move p on */
++                if (need < H5HG_SIZEOF_OBJHDR(f))
++                    HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, NULL, "free space object is smaller than its header");
++            }
++
+             /* Make sure the extra padding doesn't cause us to overrun
+              * the buffer
+              */

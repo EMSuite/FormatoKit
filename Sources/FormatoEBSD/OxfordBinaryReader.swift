@@ -28,7 +28,7 @@ import Foundation
 import FormatoCore
 
 public nonisolated enum OxfordBinaryReader {
-    public enum Refusal: Error, Equatable, Sendable {
+    public enum Refusal: Error, Equatable, Sendable, LocalizedError {
         case tooShort
         case version(Int64)
         case noPatternTable
@@ -54,6 +54,8 @@ public nonisolated enum OxfordBinaryReader {
             case .mapShape(let r, let c, let n): "its beam positions span a \(r) x \(c) map but it holds \(n) patterns."
             }
         }
+
+        public var errorDescription: String? { "The file cannot be read: \(reason)" }
     }
 
     /// kikuchipy's `original_metadata` of the file: per pattern in map order, the record it came from, its 1D id in the map, and
