@@ -623,7 +623,7 @@ public nonisolated enum DM4Experiment {
         while c0 < nch {
             try FormatoCancellation.check(FormatoCancellation.task)   // one ask per block of channels (#106)
             let b = min(block, nch - c0)
-            let raw = try source.fetch(object.dataOffset + c0 * planeBytes, b * planeBytes)
+            let raw = try source.fetchData(object.dataOffset + c0 * planeBytes, b * planeBytes)
             raw.withUnsafeBytes { p in
                 switch object.dataType {
                 case 11: bad = scatterEDS(p, UInt32.self, b, np, nch, c0, &out) { UInt32(exactly: $0) } || bad
@@ -709,7 +709,7 @@ public nonisolated enum DM4Experiment {
         while c0 < nch {
             try FormatoCancellation.check(FormatoCancellation.task)   // one ask per block of channels (#106)
             let b = min(block, nch - c0)
-            let raw = try source.fetch(object.dataOffset + c0 * planeBytes, b * planeBytes)
+            let raw = try source.fetchData(object.dataOffset + c0 * planeBytes, b * planeBytes)
             try raw.withUnsafeBytes { p in
                 switch object.dataType {
                 case 2:  scatterEELS(p, Float.self, b, np, nch, c0, &out) { $0 }
