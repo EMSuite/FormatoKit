@@ -91,7 +91,9 @@ regenerated: `tools/step-1` is `dm-velox-pins` (and `units` for `pint_factors.py
 tools/test.sh                   # the gate: swift test -c release, warning-checked
 tools/consumer-check/run.sh     # separate packages that compile and run against the public API only
 tools/build-docs.sh             # the DocC site
-tools/xcframework/build.sh      # the libhdf5 xcframeworks
+tools/xcframework/build.sh      # the macOS libhdf5 xcframeworks (from the vendored dylibs)
+tools/xcframework/build-ios.sh  # Frameworks/FormatoLibHDF5iOS.xcframework, libhdf5 for iPad (from source; needs CMake)
+tools/hdf5-ios/digest.py        # h5py's side of FileDigestTests: one file's values on the Mac, on the iPad and in h5py
 ```
 
 ## Benchmarks
