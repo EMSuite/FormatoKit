@@ -501,7 +501,7 @@ public nonisolated struct VeloxEMDReader: Sendable {
             let head = streams[0]
             let metadata = try VeloxMetadata.parse(jsonData: file.readMetadataJSON(group: head.group, column: 0))
             guard let settingsText = file.readString(head.group + "/AcquisitionSettings"),
-                  let settings = try JSONSerialization.jsonObject(with: Data(settingsText.utf8)) as? [String: Any],
+                  let settings = (try? JSONSerialization.jsonObject(with: Data(settingsText.utf8))) as? [String: Any],
                   let channels = jsonInt(settings["bincount"]), channels > 0 else {
                 throw VeloxEMDError.missingMetadata("AcquisitionSettings.bincount")
             }

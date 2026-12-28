@@ -42,8 +42,10 @@ names it. A regenerated fixture that changes is its own commit, with the reason 
 | Folder | Scripts | What it writes or pins |
 |---|---|---|
 | `acq-metadata` | `generate.py`, `no_unit.py`, `rsciio_oracle.py`, `harness.swift` | acquisition metadata of DM4, MRC, TIFF and Velox files: RosettaSciIO's mapping and the first consumer's readers |
+| `bmp` | `generate.py` | Windows bitmaps of every layout read, and Pillow's pixels of each |
 | `bragg-writer` | `generate.py`, `check.py`, `structure.py` | py4DSTEM BraggVectors (EMD 1.0) files and the check of the Swift-written ones |
 | `dm-scan` | `pins.py` | RosettaSciIO's scan axes of the committed DM fixtures |
+| `dm-stacks-lines` | `generate.py` | image stacks, EELS line scans and lone spectra in one planted DM4 file, and RosettaSciIO 0.16.0's reading of each |
 | `dm-velox-pins` | `pins.py`, `owner-check.sh` | RosettaSciIO's reading of every public DM and Velox test file (`dm-velox-pins.json`) and its unit conversions (`units-pins.json`); see its README |
 | `dm4-gather` | `generate.py`, `make_dm3.py` | synthetic 4D DM4 and DM3 files and their byte and axis pins |
 | `eels-reader` | `make_planted.py`, `truth.py` | the planted and refused EELS DM4 files and RosettaSciIO's truth for them (from SpectroKit 0.3.0) |
@@ -67,6 +69,7 @@ names it. A regenerated fixture that changes is its own commit, with the reason 
 | `tia` | `pins.py`, `emi-pins.py` | RosettaSciIO's reading of its public TIA .ser test files (`pins.py` copies them and the .emi files; `RSCIIO_CLONE` names another clone); HyperSpy 2.5.0 loading the .emi files (`emi-pins.py`, run with `References/hspy-venv`) |
 | `png` | `generate.py`, `check.py`, `oracle.sh` | the PNG input, the check of the Swift-written PNGs, the first consumer's text-chunk insertion |
 | `shaped-tiff` | `pins.py` | tifffile-written TIFFs with the shaped description and RosettaSciIO's reading |
+| `tiff-layouts` | `generate.py` | tiled, Deflate and PackBits TIFFs with tifffile's pixels, and ImageJ scale lines with RosettaSciIO's axes |
 | `tiff-pins` | `make_planted.py`, `pins.py`, `owner-check.sh` | the planted TIFFs and RosettaSciIO's and tifffile's reading of every public and planted TIFF (`tiff-pins.json`); see its README |
 | `units` | `pint_factors.py` | `Sources/FormatoCore/FormatoUnitsFactors.swift`, Pint's SI-prefix factors |
 | `velox-axis-order` | `pin_axis_order.py` | RosettaSciIO's energy axis for the planted axis-order stream file |
@@ -81,6 +84,9 @@ names it. A regenerated fixture that changes is its own commit, with the reason 
 | `velox-tiny` | `make-tiny-fixture.py` | the tiny Velox files `VeloxEMDReaderTests` embeds (from mac4DSTEM) |
 | `velox-titles` | `make_velox_titles.py`, `pins.py`, `refuter_pins.py` | the planted Velox title files, RosettaSciIO's reading of them and of the title review files |
 
+`real-files/pins.py` pins what RosettaSciIO 0.16.0 and Pillow make of every DM, TIFF, Ripple and BMP file in a folder outside the
+repository; `FORMATO_REAL_FILES=<folder> swift test -c release --filter RealFiles` compares the kit with it. `sources.tsv` lists 31
+public files with their licences (`pins.py --download <folder>`).
 `owner-check.sh` scripts read the owner's own data from `$MACEM_DATA` into `.build/`, never into the repository.
 
 ### Former names
@@ -100,6 +106,23 @@ tools/xcframework/build.sh      # the macOS libhdf5 xcframeworks (from the vendo
 tools/xcframework/build-ios.sh  # Frameworks/FormatoLibHDF5iOS.xcframework, libhdf5 for iPad (from source; needs CMake)
 tools/hdf5-ios/digest.py        # h5py's side of FileDigestTests: one file's values on the Mac, on the iPad and in h5py
 ```
+
+## Damaged and very large files
+
+```sh
+swift build -c release --product formato-check
+.build/release/formato-check read <file>...                                 # every way the kit can open it: read, or refused with its words
+.build/release/formato-check damage 100 0 <file> [<name of a file beside it>...]   # cut, empty, wrong, and 100 places with bytes overwritten
+.build/release/formato-check scan <file>...                                 # every pixel of a generated scan against its formula
+```
+
+`tools/file-check` holds the code, which `FormatoDamagedFilesTests` runs on one fixture of nearly every format. `damage` names each case before it
+runs it: after a crash, the number of the last one instead of the 0 goes on behind it. `scan` reads a scan of any size in the memory of
+one block; the formula is at the top of `ScanCheck.swift`.
+
+`tools/xcframework/patches/hdf5-2.1.1-damaged-files.patch` mends two faults of libhdf5 2.1.1 that a damaged file meets (EMSuite/FormatoKit#214): a
+link name freed twice, which ends the process, and a global heap that is walked for ever. Apply it with `patch -p1` in the source folder. The
+libhdf5 the kit ships is not built with it yet.
 
 ## Benchmarks
 
