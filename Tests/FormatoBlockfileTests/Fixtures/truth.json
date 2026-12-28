@@ -1,0 +1,117 @@
+{
+ "rosettasciio": "0.16.0",
+ "files": {
+  "scan": {
+   "dtype": "uint8",
+   "shape": [
+    3,
+    4,
+    6,
+    6
+   ],
+   "sha256": "d91192e3375a09498aef644a50f97a28867037e046868635fc115f2b2bcbfa20",
+   "axes": [
+    {
+     "name": "y",
+     "size": 3,
+     "scale": 2.5,
+     "units": "nm",
+     "navigate": true
+    },
+    {
+     "name": "x",
+     "size": 4,
+     "scale": 4.0,
+     "units": "nm",
+     "navigate": true
+    },
+    {
+     "name": "dy",
+     "size": 6,
+     "scale": 0.0125,
+     "units": "cm",
+     "navigate": false
+    },
+    {
+     "name": "dx",
+     "size": 6,
+     "scale": 0.0125,
+     "units": "cm",
+     "navigate": false
+    }
+   ],
+   "metadata": {
+    "General.original_filename": "scan.blo",
+    "General.date": "2024-04-30",
+    "General.time": "16:41:55.000003",
+    "General.time_zone": "UTC",
+    "General.notes": "CL150mm,precession 0.8°",
+    "Signal.signal_type": "diffraction",
+    "Acquisition_instrument.TEM.beam_energy": 200.0,
+    "Acquisition_instrument.TEM.camera_length": 0.15,
+    "Acquisition_instrument.TEM.rotation": 90.5
+   }
+  },
+  "short": {
+   "dtype": "uint8",
+   "shape": [
+    3,
+    4,
+    6,
+    6
+   ],
+   "sha256": "fecc09895dbc760ab78fc74ddc81d483f2ed13e720495aa3c25125212f7632d3",
+   "axes": [
+    {
+     "name": "y",
+     "size": 3,
+     "scale": 2.5,
+     "units": "nm",
+     "navigate": true
+    },
+    {
+     "name": "x",
+     "size": 4,
+     "scale": 4.0,
+     "units": "nm",
+     "navigate": true
+    },
+    {
+     "name": "dy",
+     "size": 6,
+     "scale": 0.0125,
+     "units": "cm",
+     "navigate": false
+    },
+    {
+     "name": "dx",
+     "size": 6,
+     "scale": 0.0125,
+     "units": "cm",
+     "navigate": false
+    }
+   ],
+   "metadata": {
+    "General.original_filename": "short.blo",
+    "General.date": "2024-04-30",
+    "General.time": "16:41:55.000003",
+    "General.time_zone": "UTC",
+    "General.notes": "CL150mm,precession 0.8°",
+    "Signal.signal_type": "diffraction",
+    "Acquisition_instrument.TEM.beam_energy": 200.0,
+    "Acquisition_instrument.TEM.camera_length": 0.15,
+    "Acquisition_instrument.TEM.rotation": 90.5
+   }
+  },
+  "deep": {
+   "dtype": "uint16",
+   "shape": [
+    2,
+    3,
+    4,
+    4
+   ],
+   "sha256": "548049399c755f78bcf38ff65bc24029680a9ed979face6ef719157d0fa06543"
+  }
+ }
+}
