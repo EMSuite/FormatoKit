@@ -109,7 +109,9 @@ package nonisolated enum FileCheck {
         case "dat":
             way("NORDIFOpening") { try patterns(NORDIFOpening.open(url: url)) }
             way("NORDIFScan") { ["\(try NORDIFScan.read(patternFile: path).patterns.count)"] }
-        case "bmp": way("NORDIFBitmap") { try [digest(NORDIFBitmap.read(path: path).pixels)] }
+        case "bmp":
+            way("NORDIFBitmap") { try [digest(NORDIFBitmap.read(path: path).pixels)] }
+            way("BMPImage") { try [describe(BMPImage.readStored(path: path, colour: .brightestChannel).pixels)] }
         case "txt": way("NORDIFSettings") { ["\(try NORDIFSettings.read(path: path))"] }
         case "ang":
             way("ANGReader") {

@@ -59,6 +59,17 @@ struct BMPImageTests {
         #expect(refusal(try patched("greys-in-a-table-of-4", [70: [4]])) == .sampleFormat("a pixel names colour 4 of a table of 4"))
     }
 
+    /// What an app shows is `localizedDescription`: a sentence, not a number.
+    @Test func everyRefusalIsASentence() {
+        for (refusal, words) in [(BMPImage.Refusal.notBMP, "it is not a BMP file."), (.truncated, "the file ends before its image does."),
+                                 (.compressed(scheme: 1), "its pixels are compressed (scheme 1); only an uncompressed BMP is read."),
+                                 (.unequalChannels(row: 1, column: 2), "it is a colour image (row 1, column 2 differs between red, green and blue); "
+                                     + "only a grey picture is read."),
+                                 (.sampleFormat("16 bits per pixel"), "its pixel layout is not read (16 bits per pixel).")] {
+            #expect((refusal as any Error).localizedDescription == "The file cannot be read: " + words)
+        }
+    }
+
     /// Sizes that no file holds: refused before anything is allocated.
     @Test func aSizeTheFileDoesNotHoldIsRefused() throws {
         let largest: [UInt8] = [0xFF, 0xFF, 0xFF, 0x7F], smallest: [UInt8] = [0, 0, 0, 0x80]
