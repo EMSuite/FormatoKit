@@ -24,7 +24,7 @@ public enum DM4Error: LocalizedError {
         case .notLittleEndian: return "This DM file is big-endian (Mac-authored); only little-endian DM files are supported."
         case .noDatacube: return "No 4D (or scan-shaped 3D) datacube was found in this DM file."
         case .unsupportedDataType(let t): return "Unsupported DM image data type \(t)."
-        case .truncated: return "The DM file ended unexpectedly while parsing."
+        case .truncated: return "The DM file is not complete: it ends before the data its header states. Copy it again from where it was saved."
         case .volumeGone(let name):
             return "\(name) is no longer reachable: its disk was disconnected. Reconnect it and reopen."
         }

@@ -143,7 +143,10 @@ public nonisolated struct MIBReader: Sendable {
             let x: Int, y: Int
             if fields["ScanX"] != nil || fields["ScanY"] != nil {
                 x = try positive("ScanX"); y = try positive("ScanY")
-                guard try product([x,y]) == frames else { throw MIBError.malformed("ScanX/ScanY do not match file") }
+                let stated = try product([x, y])
+                guard stated == frames else {
+                    throw MIBError.malformed("the .hdr states \(x) x \(y) = \(stated) frames, the file holds \(frames)")
+                }
             } else {
                 // Merlin's own header has no ScanX/ScanY: with one trigger per scan row, Frames per Trigger is the row length and
                 // Frames in Acquisition the whole scan (RosettaSciIO's rule, its `navigation_shape` inference). The frames on disk must

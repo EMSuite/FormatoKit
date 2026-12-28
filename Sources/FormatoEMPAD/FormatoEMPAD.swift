@@ -14,7 +14,7 @@ public nonisolated enum EMPADError: Error, Sendable, Equatable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .cannotOpen(let name): "The EMPAD file \(formatoDisplayFileName(name)) could not be opened."
+        case .cannotOpen(let name): "The EMPAD file \(formatoDisplayFileName(name)) is missing or could not be opened."
         case .invalidXML(let what): "The EMPAD scan is not described as it must be: \(what)."
         case .rawSizeMismatch(let expected, let actual):
             "The EMPAD .raw file holds \(actual) bytes where its scan needs \(expected): it is \(actual < expected ? "cut off" : "not the file of this scan")."

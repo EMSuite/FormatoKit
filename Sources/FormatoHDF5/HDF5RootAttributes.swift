@@ -226,7 +226,9 @@ public nonisolated enum HDF5RootAttributes {
         if probe >= 0 { _ = Darwin.close(probe) }
         if code == EPERM || code == EACCES { throw HDF5FileError.notPermitted(String(cString: strerror(code))) }
         let file = url.path.withCString { h5.h5fopen($0, 0x0000, 0) }
-        guard file >= 0 else { throw HDF5FileError.cannotOpen(errorStack(h5) ?? "HDF5 gave no reason") }
+        guard file >= 0 else {
+            throw HDF5FileError.cannotOpen(HDF5Unopenable.reason(path: url.path) ?? errorStack(h5) ?? "HDF5 gave no reason")
+        }
         return file
     }
 
