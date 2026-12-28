@@ -59,9 +59,9 @@ public nonisolated struct ArinaReader: Sendable {
     public enum ScanSource: Sendable, Equatable {
         /// The detector stored the scan's rows and columns.
         case detector
-        /// Taken from the detector's triggers, as one per scan line with the images after each: as many lines as were begun, because more
-        /// triggers can have been planned than the scan has lines. The file does not say what the triggers were for: they can also be
-        /// repeats of one position, or whole scans.
+        /// Taken from the detector's triggers, as one per scan line with the images after each: as many lines as the files state
+        /// patterns for, because more triggers can have been planned than the scan has lines. The file does not say what the triggers
+        /// were for: they can also be repeats of one position, or whole scans.
         case triggers
         /// Assumed square, as RosettaSciIO does: right for a square scan only.
         case assumedSquare
@@ -119,24 +119,25 @@ public nonisolated struct ArinaReader: Sendable {
         let sets = try ArinaReader.dataSets(master)
         guard !sets.isEmpty else { throw ArinaError.notAMaster(name) }
         // Every missing file is named at once, before any is opened.
-        var sources: [(url: URL, path: String)] = [], missing: [String] = []
+        var sources: [(url: URL, path: String)] = [], missing: [String] = [], isBeginning = true
         for set in sets {
             guard let link = try master.externalLink(ArinaReader.dataGroup + "/" + set) else {
+                isBeginning = isBeginning && missing.isEmpty
                 sources.append((url, ArinaReader.dataGroup + "/" + set))
                 continue
             }
             guard !link.file.contains("/") else { throw ArinaError.malformed("\(set) points to \(link.file), outside the scan's folder") }
             let file = url.deletingLastPathComponent().appendingPathComponent(link.file)
-            if !FileManager.default.fileExists(atPath: file.path) { missing.append(link.file) }
-            sources.append((file, link.object))
+            if FileManager.default.fileExists(atPath: file.path) {
+                // Only the last files may be missing: what is left is the scan's beginning.
+                isBeginning = isBeginning && missing.isEmpty
+                sources.append((file, link.object))
+            } else {
+                missing.append(link.file)
+            }
         }
         missingFiles = missing
-        // Only the last ones: what is left is the scan's beginning.
-        let there = sources.prefix { FileManager.default.fileExists(atPath: $0.url.path) }
-        guard missing.isEmpty || opensWithoutLastFiles && !there.isEmpty && there.count + missing.count == sources.count else {
-            throw ArinaError.missingDataFiles(missing)
-        }
-        sources = Array(there)
+        guard missing.isEmpty || opensWithoutLastFiles && isBeginning && !sources.isEmpty else { throw ArinaError.missingDataFiles(missing) }
         let stacks = try ArinaStacks(sources)
         guard let first = stacks.all.first, first.shape.count == 3, first.shape[1] > 0, first.shape[2] > 0 else {
             throw ArinaError.malformed("\(sets[0]) is not a stack of patterns")
@@ -293,7 +294,8 @@ package nonisolated final class ArinaStacks: @unchecked Sendable {
     package init(_ sources: [(url: URL, path: String)]) throws {
         var all: [Stack] = []
         for (index, source) in sources.enumerated() {
-            let reader = try HDF5SlabReader(url: source.url, path: source.path)
+            // The detector stores a pattern per chunk; up to 32 files are open.
+            let reader = try HDF5SlabReader(url: source.url, path: source.path, keepsChunks: false)
             all.append(Stack(url: source.url, path: source.path, shape: reader.shape, dataType: reader.dataType,
                              written: reader.writtenFrames(), compression: reader.frameCompression(), isInItsFile: reader.isInOpenedFile))
             if index < ArinaStacks.mostOpen { open.append((index, reader)) }
@@ -307,7 +309,7 @@ package nonisolated final class ArinaStacks: @unchecked Sendable {
                 open.append(open.remove(at: at))
                 return open[open.count - 1].reader
             }
-            let reader = try HDF5SlabReader(url: all[index].url, path: all[index].path)
+            let reader = try HDF5SlabReader(url: all[index].url, path: all[index].path, keepsChunks: false)
             guard reader.shape == all[index].shape, reader.dataType == all[index].dataType, reader.frameCompression() == all[index].compression,
                   reader.isInOpenedFile else {
                 throw ArinaError.malformed("\(all[index].url.lastPathComponent) changed while it was in use")
