@@ -5,8 +5,8 @@
 //        a square scan when no shape is known, counts stored as uint32 read as uint16, and the scan step from the companion
 //        `<name>.h5`'s "STEM Metadata". The compressed chunks decode in FormatoHDF5 (LZ4Filters.swift).
 //        BEYOND THE REFERENCE: the scan shape the detector stored (`entry/instrument/scanning`, newer firmware), also when the scan
-//        was stopped and the files hold fewer patterns (the rest are zeros), or a trigger per scan line (`ntrigger` x `nimages`), the
-//        beam energy, the date and the pixel mask.
+//        was stopped and the files hold fewer patterns (the rest are zeros), else a trigger per scan line (`ntrigger` x `nimages`),
+//        the beam energy, the date and the pixel mask.
 //        DEVIATIONS: uint32 counts stay uint32 when the detector's saturation value does not fit uint16 (or is not stated), where
 //        RosettaSciIO's cast wraps them; the axes are named slow scan first (y, x, qy, qx), the order the frames are stored in; a
 //        link to a data file outside the master's folder is refused.
@@ -53,8 +53,11 @@ public nonisolated enum ArinaError: Error, Sendable, Equatable, LocalizedError {
 public nonisolated struct ArinaReader: Sendable {
     /// How the scan shape was found.
     public enum ScanSource: Sendable, Equatable {
-        /// The detector stored it: its scan, or a trigger per scan line and the images after each.
+        /// The detector stored the scan's rows and columns.
         case detector
+        /// Taken from the detector's triggers, as one per scan line with the images after each. The file does not say what the triggers
+        /// were for: they can also be repeats of one position, or whole scans.
+        case triggers
         /// Assumed square, as RosettaSciIO does: right for a square scan only.
         case assumedSquare
         case given
@@ -64,7 +67,9 @@ public nonisolated struct ArinaReader: Sendable {
     public let signal: FormatoLazySignal
     public let scanSource: ScanSource
     /// The patterns recorded before the scan ended: the ones written to the files, not the length the files state, which can be the
-    /// whole scan's from the start. Fewer than the scan has positions when it was stopped: the rest read as zeros.
+    /// whole scan's from the start. Fewer than the scan has positions when it was stopped: the rest read as zeros. The patterns
+    /// are taken to be written in order, one chunk each, as the detector does: after a gap, or with several to a chunk, the
+    /// number is not exact.
     public let storedPatterns: Int
     /// The pixels the detector's mask marks as dead or unreliable, as row times columns plus column, in order; empty when the
     /// file has no mask. The patterns are given as stored: a detector that did not apply its mask leaves the largest value of
@@ -95,7 +100,7 @@ public nonisolated struct ArinaReader: Sendable {
     /// - Parameters:
     ///   - path: The `_master.h5` file.
     ///   - scanShape: Rows and columns of the scan, for a file that does not state them and is not square. With more positions than
-    ///     there are patterns it is a scan that was stopped.
+    ///     there are patterns it is a scan that was stopped, and refused when the detector stored another shape.
     public init(path: String, scanShape: (rows: Int, columns: Int)? = nil) throws {
         let url = URL(fileURLWithPath: path)
         let name = formatoDisplayFileName(path)
@@ -147,22 +152,28 @@ public nonisolated struct ArinaReader: Sendable {
         }
         func positions(_ path: String) -> Int? { number(path).flatMap(Int.init(exactly:)).flatMap { $0 > 0 ? $0 : nil } }
         let specific = ArinaReader.detector + "/detectorSpecific"
+        /// `shape` when it has a position for every pattern: exactly as many, or more.
+        func holdingAll(_ shape: (rows: Int, columns: Int), exactly: Bool = false) throws -> (rows: Int, columns: Int) {
+            let (all, overflow) = shape.rows.multipliedReportingOverflow(by: shape.columns)
+            guard shape.rows > 0, shape.columns > 0, !overflow, all == patterns || all > patterns && !exactly else {
+                throw ArinaError.scanMismatch(rows: shape.rows, columns: shape.columns, patterns: patterns)
+            }
+            return shape
+        }
+        var stored: (rows: Int, columns: Int)?
+        if let rows = positions("/entry/instrument/scanning/n_slow"), let columns = positions("/entry/instrument/scanning/n_fast") {
+            stored = (rows, columns)
+        }
         let scan: (rows: Int, columns: Int)
         let side = Int(Double(patterns).squareRoot().rounded())
         if let scanShape {
-            let (all, overflow) = scanShape.rows.multipliedReportingOverflow(by: scanShape.columns)
-            guard scanShape.rows > 0, scanShape.columns > 0, !overflow, all >= patterns else {
-                throw ArinaError.scanMismatch(rows: scanShape.rows, columns: scanShape.columns, patterns: patterns)
-            }
-            (scan, scanSource) = (scanShape, .given)
-        } else if let rows = positions("/entry/instrument/scanning/n_slow"), let columns = positions("/entry/instrument/scanning/n_fast") {
-            let (all, overflow) = rows.multipliedReportingOverflow(by: columns)
-            guard !overflow, all >= patterns else { throw ArinaError.scanMismatch(rows: rows, columns: columns, patterns: patterns) }
-            (scan, scanSource) = ((rows, columns), .detector)
+            (scan, scanSource) = (try holdingAll(scanShape, exactly: stored.map { $0 != scanShape } ?? false), .given)
+        } else if let stored {
+            (scan, scanSource) = (try holdingAll(stored), .detector)
         } else if let lines = positions(specific + "/ntrigger"), let images = positions(specific + "/nimages"), lines > 1, images > 1,
-                  lines.multipliedReportingOverflow(by: images) == (patterns, false) {
-            // One trigger per scan line and a series of images after each; a trigger per pattern says nothing about the lines.
-            (scan, scanSource) = ((lines, images), .detector)
+                  patterns > images, let shape = try? holdingAll((lines, images)) {
+            // More than one series was recorded: with a trigger per pattern, or with one series, the triggers name no line.
+            (scan, scanSource) = (shape, .triggers)
         } else if side.multipliedReportingOverflow(by: side) == (patterns, false) {
             (scan, scanSource) = ((side, side), .assumedSquare)
         } else {

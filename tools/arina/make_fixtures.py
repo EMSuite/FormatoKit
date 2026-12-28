@@ -12,6 +12,8 @@
 #   strong   2 x 2 scan, uint32 with a saturation value above 65535, counts to match and a masked pixel: RosettaSciIO wraps them, the
 #            kit keeps them
 #   lines    the patterns of `wide` recorded with two triggers of six images each, no scan shape stored: 2 x 6
+#   halted   the nine patterns of `square` as the start of four triggers of six images: 4 x 6, stopped in its second line
+#   series   the same nine as the first of ten triggers of nine images: no line is named, a square
 #   stopped  3 x 3 scan of which 5 patterns were written, one of them uncompressed (its filter mask set): the rest read as zeros
 #   plain    2 x 2 scan, uint32 without compression, narrowed to uint16: a data file without chunks, and one with a chunk per pattern
 #   odd      5 patterns without a scan shape: refused until one is given
@@ -104,6 +106,8 @@ strong = patterns(4, 16, 16, 100000, np.uint32)
 strong[:, 5, 6] = 0xFFFFFFFF
 write("strong", strong, [0, 4], bitshuffle, 1 << 20, mask=(strong[0] == 0xFFFFFFFF).astype(np.uint32))
 write_master("lines", ["wide_data_000001.h5", "wide_data_000002.h5"], 16656, 12, images=6)
+write_master("halted", ["square_data_000001.h5"], 930, 24, images=6)
+write_master("series", ["square_data_000001.h5"], 930, 90, images=9)
 write("odd", patterns(5, 8, 8, 100, np.uint16), [0, 5], bitshuffle, 930)
 write("zstd", patterns(4, 16, 16, 900, np.uint16), [0, 4], hdf5plugin.Bitshuffle(cname="zstd"), 930)
 plain = patterns(4, 16, 16, 900, np.uint32)
