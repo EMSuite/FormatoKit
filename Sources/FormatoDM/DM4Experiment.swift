@@ -352,7 +352,7 @@ public nonisolated enum DM4Experiment {
 
     /// The most bytes the counts of a spectrum image take unless the caller says otherwise: a quarter of the physical memory (a
     /// Mac panicked once reading a file bigger than its memory). An app on an iPad gets less than the machine has, so it passes
-    /// its own limit.
+    /// its own limit. While it reads, one block of 32 channels as stored in the file comes on top.
     public static var defaultMemoryLimit: Int { Int(clamping: ProcessInfo.processInfo.physicalMemory / 4) }
 
     /// Decodes the EDS spectrum image `index` (one-based) of the file at `path`. Its counts take 4 bytes each, at most
@@ -566,12 +566,20 @@ public nonisolated enum DM4Experiment {
         return (width, height, size, xAxis, yAxis)
     }
 
-    /// Refuses, before it is attempted, a spectrum image whose `values` of 4 bytes take more than `memoryLimit`, and names both.
+    /// Refuses, before it is attempted, a spectrum image whose `values` of 4 bytes take more than `limit`, and names both.
     private static func requireMemory(_ name: String, values: Int, limit: Int) throws {
         let (bytes, overflow) = values.multipliedReportingOverflow(by: 4)
         guard overflow || bytes > limit else { return }
-        let needs = overflow ? "more memory than can be counted" : String(format: "%.1f GB of memory", Double(bytes) / 1e9)
-        throw DM4Error.cannotOpen("\(name) has \(values) values and would take \(needs); at most \(String(format: "%.1f GB", Double(limit) / 1e9)) may be used for it.")
+        let needs = memoryText(overflow ? .max : bytes, .up), allowed = memoryText(max(limit, 0), .down)
+        throw DM4Error.cannotOpen("\(name) has \(values) values and needs \(needs) of memory; at most \(allowed) may be used for it.")
+    }
+
+    /// A need is rounded up and a limit down, so that 8.0 GB are never refused for want of 8.0 GB.
+    static func memoryText(_ bytes: Int, _ rounding: FloatingPointRoundingRule) -> String {
+        let megabytes = Double(bytes) / 1_048_576
+        if megabytes < 1 { return "\(bytes) bytes" }
+        if megabytes < 1024 { return "\(Int(megabytes.rounded(rounding))) MB" }
+        return String(format: "%.1f GB", locale: Locale(identifier: "en_US_POSIX"), (megabytes / 1024 * 10).rounded(rounding) / 10)
     }
 
     /// The EDS SI blob, memory order `[nx, ny, channels]` with x fastest and ENERGY SLOWEST (what the simulator writes,
