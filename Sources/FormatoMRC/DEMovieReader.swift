@@ -9,9 +9,10 @@
 //        the unset ones); one that is not stated has no unit. A movie that ends early keeps the scan, the missing patterns as zeros
 //        (`storedPatterns`). A movie with more patterns than the scan has positions, or with another number than one for each, is
 //        refused, where RosettaSciIO reads as many as it needs. So is a raster that was not recorded at every position: the settings
-//        do not say which were left out. A scan of one row or column keeps it, where RosettaSciIO drops it, and `Scan - Enable` alone
-//        says whether it is a scan (RosettaSciIO gives a stack when the microscope was in TEM mode). The camera's virtual and
-//        external images are not read.
+//        do not say which were left out. Settings without the scan's type are refused, where RosettaSciIO takes a raster, and a region
+//        that is unlinked from the whole scan has its own type, which RosettaSciIO does not ask for. A scan of one row or column
+//        keeps it, where RosettaSciIO drops it, and `Scan - Enable` alone says whether it is a scan (RosettaSciIO gives a stack when
+//        the microscope was in TEM mode). The camera's virtual and external images are not read.
 //        Tests: DEMovieTests.
 //
 
