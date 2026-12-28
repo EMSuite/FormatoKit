@@ -31,9 +31,57 @@
          /* Check if the attribute has any data yet, if not, fill with zeroes */
          if (attr->obj_opened && !attr->shared->data)
              memset(buf, 0, (dst_type_size * nelmts));
+@@ -1612,7 +1618,10 @@
+     /* check arguments */
+     assert(attr);
+     assert(atable);
+-    assert(atable->num_attrs < atable->max_attrs);
++
++    /* The index of a damaged file can hold more attributes than it states */
++    if (atable->num_attrs >= atable->max_attrs)
++        HGOTO_ERROR(H5E_ATTR, H5E_BADRANGE, H5_ITER_ERROR, "more attributes than the index states");
+ 
+     /* Allocate attribute for entry in the table */
+     if (NULL == (atable->attrs[atable->num_attrs] = H5FL_CALLOC(H5A_t)))
+@@ -1677,6 +1686,8 @@
+         H5_CHECK_OVERFLOW(nrec, /* From: */ hsize_t, /* To: */ size_t);
+ 
+         /* Allocate the table to store the attributes */
++        if (nrec > SIZE_MAX / (2 * sizeof(H5A_t *)))
++            HGOTO_ERROR(H5E_ATTR, H5E_OVERFLOW, FAIL, "too many attributes");
+         if (NULL == (atable->attrs = (H5A_t **)H5FL_SEQ_CALLOC(H5A_t_ptr, (size_t)nrec)))
+             HGOTO_ERROR(H5E_ATTR, H5E_CANTALLOC, FAIL, "memory allocation failed");
+         atable->num_attrs = 0;
+@@ -1967,12 +1978,11 @@
+         for (u = 0; u < atable->num_attrs; u++)
+             if (atable->attrs[u] && H5A__close(atable->attrs[u]) < 0)
+                 HGOTO_ERROR(H5E_ATTR, H5E_CANTFREE, FAIL, "unable to release attribute");
++    } /* end if */
+ 
+-        /* Release array */
++    /* Release array, also one that no attribute came into */
++    if (atable->attrs)
+         atable->attrs = (H5A_t **)H5FL_SEQ_FREE(H5A_t_ptr, atable->attrs);
+-    } /* end if */
+-    else
+-        assert(atable->attrs == NULL);
+ 
+ done:
+     FUNC_LEAVE_NOAPI(ret_value)
 --- a/src/H5B2cache.c
 +++ b/src/H5B2cache.c
-@@ -569,6 +569,10 @@
+@@ -275,6 +275,10 @@
+     UINT16DECODE(image, hdr->root.node_nrec);
+     H5F_DECODE_LENGTH(udata->f, image, hdr->root.all_nrec);
+ 
++    /* Each record takes at least one byte of the file. Tables are made for this number of records. */
++    if (hdr->root.all_nrec > H5F_get_eoa(udata->f, H5FD_MEM_BTREE))
++        HGOTO_ERROR(H5E_BTREE, H5E_BADVALUE, NULL, "more records than the file can hold");
++
+     /* checksum verification already done in verify_chksum cb */
+ 
+     /* Metadata checksum */
+@@ -569,6 +573,10 @@
      chk_size = H5B2_INT_PREFIX_SIZE + (udata->nrec * udata->hdr->rrec_size) +
                 ((size_t)(udata->nrec + 1) * H5B2_INT_POINTER_SIZE(udata->hdr, udata->depth));
  
@@ -44,7 +92,7 @@
      /* Get stored and computed checksums */
      if (H5F_get_checksums(image, chk_size, &stored_chksum, &computed_chksum) < 0)
          HGOTO_ERROR(H5E_BTREE, H5E_CANTGET, FAIL, "can't get checksums");
-@@ -969,6 +973,10 @@
+@@ -969,6 +977,10 @@
      /* Leaf node prefix header + records: size with checksum at the end */
      chk_size = H5B2_LEAF_PREFIX_SIZE + (udata->nrec * udata->hdr->rrec_size);
  
@@ -92,6 +140,93 @@
      alignment = fspace->alignment;
      if (!((alignment > 1) && (request >= fspace->align_thres)))
          alignment = 0; /* no alignment */
+--- a/src/H5Gcompact.c
++++ b/src/H5Gcompact.c
+@@ -82,7 +82,10 @@
+     /* check arguments */
+     assert(lnk);
+     assert(udata);
+-    assert(udata->curr_lnk < udata->ltable->nlinks);
++
++    /* The object header of a damaged file can hold more links than were counted */
++    if (udata->curr_lnk >= udata->ltable->nlinks)
++        HGOTO_ERROR(H5E_SYM, H5E_BADRANGE, H5_ITER_ERROR, "more links than the object header states");
+ 
+     /* Copy link message into table */
+     if (NULL == H5O_msg_copy(H5O_LINK_ID, lnk, &(udata->ltable->lnks[udata->curr_lnk])))
+@@ -141,6 +144,7 @@
+         op.u.app_op = H5G__compact_build_table_cb;
+         if (H5O_msg_iterate(oloc, H5O_LINK_ID, &op, &udata) < 0)
+             HGOTO_ERROR(H5E_SYM, H5E_NOTFOUND, FAIL, "error iterating over link messages");
++        ltable->nlinks = udata.curr_lnk;
+ 
+         /* Sort link table in correct iteration order */
+         if (H5G__link_sort_table(ltable, idx_type, order) < 0)
+--- a/src/H5Gdense.c
++++ b/src/H5Gdense.c
+@@ -68,7 +68,7 @@
+ /* Data exchange structure to use when building table of links in group */
+ typedef struct {
+     H5G_link_table_t *ltable;   /* Pointer to link table to build */
+-    size_t            curr_lnk; /* Current link to operate on */
++    size_t            max_lnks; /* Number of links the table has room for */
+ } H5G_dense_bt_ud_t;
+ 
+ /*
+@@ -714,14 +714,17 @@
+     /* check arguments */
+     assert(lnk);
+     assert(udata);
+-    assert(udata->curr_lnk < udata->ltable->nlinks);
++
++    /* The index of a damaged file can hold more links than it states */
++    if (udata->ltable->nlinks >= udata->max_lnks)
++        HGOTO_ERROR(H5E_SYM, H5E_BADRANGE, H5_ITER_ERROR, "more links than the index states");
+ 
+     /* Copy link information */
+-    if (H5O_msg_copy(H5O_LINK_ID, lnk, &(udata->ltable->lnks[udata->curr_lnk])) == NULL)
++    if (H5O_msg_copy(H5O_LINK_ID, lnk, &(udata->ltable->lnks[udata->ltable->nlinks])) == NULL)
+         HGOTO_ERROR(H5E_SYM, H5E_CANTCOPY, H5_ITER_ERROR, "can't copy link message");
+ 
+     /* Increment number of links stored */
+-    udata->curr_lnk++;
++    udata->ltable->nlinks++;
+ 
+ done:
+     FUNC_LEAVE_NOAPI(ret_value)
+@@ -753,25 +756,22 @@
+     assert(linfo);
+     assert(ltable);
+ 
+-    /* Set size of table */
+-    H5_CHECK_OVERFLOW(linfo->nlinks, /* From: */ hsize_t, /* To: */ size_t);
+-    ltable->nlinks = (size_t)linfo->nlinks;
++    /* The table grows as links are found: the index of a damaged file can hold fewer than it states */
++    ltable->nlinks = 0;
+ 
+     /* Allocate space for the table entries */
+-    if (ltable->nlinks > 0) {
++    if (linfo->nlinks > 0) {
+         H5G_dense_bt_ud_t udata; /* User data for iteration callback */
+ 
+         /* Allocate the table to store the links */
+-        if ((ltable->lnks = (H5O_link_t *)H5MM_calloc(sizeof(H5O_link_t) * ltable->nlinks)) == NULL)
++        if (linfo->nlinks > SIZE_MAX / sizeof(H5O_link_t))
++            HGOTO_ERROR(H5E_SYM, H5E_OVERFLOW, FAIL, "too many links");
++        if ((ltable->lnks = (H5O_link_t *)H5MM_calloc(sizeof(H5O_link_t) * (size_t)linfo->nlinks)) == NULL)
+             HGOTO_ERROR(H5E_RESOURCE, H5E_NOSPACE, FAIL, "memory allocation failed");
+ 
+-        /* Initialize all links to invalid. NOTE: If H5O_link_t changes, update this loop. */
+-        for (size_t i = 0; i < ltable->nlinks; i++)
+-            ltable->lnks[i].type = H5L_TYPE_ERROR;
+-
+         /* Set up user data for iteration */
+         udata.ltable   = ltable;
+-        udata.curr_lnk = 0;
++        udata.max_lnks = (size_t)linfo->nlinks;
+ 
+         /* Iterate over the links in the group, building a table of the link messages */
+         if (H5G__dense_iterate(f, linfo, H5_INDEX_NAME, H5_ITER_NATIVE, (hsize_t)0, NULL,
 --- a/src/H5Gent.c
 +++ b/src/H5Gent.c
 @@ -410,10 +410,10 @@
@@ -108,6 +243,35 @@
      }
  
      FUNC_LEAVE_NOAPI(ret_value)
+--- a/src/H5Glink.c
++++ b/src/H5Glink.c
+@@ -558,12 +558,10 @@
+         for (u = 0; u < ltable->nlinks; u++)
+             if (H5O_msg_reset(H5O_LINK_ID, &(ltable->lnks[u])) < 0)
+                 HGOTO_ERROR(H5E_SYM, H5E_CANTFREE, FAIL, "unable to release link message");
+-
+-        /* Free table of links */
+-        H5MM_xfree(ltable->lnks);
+     } /* end if */
+-    else
+-        assert(ltable->lnks == NULL);
++
++    /* Free table of links, also one that no link came into */
++    ltable->lnks = (H5O_link_t *)H5MM_xfree(ltable->lnks);
+ 
+ done:
+     FUNC_LEAVE_NOAPI(ret_value)
+--- a/src/H5Gobj.c
++++ b/src/H5Gobj.c
+@@ -857,6 +857,8 @@
+                 /* Build the table of links for this group */
+                 if (H5G__dense_build_table(oloc->file, linfo, H5_INDEX_NAME, H5_ITER_NATIVE, &ltable) < 0)
+                     HGOTO_ERROR(H5E_SYM, H5E_CANTNEXT, FAIL, "error iterating over links");
++                if (ltable.nlinks != linfo->nlinks)
++                    HGOTO_ERROR(H5E_SYM, H5E_BADVALUE, FAIL, "fewer links than the group states");
+ 
+                 /* Pin the object header */
+                 if (NULL == (oh = H5O_pin(oloc)))
 --- a/src/H5HF.c
 +++ b/src/H5HF.c
 @@ -390,6 +390,10 @@
@@ -169,6 +333,17 @@
              /* Object
               *
               * Points to beginning of object, INCLUDING the header.
+--- a/src/H5Oattribute.c
++++ b/src/H5Oattribute.c
+@@ -1315,6 +1315,8 @@
+         /* Build the table of attributes for this object */
+         if (H5A__dense_build_table(loc->file, ainfo, H5_INDEX_NAME, H5_ITER_NATIVE, &atable) < 0)
+             HGOTO_ERROR(H5E_ATTR, H5E_CANTINIT, FAIL, "error building attribute table");
++        if (atable.num_attrs < ainfo->nattrs)
++            HGOTO_ERROR(H5E_ATTR, H5E_BADVALUE, FAIL, "fewer attributes than the object states");
+ 
+         /* Inspect attributes in table for ones that can't be converted back
+          * into attribute message form (currently only attributes which
 --- a/src/H5Ocache.c
 +++ b/src/H5Ocache.c
 @@ -1305,6 +1305,10 @@
