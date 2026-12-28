@@ -137,6 +137,35 @@ struct TIFFLayoutsTests {
         #expect(try TIFFCompression.unpackBits(Data([0x80]) + packed, expected: 24) == plain, "-128 is skipped")
     }
 
+    /// A zlib stream of one stored block (RFC 1951 section 3.2.4), so that it ends at a byte of the test's choice.
+    private static func stored(_ pixels: [UInt8]) -> Data {
+        let n = UInt16(pixels.count), sums = pixels.reduce((a: UInt32(1), b: UInt32(0))) { let a = ($0.a + UInt32($1)) % 65521; return (a, ($0.b + a) % 65521) }
+        let ends = [n, ~n].flatMap { [UInt8(truncatingIfNeeded: $0), UInt8($0 >> 8)] }
+        return Data([0x78, 0x01, 0x01] + ends + pixels) + Data([sums.b >> 8, sums.b, sums.a >> 8, sums.a].map { UInt8(truncatingIfNeeded: $0) })
+    }
+
+    /// The checksum is found whatever follows the stream, wherever it ends, and only there: Apple's decoder and zlib report different
+    /// amounts of input taken (FormatoKit#220: a padded strip was refused on the Mac alone).
+    @Test func theChecksumIsFoundWhateverFollowsTheStream() throws {
+        for count in [1, 4, 240, 244, 245, 246, 247, 248, 249, 250, 251, 252, 256, 500, 505, 512, 5000, 65535] {
+            let pixels = (0..<count).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ 7) }, stream = Self.stored(pixels)
+            var wrong = stream
+            wrong[wrong.count - 1] ^= 1
+            for after in [0, 1, 3, 4, 100, 255, 256, 257, 1000, 100_000] {
+                for byte in [UInt8(0), 0xA5] {
+                    let tail = Data(repeating: byte, count: after)
+                    #expect((try? TIFFCompression.inflate(stream + tail, expected: count)) == Data(pixels), "\(count) and \(after) more")
+                    #expect((try? TIFFCompression.inflate(stream + tail, expected: count + 5)) == Data(pixels), "\(count) and \(after) more, too few")
+                    #expect((try? TIFFCompression.inflate(stream + tail, expected: max(1, count / 2))) == Data(pixels.prefix(max(1, count / 2))) || count / 2 > 4096,
+                            "\(count) and \(after) more, half of them asked for")
+                    #expect(throws: TIFFCompression.Failure.self, "\(count) and \(after) more, the checksum wrong") {
+                        try TIFFCompression.inflate(wrong + tail, expected: count)
+                    }
+                }
+            }
+        }
+    }
+
     /// Every strip on the same bytes: a file of 1 MB would decode for an hour. Refused before a strip is read.
     @Test func stripsThatShareTheirBytesAreRefused() throws {
         var data = try Data(contentsOf: URL(fileURLWithPath: Self.path("deflate-f32")))
