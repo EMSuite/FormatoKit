@@ -44,6 +44,7 @@ names it. A regenerated fixture that changes is its own commit, with the reason 
 | `acq-metadata` | `generate.py`, `no_unit.py`, `rsciio_oracle.py`, `harness.swift` | acquisition metadata of DM4, MRC, TIFF and Velox files: RosettaSciIO's mapping and the first consumer's readers |
 | `bragg-writer` | `generate.py`, `check.py`, `structure.py` | py4DSTEM BraggVectors (EMD 1.0) files and the check of the Swift-written ones |
 | `dm-scan` | `pins.py` | RosettaSciIO's scan axes of the committed DM fixtures |
+| `dm-stacks-lines` | `generate.py` | image stacks, EELS line scans and lone spectra in one planted DM4 file, and RosettaSciIO 0.16.0's reading of each |
 | `dm-velox-pins` | `pins.py`, `owner-check.sh` | RosettaSciIO's reading of every public DM and Velox test file (`dm-velox-pins.json`) and its unit conversions (`units-pins.json`); see its README |
 | `dm4-gather` | `generate.py`, `make_dm3.py` | synthetic 4D DM4 and DM3 files and their byte and axis pins |
 | `eels-reader` | `make_planted.py`, `truth.py` | the planted and refused EELS DM4 files and RosettaSciIO's truth for them (from SpectroKit 0.3.0) |

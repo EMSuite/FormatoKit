@@ -121,6 +121,13 @@ never written (RosettaSciIO tests `"General.item"`, a typo, as RosettaSciIO does
 
 ## Inside the pinned formats: what is not yet equal
 
+- **DM image stacks (Electron-Microscopy-Studio#536).** `DM4Experiment.imageStack` reads one frame at a time at the stored type; frame `i` is
+  RosettaSciIO's `data[i]`, the axes its axes, exact on planted stacks (uint16, float32, int32; `tools/dm-stacks-lines`). A stack is three
+  dimensions longer than 1 with no axis in eV or keV and no spectrum format or signal. Refused by name: Data Order Swapped, RGB and complex.
+- **DM EELS line scans and lone spectra (Electron-Microscopy-Studio#535).** `DM4Experiment.readEELSSpectrumImage` also reads [energy, x],
+  [x, energy] and [energy]: a line is `ny` 1, a spectrum 1 x 1. The energy axis is the one in eV (RosettaSciIO takes the first dimension of a
+  "Spectrum" as energy and does not look at units; equal wherever the file names eV, exact on planted files). Both axes in eV, none in eV, a
+  camera picture and Data Order Swapped are refused by name instead of guessed.
 - **TIFF LZW (equal since FormatoKit#90).** Compression 5 as TIFF 6.0 §13 defines it (Adobe, 1992; the LZW of Welch, *Computer* 17(6), 1984):
   codes MSB first, 9 to 12 bits, ClearCode and EndOfInformation, the width growing one code early, as libtiff and imagecodecs' `lzw_decode`
   (tifffile's decoder) read it; Predictor 2 (§14, integers, per sample) and 3 (Adobe Photoshop TIFF Technical Note 3, libtiff's `fpAcc`, floats)

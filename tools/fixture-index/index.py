@@ -43,6 +43,7 @@ RULES = [
     ("FormatoDMTests/Fixtures/gather/*.dm3", "dm4-gather/make_dm3.py", "re-emitted from the DM4 of the same name"),
     ("FormatoDMTests/Fixtures/gather/*", "dm4-gather/generate.py", "planted; pins " + RSCIIO),
     ("FormatoDMTests/Fixtures/dm-scan-pins.json", "dm-scan/pins.py", RSCIIO),
+    ("FormatoDMTests/Fixtures/stacks-lines/*", "dm-stacks-lines/generate.py", "planted; truth RosettaSciIO 0.16.0"),
     ("FormatoDMTests/Fixtures/demo-edx-tiny.*", None, "the first consumer's EDX demo simulator; " + SK030),
     ("FormatoDMTests/Fixtures/dm-tag65027-saved-with-DM.*", None, "a DM-saved TIFF tag stream; " + SK030),
     ("FormatoDMTests/Fixtures/eels-*.truth.json", "eels-reader/truth.py", RSCIIO + "; from SpectroKit 0.3.0"),
