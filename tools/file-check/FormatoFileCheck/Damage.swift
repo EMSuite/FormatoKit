@@ -124,8 +124,9 @@ package nonisolated struct DamageSubject: Sendable {
                             finding("refused without words: \(line)")
                         }
                         if damage.isNothing, name == main, !got.isEmpty { finding("a file with nothing in it reads as data") }
+                        // A note that the whole file has too says nothing about the cut.
                         if damage.isCut, let before = whole[way.name], case .read(let all) = before, all != got,
-                           !got.contains(where: { $0.hasPrefix("refused: ") || $0.hasPrefix("note: ") }) { finding("a cut file reads as other data") }
+                           !got.contains(where: { $0.hasPrefix("refused: ") || $0.hasPrefix("note: ") && !all.contains($0) }) { finding("a cut file reads as other data") }
                     }
                 }
             }

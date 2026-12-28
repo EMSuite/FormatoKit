@@ -95,6 +95,7 @@ nonisolated struct ZarrArray: FormatoLazyArray {
         let number: Double
         switch fill {
         case .null, .integer(0): return [UInt8](repeating: 0, count: type.byteSize)
+        case .real(let value) where value.bitPattern == 0: return [UInt8](repeating: 0, count: type.byteSize)
         case .integer(let value):
             switch type {
             case .int8, .uint8, .int16, .uint16, .int32, .uint32, .int64, .uint64:

@@ -34,11 +34,9 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
 
     /// Opens `url` and the numeric dataset at `path`. Throws what `HDF5Reader` throws for a missing file, object or an
     /// unsupported (string, compound, ...) type. While it is open, HDF5 keeps up to four of the compressed chunks it decoded last,
-    /// at most 128 MiB, so that small reads near each other decode a chunk once.
-    public convenience init(url: URL, path: String) throws { try self.init(url: url, path: path, keepsChunks: true) }
-
-    /// `keepsChunks` false leaves HDF5 its own 8 MiB, for a consumer that holds many readers open.
-    package init(url: URL, path: String, keepsChunks: Bool) throws {
+    /// at most 128 MiB for each dataset, so that small reads near each other decode a chunk once. `keepsChunks` false leaves HDF5
+    /// its own 8 MiB, for a consumer that holds many datasets open or has little memory.
+    public init(url: URL, path: String, keepsChunks: Bool = true) throws {
         let parts = try HDF5Ops.components(path)
         let opened: (SharedHDF5, hid_t, hid_t, hid_t, hid_t, [Int], FormatoDataType) = try HDF5RootAttributes.withLibrary { h5 in
             let file = try HDF5RootAttributes.openForReading(url, h5)

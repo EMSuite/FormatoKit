@@ -139,6 +139,7 @@ struct DEMovieTests {
         #expect(try refusal("Scan - Size X", "4") == .scanMismatch(rows: 3, columns: 4, patterns: 15))
         #expect(try refusal("Scan - Size X", "9223372036854775807") == .scanMismatch(rows: 3, columns: .max, patterns: 15))
         #expect(try refusal("Scan - Size Y", "") == .malformed("20241021_00001_info.txt does not state the scan's size."))
+        #expect(try refusal("Scan - Type", "") == .malformed("20241021_00001_info.txt does not state the scan's type."))
         #expect(try refusal("Scan - Camera Frames Per Point", "2") == .notOnePerPosition(names[0]))
         #expect(try refusal("Autosave Movie Sum Count", "2") == .notOnePerPosition(names[0]))
         // A raster that left positions out: the patterns' places are not in the files.
@@ -163,6 +164,30 @@ struct DEMovieTests {
         for line in ["Scan - ROI Subsampling = 2", "Scan - ROI Upsampling = 2", "Scan - Points = 7"] {
             #expect(throws: DEMovieError.notOnePerPosition(names[0]), "\(line)") { _ = try shape(with: line) }
         }
+    }
+
+    /// The region's own type counts where it is unlinked from the whole scan's.
+    @Test func aRegionsOwnTypeCounts() throws {
+        let names = ["20241021_00002_0_movie.mrc", "20241021_00002_info.txt"], at = try Self.copy(names)
+        defer { try? FileManager.default.removeItem(at: at) }
+        let movie = at.appendingPathComponent(names[0]).path, info = at.appendingPathComponent(names[1])
+        let settings = try String(contentsOf: info, encoding: .utf8) + "Scan - ROI Type = Random\n"
+        for (link, scan) in [("Enable", "Raster"), ("Disable", "Random")] {
+            try (settings + "Scan - Link ROI Type to Type = \(link)\n").write(to: info, atomically: true, encoding: .utf8)
+            if scan == "Raster" { #expect(try DEMovieReader(path: movie).scanType == scan) } else {
+                #expect(throws: DEMovieError.noPositions(name: names[0], scan: scan)) { _ = try DEMovieReader(path: movie) }
+            }
+        }
+    }
+
+    /// `#` starts a remark, as for NumPy's `loadtxt`, which RosettaSciIO reads the list with.
+    @Test func remarksInTheListArePassedOver() throws {
+        let names = ["20241021_00003_movie.mrc", "20241021_00003_info.txt", "20241021_00003_scan_coordinates.csv"], at = try Self.copy(names)
+        defer { try? FileManager.default.removeItem(at: at) }
+        let list = at.appendingPathComponent(names[2]), text = try String(contentsOf: list, encoding: .utf8)
+        try ("# x,y\n" + text.replacingOccurrences(of: "\n", with: " # seen\n")).write(to: list, atomically: true, encoding: .utf8)
+        #expect(try DEMovieReader(path: at.appendingPathComponent(names[0]).path).signal.load().data
+            == DEMovieReader(path: Self.path("20241021_00003")).signal.load().data)
     }
 
     /// A damaged or planted list of positions is refused before it takes memory.

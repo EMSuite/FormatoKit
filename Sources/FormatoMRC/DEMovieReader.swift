@@ -100,9 +100,9 @@ public nonisolated struct DEMovieReader: Sendable {
 
         // The movie: an MRC header, then the patterns to the end of the file.
         let file = try FormatoMappedFile(path: path)
-        let (type, height, width, offset) = try DEMovieReader.header(file)
+        let (dataType, height, width, offset) = try DEMovieReader.header(file)
         // The number in the header is not asked: a recording that was stopped can leave another one there than the file holds.
-        let patterns = FormatoFramedArray.wholeFrames(bytes: file.length - offset, header: 0, frame: height * width * type.byteSize)
+        let patterns = FormatoFramedArray.wholeFrames(bytes: file.length - offset, header: 0, frame: height * width * dataType.byteSize)
         guard patterns > 0 else { throw DEMovieError.malformed("\(name) holds no whole pattern.") }
 
         // The camera can take several frames at a position or one over several, and its software can add up frames into a pattern.
@@ -110,7 +110,12 @@ public nonisolated struct DEMovieReader: Sendable {
         guard positionsPerPattern == (count("Scan - Camera Frames Per Point") ?? 1, false) else { throw DEMovieError.notOnePerPosition(name) }
 
         let region = info["Scan - ROI Enable"] == "Enable"
-        scanType = info["Scan - Type"] ?? "Raster"
+        // A region has the type of the whole scan unless the two were unlinked.
+        let typeKey = region && info["Scan - Link ROI Type to Type"] == "Disable" ? "Scan - ROI Type" : "Scan - Type"
+        guard let type = info[typeKey], !type.isEmpty else {
+            throw DEMovieError.malformed("\(formatoDisplayFileName(infoPath)) does not state the scan's type.")
+        }
+        scanType = type
         var shape: [Int], order: [Int]?
         if scanType == "Raster" {
             guard let rows = count(region ? "Scan - ROI Size Y" : "Scan - Size Y"), let columns = count(region ? "Scan - ROI Size X" : "Scan - Size X") else {
@@ -165,7 +170,7 @@ public nonisolated struct DEMovieReader: Sendable {
         signal = FormatoLazySignal(
             title: String(name.dropLast(name.lowercased().hasSuffix(DEMovieReader.ending) ? DEMovieReader.ending.count : 4)), signalType: "",
             axes: axes, metadata: metadata,
-            array: try FormatoFramedArray(parts: [.init(file: file, offset: offset, frames: patterns)], header: 0, dataType: type,
+            array: try FormatoFramedArray(parts: [.init(file: file, offset: offset, frames: patterns)], header: 0, dataType: dataType,
                                           shape: shape + [height, width], order: order))
     }
 
@@ -226,7 +231,7 @@ public nonisolated struct DEMovieReader: Sendable {
         return (most > 1 ? [rows, columns, most] : [rows, columns], order)
     }
 
-    /// One position to a line, `x,y`.
+    /// One position to a line, `x,y`; what follows a `#` is a remark, as for NumPy's `loadtxt`.
     private static func positions(in list: Data, _ name: String) throws -> [(x: UInt16, y: UInt16)] {
         /// A whole number between blanks.
         func number(_ field: Slice<UnsafeRawBufferPointer>) -> UInt16? {
@@ -239,9 +244,10 @@ public nonisolated struct DEMovieReader: Sendable {
             var out: [(x: UInt16, y: UInt16)] = [], at = 0
             while at < bytes.count {
                 let end = bytes[at...].firstIndex { $0 == 10 || $0 == 13 } ?? bytes.count
-                if end > at {
-                    guard let comma = bytes[at ..< end].firstIndex(of: 44), let x = number(bytes[at ..< comma]),
-                          let y = number(bytes[(comma + 1) ..< end]) else {
+                let remark = bytes[at ..< end].firstIndex(of: 35) ?? end
+                if remark > at {
+                    guard let comma = bytes[at ..< remark].firstIndex(of: 44), let x = number(bytes[at ..< comma]),
+                          let y = number(bytes[(comma + 1) ..< remark]) else {
                         throw DEMovieError.malformed("\(name) holds a line that is no scan position.")
                     }
                     out.append((x, y))

@@ -153,6 +153,16 @@ struct ZSPYTests {
             #expect(refusal?.contains("Experiments/scan/data/.zarray in \(url.lastPathComponent) is damaged.") == true, "\(new): \(refusal ?? "")")
         }
         #expect(changed == 7)
+        // A byte that no UTF-8 text has: from 0xF8 on, in front of a key, Foundation's JSON5 reader ends the process.
+        for byte in [0x80, 0xC3, 0xF7, 0xF8, 0xFF] as [UInt8] {
+            var bytes = Data(json.utf8)
+            bytes[try #require(bytes.firstIndex(of: UInt8(ascii: "\"")))] = byte
+            let url = try scan(in: dir, header, bytes)
+            #expect(try HSPYReader.experiments(url: url)[0].refusal?.errorDescription?.contains(".zarray in \(url.lastPathComponent) is damaged.") == true)
+            var top = try Data(contentsOf: ZSPYPin.url("scan").appendingPathComponent(".zattrs"))
+            top[try #require(top.firstIndex(of: UInt8(ascii: "\"")))] = byte
+            #expect(throws: FormatoReadError.self) { try HSPYReader.experiments(url: scan(in: dir, ".zattrs", top)) }
+        }
         // Without a compressor a chunk is as long as its elements.
         let start = try #require(json.range(of: "{\n        \"blocksize\"")?.lowerBound), end = try #require(json.range(of: "},")?.upperBound)
         let plain = try scan(in: dir, header, Data(json.replacingCharacters(in: start ..< end, with: "null,").utf8))
@@ -231,6 +241,28 @@ struct ZSPYTests {
             } else {
                 #expect(throws: HDF5FileError.limitExceeded("metadata has a path of more than 1024 bytes")) { try HSPYReader.read(url: url) }
             }
+        }
+    }
+
+    /// What Python's `json.loads` gives for the same text, and what it refuses.
+    @Test func jsonReadsAsPythonReadsIt() throws {
+        func read(_ text: String) -> JSONValue? { Array(text.utf8).withUnsafeBytes { try? JSONValue($0) } }
+        let good: [(String, JSONValue)] = [
+            (" {\"a\" : [1, -0, 2.0, 1e3, -1.5E-2], \"b\": {}, \"a b\":[ ]}\r\n\t",
+             .object(["a": .list([.integer(1), .integer(0), .real(2), .real(1000), .real(-0.015)]), "b": .object([:]), "a b": .list([])])),
+            ("[Infinity, -Infinity, true, false, null]", .list([.real(.infinity), .real(-.infinity), .flag(true), .flag(false), .null])),
+            ("9223372036854775807", .integer(.max)), ("9223372036854775808", .real(9223372036854775808)), ("1e999", .real(.infinity)),
+            ("{\"a\": 1, \"a\": 2}", .object(["a": .integer(2)])),
+            (#""\"\\\/\b\f\n\r\t\u00e9é\ud83d\uDE00😀""#, .text("\"\\/\u{8}\u{C}\n\r\té" + "é😀😀")),
+            // Half of a pair, which Python keeps and no Swift text can hold.
+            (#""\ud83d\u0041\ude00""#, .text("\u{FFFD}A\u{FFFD}")),
+        ]
+        for (text, value) in good { #expect(read(text) == value, "\(text)") }
+        if case .real(let real)? = read("-0.0") { #expect(real == 0 && real.sign == .minus) } else { Issue.record("-0.0") }
+        if case .real(let real)? = read("NaN") { #expect(real.isNaN) } else { Issue.record("NaN") }
+        for text in ["", " ", "{", "[1", "[1,]", "{\"a\": 1,}", "{a: 1}", "{'a': 1}", "{\"a\" 1}", "[1 2]", "1 2", "01", "-", "+1", ".5", "1.", "1e", "0x1F", "0x0x1F",
+                     "-NaN", "nan", "tru", "\"a", "\"\\", "\"\\x41\"", "\"\\u12\"", "\"\\u+123\"", "\"a\nb\"", "// a\n1", "\u{FEFF}1", "\u{A0}1", "1\0"] {
+            #expect(read(text) == nil, "\(text)")
         }
     }
 

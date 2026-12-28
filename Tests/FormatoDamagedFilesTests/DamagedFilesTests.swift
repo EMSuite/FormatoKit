@@ -90,6 +90,8 @@ private let files: [DamagedFile] = [
                 beside: ["20241021_00003_info.txt", "20241021_00003_scan_coordinates.csv"], overwrites: 20,
                 allowed: [("AcquisitionMetadata.mrc", cut), ("AcquisitionMetadata.mrc", nothing)]),
     DamagedFile(path: "FormatoHSPYTests/Fixtures/zspy/map.zspy", overwrites: 20),
+    DamagedFile(path: "FormatoHSPYTests/Fixtures/zspy/texts.zspy", overwrites: 100),
+    DamagedFile(path: "FormatoTIFFTests/Fixtures/bmp/grey-8-v5.bmp"),
     DamagedFile(path: "FormatoArinaTests/Fixtures/wide_master.h5", beside: ["wide_data_000001.h5", "wide_data_000002.h5"], overwrites: 0),
     DamagedFile(path: "FormatoHDF5Tests/Fixtures/4d/uint16.h5", overwrites: 0),
     DamagedFile(path: "FormatoHDF5Tests/Fixtures/bragg/swift-basic.h5", overwrites: 0),

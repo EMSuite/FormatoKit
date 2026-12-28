@@ -12,54 +12,6 @@ import FormatoCore
 import FormatoHDF5
 import Synchronization
 
-/// A value of a JSON file, NaN and the infinities as Python writes them included.
-nonisolated enum JSONValue: Decodable, Sendable, Equatable {
-    case null
-    case flag(Bool)
-    case integer(Int64)
-    case real(Double)
-    case text(String)
-    case list([JSONValue])
-    case object([String: JSONValue])
-
-    /// The deepest list or object that is read. Every level takes a few KB of the stack, of which a background thread has 512 KB.
-    private static let deepest = 32
-
-    init(from decoder: any Decoder) throws {
-        guard decoder.codingPath.count <= JSONValue.deepest else {
-            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "nested too deep"))
-        }
-        let value = try decoder.singleValueContainer()
-        if value.decodeNil() { self = .null; return }
-        if let flag = try? value.decode(Bool.self) { self = .flag(flag); return }
-        let real = try? value.decode(Double.self)
-        // -0.0 is a whole number too, but not without its sign.
-        if let integer = try? value.decode(Int64.self), integer != 0 || real?.sign != .minus { self = .integer(integer); return }
-        if let real { self = .real(real); return }
-        if let text = try? value.decode(String.self) { self = .text(text); return }
-        if let list = try? value.decode([JSONValue].self) { self = .list(list); return }
-        self = .object(try value.decode([String: JSONValue].self))
-    }
-
-    init(_ bytes: UnsafeRawBufferPointer) throws {
-        let decoder = JSONDecoder()
-        decoder.allowsJSON5 = true                                      // JSON itself has no NaN
-        self = try decoder.decode(JSONValue.self, from: Data(bytes))
-    }
-
-    subscript(_ key: String) -> JSONValue? {
-        if case .object(let members) = self { return members[key] }
-        return nil
-    }
-    var text: String? { if case .text(let text) = self { text } else { nil } }
-    /// The numbers of a list of whole numbers.
-    var integers: [Int]? {
-        guard case .list(let items) = self else { return nil }
-        let numbers = items.compactMap { if case .integer(let number) = $0 { Int(exactly: number) } else { nil } }
-        return numbers.count == items.count ? numbers : nil
-    }
-}
-
 nonisolated final class ZarrStore: HSPYStore {
     private let files: ZarrFiles
     private let name: String
