@@ -89,6 +89,7 @@ do {
     } else { check(false, "the demo file has an EDS object") }
     let eels = try DM4Experiment.readEELSSpectrumImage(path: planted, index: 2)
     check(eels.nx == 3 && eels.ny == 2 && eels.channels == 5, "readEELSSpectrumImage")
+    check((try? DM4Experiment.readEELSSpectrumImage(path: planted, index: 2, memoryLimit: 119)) == nil && DM4Experiment.defaultMemoryLimit > 119, "readEELSSpectrumImage keeps to memoryLimit")
     let tree = try DM4Experiment.tagTree(data: Data(contentsOf: URL(fileURLWithPath: tests.appendingPathComponent("FormatoDMTests/Fixtures/dm-tag65027-saved-with-DM.dm4").path)))
     check(!tree.numbers.isEmpty || !tree.strings.isEmpty, "tagTree")
 } catch { check(false, "DM4Experiment: \(error)") }

@@ -231,6 +231,14 @@ extension VeloxEMDSerialized {
             #expect(throws: FormatoReadError.self) { _ = try read(path, .init(policy: VeloxReadPolicy(maximumArrayBytes: 0))) }
         }
 
+        /// Without a cap the refusal speaks of the memory there is, on a Mac and on an iPad.
+        @Test func testTheDefaultCapNamesTheAvailableMemory() {
+            #expect(VeloxCountArray.physicalMemoryBytes == Int(clamping: ProcessInfo.processInfo.physicalMemory))
+            #expect { _ = try VeloxCountArray(dataType: .uint32, shape: [1 << 24, 1 << 24]) } throws: {
+                "\($0)".contains("is larger than the available memory.")
+            }
+        }
+
         /// The EELS arrays (60 bytes each) are read whole under the same cap, then the EDS one (2, 3, 8) uint16, 96 bytes.
         @Test func testArrayCapOnTheEELSAndEDSArrays() throws {
             let path = planted("si-planted-eels.emd")
