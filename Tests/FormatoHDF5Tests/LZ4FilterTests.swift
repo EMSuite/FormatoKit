@@ -44,10 +44,10 @@ struct LZ4FilterTests {
         for name in try Self.pins().keys.sorted() {
             let stack = try HDF5SlabReader(url: Self.file, path: "/" + name)
             let compression = try #require(stack.frameCompression(), "\(name)")
-            let chunks = try #require(try stack.compressedFrames(first: 0, count: stack.shape[0]), "\(name)")
+            let chunks = try stack.storedFrames(first: 0, count: stack.shape[0])
             #expect(chunks.count == stack.shape[0])
             for (frame, stored) in chunks.enumerated() {
-                let chunk = try #require(stored, "\(name) \(frame)")
+                guard case .compressed(let chunk) = stored else { Issue.record("\(name) \(frame)"); return }
                 let want = try stack.read(start: [frame, 0, 0], count: [1, stack.shape[1], stack.shape[2]]).bytes
                 let (values, count) = try #require(chunk.withUnsafeBytes { compression.decode($0) }, "\(name) \(frame)")
                 defer { free(values) }
@@ -57,7 +57,7 @@ struct LZ4FilterTests {
         // A stack with another filter is left to HDF5.
         let other = try HDF5SlabReader(url: Self.folder.deletingLastPathComponent().appendingPathComponent("lzf/lzf.h5"), path: "/patterns")
         #expect(other.frameCompression() == nil)
-        #expect(throws: HDF5FileError.self) { try other.compressedFrames(first: 5, count: 2) }
+        #expect(throws: HDF5FileError.self) { try other.storedFrames(first: 5, count: 2) }
     }
 
     /// Every chunk cut short, and with each of its first bytes changed: a refusal or other values, never a read outside the
@@ -66,7 +66,7 @@ struct LZ4FilterTests {
         for name in ["shuffled_u16", "lz4_u16", "lz4_blocks"] {
             let stack = try HDF5SlabReader(url: Self.file, path: "/" + name)
             let compression = try #require(stack.frameCompression())
-            let chunk = try #require(try stack.compressedFrames(first: 0, count: 1)?.first ?? nil)
+            guard case .compressed(let chunk) = try stack.storedFrames(first: 0, count: 1)[0] else { Issue.record("\(name)"); return }
             func decodes(_ data: Data) -> Bool {
                 guard let (values, count) = data.withUnsafeBytes({ compression.decode($0) }) else { return false }
                 free(values)
@@ -102,9 +102,14 @@ struct LZ4FilterTests {
             #expect(try whole.readDataset(name, start: [2, 0, 0], count: [2, 16, 16]).doubles() == last, "\(name)")
             #expect(try stack.read(start: [2, 0, 0], count: [2, 16, 16]).doubles() == last, "\(name)")
         }
+        // One frame per chunk, the first stored uncompressed in a quarter of its size.
         let bare = try HDF5SlabReader(url: file, path: "/bare")
-        #expect(throws: HDF5FileError.self) { try bare.compressedFrames(first: 0, count: 1) }
-        #expect(try bare.compressedFrames(first: 1, count: 3)?.compactMap(\.self).count == 3)
+        #expect(try bare.storedFrames(first: 0, count: 1) == [.uncompressed(Data((0 ..< 64).flatMap { [UInt8($0), 0] }))])
+        for start in [[0, 0, 0], [0, 8, 8]] {
+            #expect(throws: HDF5FileError.self) { try bare.read(start: start, count: [2, 8, 8]) }
+            #expect(throws: HDF5FileError.self) { try HDF5Reader(url: file).readDataset("/bare", start: start, count: [2, 8, 8]) }
+        }
+        #expect(try bare.read(start: [2, 0, 0], count: [2, 16, 16]).doubles() == last)
     }
 
     static func block(_ bytes: [UInt8], capacity: Int) -> [UInt8]? {

@@ -98,6 +98,8 @@ public nonisolated struct TVIPSReader: Sendable {
     public init(path: String, scan: TVIPSScan = .frames, winding: TVIPSWinding? = nil) throws {
         let paths = try TVIPSReader.series(path: path)
         let files = try paths.map { try FormatoMappedFile(path: $0, keepDescriptor: paths.count == 1) }
+        // `first` and the frame headers point into the mapped files without holding them.
+        defer { withExtendedLifetime(files) {} }
         let first = files[0].bytes, name = formatoDisplayFileName(paths[0])
         guard first.count >= TVIPSReader.seriesHeader, TVIPSReader.isFirstPart(first.prefix(8)) else { throw TVIPSError.notATVIPSFile(name) }
         func field(_ index: Int) -> Int { Int(first.littleEndian(UInt32.self, at: 4 * index)) }

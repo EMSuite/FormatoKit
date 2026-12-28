@@ -4,10 +4,11 @@
 //        lazy 4D signal. Follows RosettaSciIO 0.16.0's `rsciio/arina/_api.py` (GPL-3.0-or-later): the data sets in name order,
 //        a square scan when no shape is known, counts stored as uint32 read as uint16, and the scan step from the companion
 //        `<name>.h5`'s "STEM Metadata". The compressed chunks decode in FormatoHDF5 (LZ4Filters.swift).
-//        BEYOND THE REFERENCE: the scan shape the detector stored (`entry/instrument/scanning`, newer firmware), the beam energy,
-//        the date and the pixel mask. DEVIATIONS: uint32 counts stay uint32 when the detector's saturation value does not fit uint16 (or is not
-//        stated), where RosettaSciIO's cast wraps them; the axes are named slow scan first (y, x, qy, qx), the order the frames
-//        are stored in; a data file outside the master's folder is refused.
+//        BEYOND THE REFERENCE: the scan shape the detector stored (`entry/instrument/scanning`, newer firmware), also when the scan
+//        was stopped and the files hold fewer patterns (the rest are zeros), the beam energy, the date and the pixel mask.
+//        DEVIATIONS: uint32 counts stay uint32 when the detector's saturation value does not fit uint16 (or is not stated), where
+//        RosettaSciIO's cast wraps them; the axes are named slow scan first (y, x, qy, qx), the order the frames are stored in; a
+//        link to a data file outside the master's folder is refused.
 //        Tests: ArinaTests.
 //
 
@@ -27,7 +28,7 @@ public nonisolated enum ArinaError: Error, Sendable, Equatable, LocalizedError {
     case unsupported(String)
     /// The scan shape is not in the file and the patterns do not make a square: give one.
     case unknownScan(patterns: Int)
-    /// The given scan shape does not have as many positions as there are patterns.
+    /// The given scan shape does not have as many positions as there are patterns, or the one the detector stored has fewer.
     case scanMismatch(rows: Int, columns: Int, patterns: Int)
 
     public var errorDescription: String? {
@@ -61,6 +62,8 @@ public nonisolated struct ArinaReader: Sendable {
     /// Scan rows, scan columns, pattern rows, pattern columns.
     public let signal: FormatoLazySignal
     public let scanSource: ScanSource
+    /// The patterns in the files. Fewer than the scan has positions when it was stopped: the rest read as zeros.
+    public let storedPatterns: Int
     /// The pixels the detector's mask marks as dead or unreliable, as row times columns plus column, in order; empty when the
     /// file has no mask. The patterns are given as stored: a detector that did not apply its mask leaves the largest value of
     /// the type in these pixels (or counts), one that did leaves zeros.
@@ -113,6 +116,9 @@ public nonisolated struct ArinaReader: Sendable {
         guard let first = stacks.all.first, first.shape.count == 3, first.shape[1] > 0, first.shape[2] > 0 else {
             throw ArinaError.malformed("\(sets[0]) is not a stack of patterns")
         }
+        if let outside = zip(sets, stacks.all).first(where: { !$0.1.isInItsFile }) {
+            throw ArinaError.malformed("\(outside.0) leads to another file through a second link")
+        }
         for (set, stack) in zip(sets, stacks.all) where stack.shape.dropFirst() != first.shape.dropFirst() || stack.dataType != first.dataType {
             throw ArinaError.malformed("\(set) holds patterns of another size or type than \(sets[0])")
         }
@@ -125,9 +131,19 @@ public nonisolated struct ArinaReader: Sendable {
         }
         guard patterns > 0 else { throw ArinaError.malformed("there are no patterns") }
 
+        storedPatterns = patterns
+
+        /// Whether a data set has this many values, asked before it is read: a damaged file can state any size.
+        func holds(_ shape: [Int], at path: String) -> Bool {
+            guard (try? master.exists(path)) == true, let info = try? master.datasetInfo(path) else { return false }
+            return info.shape == shape || shape.isEmpty && info.shape.allSatisfy { $0 == 1 }
+        }
         func number(_ path: String) -> Double? {
-            guard (try? master.exists(path)) == true, let value = try? master.readDataset(path), value.count == 1 else { return nil }
-            return value.doubles()[0]
+            guard holds([], at: path), let value = try? master.readDataset(path) else { return nil }
+            return value.doubles().first
+        }
+        func positions(_ name: String) -> Int? {
+            number("/entry/instrument/scanning/" + name).flatMap(Int.init(exactly:)).flatMap { $0 > 0 ? $0 : nil }
         }
         let scan: (rows: Int, columns: Int)
         let side = Int(Double(patterns).squareRoot().rounded())
@@ -136,9 +152,10 @@ public nonisolated struct ArinaReader: Sendable {
                 throw ArinaError.scanMismatch(rows: scanShape.rows, columns: scanShape.columns, patterns: patterns)
             }
             (scan, scanSource) = (scanShape, .given)
-        } else if let fast = number("/entry/instrument/scanning/n_fast").flatMap(Int.init(exactly:)), fast > 0, patterns % fast == 0,
-                  number("/entry/instrument/scanning/n_slow").flatMap(Int.init(exactly:)) == patterns / fast {
-            (scan, scanSource) = ((patterns / fast, fast), .detector)
+        } else if let rows = positions("n_slow"), let columns = positions("n_fast") {
+            let (all, overflow) = rows.multipliedReportingOverflow(by: columns)
+            guard !overflow, all >= patterns else { throw ArinaError.scanMismatch(rows: rows, columns: columns, patterns: patterns) }
+            (scan, scanSource) = ((rows, columns), .detector)
         } else if side.multipliedReportingOverflow(by: side) == (patterns, false) {
             (scan, scanSource) = ((side, side), .assumedSquare)
         } else {
@@ -146,7 +163,7 @@ public nonisolated struct ArinaReader: Sendable {
         }
 
         let maskPath = ArinaReader.detector + "/detectorSpecific/pixel_mask"
-        if (try? master.exists(maskPath)) == true, let mask = try? master.readDataset(maskPath), mask.shape == Array(first.shape.dropFirst()) {
+        if holds(Array(first.shape.dropFirst()), at: maskPath), let mask = try? master.readDataset(maskPath) {
             maskedPixels = mask.doubles().enumerated().compactMap { $0.element == 0 ? nil : $0.offset }
         } else {
             maskedPixels = []
@@ -155,8 +172,8 @@ public nonisolated struct ArinaReader: Sendable {
         // The flag of a masked pixel, 2^32 - 1, becomes 65535 in the narrower type, as in RosettaSciIO's cast.
         let saturation = number(ArinaReader.detector + "/saturation_value")
         let narrows = first.dataType == .uint32 && saturation.map { $0 > 0 && $0 <= 65535 } == true
-        let array = ArinaArray(stacks: stacks, dataType: narrows ? .uint16 : first.dataType,
-                               shape: [scan.rows, scan.columns, first.shape[1], first.shape[2]])
+        let array = try ArinaArray(stacks: stacks, dataType: narrows ? .uint16 : first.dataType,
+                                   shape: [scan.rows, scan.columns, first.shape[1], first.shape[2]], patterns: patterns)
 
         var metadata = FormatoMetadata()
         func set(_ key: String, _ value: FormatoValue, _ units: String? = nil, from source: String, _ rule: String) {
@@ -169,7 +186,7 @@ public nonisolated struct ArinaReader: Sendable {
                 from: ArinaReader.detector + "/detectorSpecific/photon_energy", "eV / 1000")
         }
         let datePath = ArinaReader.detector + "/detectorSpecific/data_collection_date"
-        if (try? master.exists(datePath)) == true, let stamp = (try? master.readStrings(datePath))?.first {
+        if holds([], at: datePath), let stamp = (try? master.readStrings(datePath))?.first {
             let parts = stamp.split(separator: "T")
             if parts.count == 2 {
                 set("General.date", .text(String(parts[0])), from: datePath, "ISO 8601, the date")
@@ -221,6 +238,8 @@ package nonisolated final class ArinaStacks: @unchecked Sendable {
         let shape: [Int], dataType: FormatoDataType
         /// The compression when the patterns can be decoded here, on all cores; nil reads through HDF5.
         let compression: HDF5SlabReader.FrameCompression?
+        /// False when a link in the file leads to yet another one.
+        let isInItsFile: Bool
     }
 
     let all: [Stack]
@@ -233,7 +252,8 @@ package nonisolated final class ArinaStacks: @unchecked Sendable {
         var all: [Stack] = []
         for (index, source) in sources.enumerated() {
             let reader = try HDF5SlabReader(url: source.url, path: source.path)
-            all.append(Stack(url: source.url, path: source.path, shape: reader.shape, dataType: reader.dataType, compression: reader.frameCompression()))
+            all.append(Stack(url: source.url, path: source.path, shape: reader.shape, dataType: reader.dataType,
+                             compression: reader.frameCompression(), isInItsFile: reader.isInOpenedFile))
             if index < ArinaStacks.mostOpen { open.append((index, reader)) }
         }
         self.all = all
@@ -246,7 +266,8 @@ package nonisolated final class ArinaStacks: @unchecked Sendable {
                 return open[open.count - 1].reader
             }
             let reader = try HDF5SlabReader(url: all[index].url, path: all[index].path)
-            guard reader.shape == all[index].shape, reader.dataType == all[index].dataType else {
+            guard reader.shape == all[index].shape, reader.dataType == all[index].dataType, reader.frameCompression() == all[index].compression,
+                  reader.isInOpenedFile else {
                 throw ArinaError.malformed("\(all[index].url.lastPathComponent) changed while it was in use")
             }
             open.append((index, reader))
@@ -256,18 +277,23 @@ package nonisolated final class ArinaStacks: @unchecked Sendable {
     }
 }
 
-/// The stacks one after another, as one scan.
+/// The stacks one after another, as one scan; zeros at the positions after the last pattern.
 private nonisolated struct ArinaArray: FormatoLazyArray {
     let stacks: ArinaStacks
     /// The type in the files, and the one the values are given in: the same, or uint32 narrowed to uint16.
     let stored: FormatoDataType, dataType: FormatoDataType
     let shape: [Int]
+    private let patterns: Int
 
     /// Patterns read between two looks at the task's cancellation, and per hold of the HDF5 lock.
     private static let block = 256
 
-    init(stacks: ArinaStacks, dataType: FormatoDataType, shape: [Int]) {
+    init(stacks: ArinaStacks, dataType: FormatoDataType, shape: [Int], patterns: Int) throws {
+        guard try !FormatoArray.elementCount(shape).multipliedReportingOverflow(by: dataType.byteSize).overflow else {
+            throw FormatoArrayError.invalidShape(shape)
+        }
         self.stacks = stacks
+        self.patterns = patterns
         stored = stacks.all[0].dataType
         self.dataType = dataType
         self.shape = shape
@@ -278,16 +304,20 @@ private nonisolated struct ArinaArray: FormatoLazyArray {
         var out = try FormatoArray.zeros(count, dataType)
         guard !out.isEmpty else { return try FormatoArray(dataType: dataType, shape: count, bytes: out) }
         // Neighbouring patterns are read together: scan rows that follow each other in the file become one run.
-        var runs: [(first: Int, count: Int)] = []
-        FormatoArray.forEachContiguousRun(start: Array(start[..<2]), count: Array(count[..<2]), shape: Array(shape[..<2])) { first, length in
-            if let last = runs.last, last.first + last.count == first { runs[runs.count - 1].count += length } else { runs.append((first, length)) }
-        }
         let pattern = count[2] * count[3] * dataType.byteSize
+        var runs: [(first: Int, count: Int, written: Int)] = [], position = 0
+        FormatoArray.forEachContiguousRun(start: Array(start[..<2]), count: Array(count[..<2]), shape: Array(shape[..<2])) { first, length in
+            if let last = runs.last, last.first + last.count == first {
+                runs[runs.count - 1].count += length
+            } else {
+                runs.append((first, length, position * pattern))
+            }
+            position += length
+        }
         try out.withUnsafeMutableBytes { target in
-            var written = 0
-            for run in runs {
-                var next = run.first
-                let end = run.first + run.count
+            for run in runs where run.first < patterns {
+                var next = run.first, written = run.written
+                let end = min(run.first + run.count, patterns)
                 var stack = 0, before = 0
                 while next < end {
                     while next - before >= stacks.all[stack].shape[0] { before += stacks.all[stack].shape[0]; stack += 1 }
@@ -309,10 +339,10 @@ private nonisolated struct ArinaArray: FormatoLazyArray {
     private typealias Window = (row: Int, column: Int, rows: Int, columns: Int)
 
     /// Reads the patterns' stored bytes in one hold of the lock and decodes them side by side; the ones that were never written
-    /// or are not compressed come through HDF5. False when the stack is not stored that way: nothing was written.
+    /// come through HDF5. False when the stack is not stored that way: nothing was written.
     private func decode(_ stack: Int, first: Int, frames: Int, window: Window, into target: UnsafeMutableRawBufferPointer) throws -> Bool {
-        guard let compression = stacks.all[stack].compression,
-              let chunks = try stacks.reader(stack).compressedFrames(first: first, count: frames) else { return false }
+        guard let compression = stacks.all[stack].compression else { return false }
+        let chunks = try stacks.reader(stack).storedFrames(first: first, count: frames)
         let width = shape[3], bytes = shape[2] * width * stored.byteSize
         let pattern = target.count / frames
         let damaged = UnsafeMutablePointer<Bool>.allocate(capacity: frames)
@@ -321,13 +351,22 @@ private nonisolated struct ArinaArray: FormatoLazyArray {
         // Every iteration writes its own pattern and its own flag.
         nonisolated(unsafe) let base = target.baseAddress!, flags = damaged
         DispatchQueue.concurrentPerform(iterations: frames) { frame in
-            guard let chunk = chunks[frame] else { return }
-            guard let (values, count) = chunk.withUnsafeBytes({ compression.decode($0) }) else { flags[frame] = true; return }
-            defer { free(values) }
-            guard count == bytes else { flags[frame] = true; return }
-            for row in 0 ..< window.rows {
-                copy(values + ((window.row + row) * width + window.column) * stored.byteSize,
-                     to: base + frame * pattern + row * window.columns * dataType.byteSize, count: window.columns)
+            /// Copies the window out of a pattern of exactly the right size.
+            func take(_ values: UnsafeRawPointer, _ count: Int) {
+                guard count == bytes else { flags[frame] = true; return }
+                for row in 0 ..< window.rows {
+                    copy(values + ((window.row + row) * width + window.column) * stored.byteSize,
+                         to: base + frame * pattern + row * window.columns * dataType.byteSize, count: window.columns)
+                }
+            }
+            switch chunks[frame] {
+            case .missing: return
+            case .compressed(let chunk):
+                guard let (values, count) = chunk.withUnsafeBytes({ compression.decode($0) }) else { flags[frame] = true; return }
+                defer { free(values) }
+                take(values, count)
+            case .uncompressed(let values):
+                values.withUnsafeBytes { if let base = $0.baseAddress { take(base, $0.count) } else { flags[frame] = true } }
             }
         }
         if let frame = (0 ..< frames).first(where: { damaged[$0] }) {
@@ -335,8 +374,8 @@ private nonisolated struct ArinaArray: FormatoLazyArray {
         }
         var frame = 0
         while frame < frames {
-            guard chunks[frame] == nil else { frame += 1; continue }
-            let end = chunks[frame...].firstIndex { $0 != nil } ?? frames
+            guard chunks[frame] == .missing else { frame += 1; continue }
+            let end = chunks[frame...].firstIndex { $0 != .missing } ?? frames
             let part = UnsafeMutableRawBufferPointer(rebasing: target[frame * pattern ..< end * pattern])
             try readThroughHDF5(stack, first: first + frame, frames: end - frame, window: window, into: part)
             frame = end
@@ -356,7 +395,7 @@ private nonisolated struct ArinaArray: FormatoLazyArray {
     /// Copies stored values, narrowing uint32 to uint16 as RosettaSciIO's cast does.
     private func copy(_ source: UnsafeRawPointer, to target: UnsafeMutableRawPointer, count: Int) {
         guard stored != dataType else { return target.copyMemory(from: source, byteCount: count * dataType.byteSize) }
-        let wide = source.assumingMemoryBound(to: UInt32.self), narrow = target.assumingMemoryBound(to: UInt16.self)
-        for i in 0 ..< count { narrow[i] = UInt16(truncatingIfNeeded: wide[i]) }
+        let narrow = target.assumingMemoryBound(to: UInt16.self)
+        for i in 0 ..< count { narrow[i] = UInt16(truncatingIfNeeded: source.loadUnaligned(fromByteOffset: 4 * i, as: UInt32.self)) }
     }
 }

@@ -26,7 +26,7 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoArinaTests/Fixtures/odd_data_000001.h5` | 6.8 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/odd_master.h5` | 13.6 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/outside_master.h5` | 13.6 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
-| `FormatoArinaTests/Fixtures/plain_data_000001.h5` | 7.4 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoArinaTests/Fixtures/plain_data_000001.h5` | 5.4 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/plain_master.h5` | 13.6 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/short_data_000001.h5` | 7.2 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/short_master.h5` | 13.6 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
@@ -40,7 +40,7 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoArinaTests/Fixtures/sum_data_000001.h5` | 3.4 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/sum_master.h5` | 13.6 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/tera_data_000001.h5` | 3.4 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
-| `FormatoArinaTests/Fixtures/tera_master.h5` | 13.6 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
+| `FormatoArinaTests/Fixtures/tera_master.h5` | 15.5 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/truth.json` | 927 B | `tools/arina/make_fixtures.py` | RosettaSciIO 0.16.0 `arina.file_reader` (the planted array where it cannot read the file) |
 | `FormatoArinaTests/Fixtures/wide_data_000001.h5` | 9.1 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |
 | `FormatoArinaTests/Fixtures/wide_data_000002.h5` | 8.4 KB | `tools/arina/make_fixtures.py` | planted, byte-reproducible |

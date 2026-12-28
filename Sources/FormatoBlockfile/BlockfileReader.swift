@@ -64,6 +64,8 @@ public nonisolated struct BlockfileReader: Sendable {
 
     /// Header bytes before the note.
     private static let headerBytes = 240
+    /// Most of the note that is read; the header the microscope writes has room for 3856 bytes of it.
+    private static let longestNote = 1 << 16
     /// "AA 55" and the frame's number, before every pattern.
     private static let frameHeader = 6
 
@@ -75,6 +77,8 @@ public nonisolated struct BlockfileReader: Sendable {
     public init(path: String) throws {
         let name = formatoDisplayFileName(path)
         let file = try FormatoMappedFile(path: path)
+        // `bytes` points into the mapped file without holding it.
+        defer { withExtendedLifetime(file) {} }
         let bytes = file.bytes
         guard BlockfileReader.isBlockfile(bytes.prefix(8)) else { throw BlockfileError.notABlockfile(name) }
         guard bytes.count >= BlockfileReader.headerBytes else { throw FormatoReadError.truncated(name) }
@@ -85,7 +89,7 @@ public nonisolated struct BlockfileReader: Sendable {
         guard noteEnd >= BlockfileReader.headerBytes, noteEnd <= bytes.count else {
             throw BlockfileError.malformed("the virtual image starts at byte \(noteEnd)")
         }
-        let noteBytes = bytes[BlockfileReader.headerBytes ..< noteEnd]
+        let noteBytes = bytes[BlockfileReader.headerBytes ..< min(noteEnd, BlockfileReader.headerBytes + BlockfileReader.longestNote)]
         // latin-1 without its NUL padding: every byte is the code point of the same number.
         var note = String(String.UnicodeScalarView(noteBytes.map { Unicode.Scalar($0) }))
         note = note.trimmingCharacters(in: CharacterSet(charactersIn: "\0"))

@@ -2,7 +2,7 @@
 //  LZ4Filters.swift
 //  Role: reads HDF5 datasets that DECTRIS detectors compress: filter 32008, bitshuffle with LZ4 (the default), and filter 32004,
 //        LZ4 alone. The shipped libhdf5 has neither, so `SharedHDF5.load` registers these decoders with `H5Zregister`. Decode
-//        only: FormatoKit never writes them.
+//        only: FormatoKit never writes them. Only as a dataset's one filter, and only inside `LZ4Filters.reading`.
 //        The chunk layouts are those of bitshuffle 0.5.2's `bshuf_h5filter.c` and `bitshuffle.c` (Kiyoshi Masui, MIT) and of the
 //        HDF Group's registered LZ4 plugin (`H5Zlz4.c`, Michael Rissi, BSD); the block decoder follows the LZ4 block format
 //        description (Yann Collet), written here with every length and offset checked. No code is copied.
@@ -197,35 +197,65 @@ package nonisolated enum LZ4Filters {
 
     /// The bytes every chunk of the dataset being read decodes to, for the length of one `reading`; every HDF5 call holds
     /// `HDF5Serial`, so one value is enough. HDF5 does not compare them itself: it returns whatever lies behind a shorter buffer.
+    /// Outside `reading` it is nil and nothing is decoded.
     nonisolated(unsafe) private static var chunkBytes: Int?
 
-    /// `body`, an `H5Dread` of `dataset`, with chunks of another size than the dataset's refused. Call under `HDF5Serial`.
-    static func reading(_ dataset: hid_t, _ h5: SharedHDF5, _ body: () -> herr_t) -> herr_t {
-        chunkBytes = decodedChunkBytes(dataset, h5)
+    /// `body`, an `H5Dread` of the slab `start`/`count` of `dataset`. With one of the two filters, a chunk that does not decode to
+    /// the size of the dataset's chunks, or is stored uncompressed at another size, is an error. Call under `HDF5Serial`.
+    static func reading(_ dataset: hid_t, _ path: String, start: [Int], count: [Int], _ h5: SharedHDF5, _ body: () -> herr_t) throws -> herr_t {
+        guard let (chunk, bytes) = try chunkLayout(dataset, path, h5), chunk.count == start.count, !count.contains(0) else { return body() }
+        guard let readChunk = h5.h5dreadChunk else { throw HDF5FileError.library("libhdf5 without H5Dread_chunk2") }
+        let first = start.indices.map { start[$0] / chunk[$0] }
+        let last = start.indices.map { (start[$0] + count[$0] - 1) / chunk[$0] }
+        var at = first
+        while true {
+            let offset = at.indices.map { hsize_t(at[$0] * chunk[$0]) }
+            var mask: UInt32 = 0, stored = 0
+            // A chunk HDF5 does not find was never written, or its index is damaged: `H5Dread` fills it or fails.
+            // (H5Dget_chunk_info_by_coord would tell them apart, but walks the whole index for every chunk.)
+            if readChunk(dataset, 0, offset, &mask, nil, &stored) >= 0, mask & 1 != 0, stored != bytes {
+                throw HDF5FileError.hdf5(operation: "reading \(path)", detail: "a chunk is stored in \(stored) bytes, not \(bytes)")
+            }
+            guard let axis = at.indices.last(where: { at[$0] < last[$0] }) else { break }
+            at[axis] += 1
+            for later in at.index(after: axis) ..< at.endIndex { at[later] = first[later] }
+        }
+        chunkBytes = bytes
         defer { chunkBytes = nil }
         return body()
     }
 
-    /// The size of a whole chunk when one of the two filters is the only one; nil for any other layout.
-    private static func decodedChunkBytes(_ dataset: hid_t, _ h5: SharedHDF5) -> Int? {
+    /// The chunks' shape and decoded size when they are compressed with one of the two filters; nil for any other dataset. Another
+    /// filter beside it, or chunks that are left out of it, is an error: `reading` could not vouch for those.
+    private static func chunkLayout(_ dataset: hid_t, _ path: String, _ h5: SharedHDF5) throws -> (shape: [Int], bytes: Int)? {
         let plist = h5.h5dgetCreatePlist(dataset)
         guard plist >= 0 else { return nil }
         defer { _ = h5.h5pclose(plist) }
-        guard h5.h5pgetLayout(plist) == 2, h5.h5pgetNfilters(plist) == 1, let getFilter = h5.h5pgetFilter else { return nil }   // H5D_CHUNKED
-        var flags: UInt32 = 0, count = 0
-        guard [lz4, bitshuffle].contains(getFilter(plist, 0, &flags, &count, nil, 0, nil, nil)) else { return nil }
+        // H5D_CHUNKED is 2.
+        guard h5.h5pgetLayout(plist) == 2, let getFilter = h5.h5pgetFilter else { return nil }
+        let filters = (0 ..< UInt32(max(0, h5.h5pgetNfilters(plist)))).map { index in
+            var flags: UInt32 = 0, values = 0
+            return getFilter(plist, index, &flags, &values, nil, 0, nil, nil)
+        }
+        guard filters.contains(where: { $0 == lz4 || $0 == bitshuffle }) else { return nil }
+        // Options other than 0 leave chunks at the dataset's edge unfiltered (H5D_CHUNK_DONT_FILTER_PARTIAL_CHUNKS).
+        var options: UInt32 = 0
+        guard filters.count == 1, let getOptions = h5.h5pgetChunkOpts, getOptions(plist, &options) >= 0, options == 0 else {
+            throw HDF5FileError.hdf5(operation: "reading \(path)", detail: "LZ4 beside another filter or with unfiltered edge chunks is not read")
+        }
         var chunk = [hsize_t](repeating: 0, count: 32)                                     // H5S_MAX_RANK
         let rank = Int(h5.h5pgetChunk(plist, 32, &chunk))
         guard rank > 0, rank <= 32 else { return nil }
         let type = h5.h5dgetType(dataset)
         defer { _ = h5.h5tclose(type) }
         var bytes = Int(h5.h5tgetSize(type))
-        for side in chunk[..<rank] {
-            let (next, overflow) = bytes.multipliedReportingOverflow(by: Int(clamping: side))
-            guard !overflow else { return nil }
+        let shape = chunk[..<rank].map { Int(clamping: $0) }
+        for side in shape {
+            let (next, overflow) = bytes.multipliedReportingOverflow(by: side)
+            guard !overflow, side > 0 else { throw HDF5FileError.hdf5(operation: "reading \(path)", detail: "its chunks have no size") }
             bytes = next
         }
-        return bytes
+        return (shape, bytes)
     }
 
     /// The callback's work: on success the input buffer is freed and replaced by the decoded one, which HDF5 frees; on failure
@@ -235,7 +265,7 @@ package nonisolated enum LZ4Filters {
                                 _ decode: (UnsafeRawBufferPointer) -> (UnsafeMutableRawPointer, Int)?) -> Int {
         guard flags & HDF5DecodeFilter.reverse != 0, let buffer, let bufferSize, let input = buffer.pointee, inputCount > 0,
               let (decoded, count) = decode(UnsafeRawBufferPointer(start: input, count: inputCount)) else { return 0 }
-        guard count == chunkBytes ?? count else {
+        guard count == chunkBytes else {
             free(decoded)
             return 0
         }

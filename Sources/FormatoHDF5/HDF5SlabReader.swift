@@ -69,6 +69,19 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
         }
     }
 
+    /// Whether the dataset is in the file that was opened: a link to another file leads elsewhere. True when the library cannot say.
+    package var isInOpenedFile: Bool {
+        HDF5Serial.run {
+            guard file >= 0, let getName = h5.h5fgetName else { return true }
+            func name(_ object: hid_t) -> [CChar] {
+                var text = [CChar](repeating: 0, count: max(0, getName(object, nil, 0)) + 1)
+                _ = getName(object, &text, text.count)
+                return text
+            }
+            return name(file) == name(dataset)
+        }
+    }
+
     /// The slab `start`/`count` (both of the dataset's rank) as a `FormatoArray` of the stored type, as little-endian bytes.
     public func read(start: [Int], count: [Int]) throws -> FormatoArray {
         try read(start: start, count: count, maximumBytes: HDF5Reader.defaultMaximumBytes)
@@ -116,16 +129,20 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
             let memory = h5.h5screateSimple(Int32(c.count), c, nil)
             guard memory >= 0 else { throw HDF5RootAttributes.hdf5Failure("making the memory space for \(path)", h5) }
             defer { _ = h5.h5sclose(memory) }
-            guard LZ4Filters.reading(dataset, h5, { h5.h5dread(dataset, native, memory, space, 0, buffer.baseAddress) }) >= 0 else {
+            let status = try LZ4Filters.reading(dataset, path, start: start, count: count, h5) {
+                h5.h5dread(dataset, native, memory, space, 0, buffer.baseAddress)
+            }
+            guard status >= 0 else {
                 throw HDF5RootAttributes.hdf5Failure("reading \(path)", h5)
             }
         }
     }
 
-    // MARK: Compressed frames
+    // MARK: Stored frames
 
-    /// How a stack of frames is compressed, when it is stored one frame per chunk with one of `LZ4Filters`.
+    /// How a stack of frames is compressed, when it is stored one frame per chunk: not at all, or with one of `LZ4Filters`.
     package enum FrameCompression: Sendable, Equatable {
+        case uncompressed
         case lz4
         case bitshuffle([UInt32])
 
@@ -135,20 +152,30 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
             return values[4] == 0 || values[4] == LZ4Filters.bitshuffleLZ4
         }
 
-        /// The frame's bytes in a `malloc`ed buffer the caller frees; nil for a damaged chunk.
+        /// A compressed frame's bytes in a `malloc`ed buffer the caller frees; nil for a damaged chunk.
         package func decode(_ chunk: UnsafeRawBufferPointer) -> (UnsafeMutableRawPointer, Int)? {
             switch self {
+            case .uncompressed: return nil
             case .lz4: return LZ4Filters.decodeLZ4(chunk)
             case .bitshuffle(let values): return values.withUnsafeBufferPointer { LZ4Filters.decodeBitshuffle(chunk, values: $0) }
             }
         }
     }
 
+    /// A frame as the file holds it.
+    package enum StoredFrame: Sendable, Equatable {
+        /// HDF5 finds no chunk: `read` gives the fill value, or the error when the file's index is damaged.
+        case missing
+        case compressed(Data)
+        /// Stored as they are: the frame's own bytes, when there are as many as the frame has.
+        case uncompressed(Data)
+    }
+
     /// The compression of a rank-3 dataset stored little-endian with one frame per chunk; nil for any other layout, which
     /// `read` takes.
     package func frameCompression() -> FrameCompression? {
         HDF5Serial.run {
-            guard file >= 0, shape.count == 3, let getFilter = h5.h5pgetFilter, h5.h5dreadChunk != nil, h5.h5dgetChunkStorageSize != nil
+            guard file >= 0, shape.count == 3, let getFilter = h5.h5pgetFilter, h5.h5dreadChunk != nil
             else { return nil }
             let type = h5.h5dgetType(dataset)
             defer { _ = h5.h5tclose(type) }
@@ -156,10 +183,11 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
             guard plist >= 0 else { return nil }
             defer { _ = h5.h5pclose(plist) }
             var chunk = [hsize_t](repeating: 0, count: 3)
-            // Little-endian (H5T_ORDER_LE, 0), chunked (H5D_CHUNKED, 2), one frame each, one filter.
+            // Little-endian (H5T_ORDER_LE, 0), chunked (H5D_CHUNKED, 2), one frame each.
             guard h5.h5tgetOrder(type) == 0, h5.h5tgetSize(type) == dataType.byteSize, h5.h5pgetLayout(plist) == 2,
-                  h5.h5pgetChunk(plist, 3, &chunk) == 3, chunk == [1, hsize_t(shape[1]), hsize_t(shape[2])],
-                  h5.h5pgetNfilters(plist) == 1 else { return nil }
+                  h5.h5pgetChunk(plist, 3, &chunk) == 3, chunk == [1, hsize_t(shape[1]), hsize_t(shape[2])] else { return nil }
+            let filters = h5.h5pgetNfilters(plist)
+            guard filters == 1 else { return filters == 0 ? .uncompressed : nil }
             var flags: UInt32 = 0, count = 8
             var values = [UInt32](repeating: 0, count: 8)
             switch getFilter(plist, 0, &flags, &count, &values, 0, nil, nil) {
@@ -171,36 +199,29 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
     }
 
     /// The stored bytes of `count` frames from `first`, read in one hold of the HDF5 lock, for a dataset that has a
-    /// `frameCompression`: decoding them needs no lock. A frame that was never written (HDF5 has no size for it) or is stored
-    /// uncompressed is nil: `read` takes it. Nil as a whole when the library cannot read chunks.
-    package func compressedFrames(first: Int, count: Int) throws -> [Data?]? {
+    /// `frameCompression`: decoding them needs no lock.
+    package func storedFrames(first: Int, count: Int) throws -> [StoredFrame] {
         try HDF5Serial.run {
             guard file >= 0 else { throw HDF5FileError.invalidArgument("the reader is closed") }
             guard first >= 0, count >= 0, shape.count == 3, count <= shape[0], first <= shape[0] - count else {
                 throw HDF5FileError.invalidArgument("frames \(first) to \(first + count) are outside \(path) of shape \(shape)")
             }
-            guard let sizeOf = h5.h5dgetChunkStorageSize, let readChunk = h5.h5dreadChunk else { return nil }
-            let bytes = shape[1] * shape[2] * dataType.byteSize
-            var out: [Data?] = []
-            out.reserveCapacity(count)
-            for frame in first ..< first + count {
+            guard let readChunk = h5.h5dreadChunk else { throw HDF5FileError.library("libhdf5 without H5Dread_chunk2") }
+            let filtered = frameCompression() != .uncompressed
+            return try (first ..< first + count).map { frame in
                 let offset: [hsize_t] = [hsize_t(frame), 0, 0]
-                var stored: hsize_t = 0
-                guard sizeOf(dataset, offset, &stored) >= 0, stored > 0 else { out.append(nil); continue }
-                guard stored <= hsize_t(HDF5Reader.defaultMaximumBytes) else {
+                var mask: UInt32 = 0, stored = 0
+                guard readChunk(dataset, 0, offset, &mask, nil, &stored) >= 0 else { return .missing }
+                guard stored >= 0, stored <= HDF5Reader.defaultMaximumBytes else {
                     throw HDF5FileError.limitExceeded("frame \(frame) of \(path) is stored in more than \(HDF5Reader.defaultMaximumBytes) bytes")
                 }
-                var data = Data(count: Int(stored)), mask: UInt32 = 0, size = Int(stored)
-                guard data.withUnsafeMutableBytes({ readChunk(dataset, 0, offset, &mask, $0.baseAddress, &size) }) >= 0 else {
+                var data = try FormatoArray.zeros([stored], .uint8)
+                guard stored == 0 || data.withUnsafeMutableBytes({ readChunk(dataset, 0, offset, &mask, $0.baseAddress, &stored) }) >= 0 else {
                     throw HDF5RootAttributes.hdf5Failure("reading \(path)", h5)
                 }
-                // HDF5 hands out what lies behind an uncompressed frame that is too short.
-                guard mask == 0 || Int(stored) == bytes else {
-                    throw HDF5FileError.hdf5(operation: "reading \(path)", detail: "frame \(frame) is stored in \(stored) bytes, not \(bytes)")
-                }
-                out.append(mask == 0 ? data : nil)
+                // Bit 0 set: the one filter was skipped.
+                return filtered && mask & 1 == 0 ? .compressed(data) : .uncompressed(data)
             }
-            return out
         }
     }
 }

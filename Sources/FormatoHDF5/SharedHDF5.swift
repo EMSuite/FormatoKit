@@ -105,14 +105,16 @@ package nonisolated struct SharedHDF5: @unchecked Sendable {
     // Where an external link points (HDF5Reader.externalLink). Nil when the library lacks it.
     package typealias H5LgetVal = @convention(c) (hid_t, UnsafePointer<CChar>?, UnsafeMutableRawPointer?, Int, hid_t) -> herr_t
     package let h5lgetVal: H5LgetVal?
-    // One chunk's stored bytes (HDF5SlabReader.compressedFrames). Nil when the library lacks them.
-    package typealias H5DgetChunkStorageSize = @convention(c) (hid_t, UnsafePointer<hsize_t>?, UnsafeMutablePointer<hsize_t>?) -> herr_t
+    // One chunk's stored bytes, or with a nil buffer their number and filter mask alone (HDF5SlabReader.storedFrames,
+    // LZ4Filters.reading), a dataset's filters, and the file an object is in. Nil when the library lacks them.
     package typealias H5DreadChunk = @convention(c) (hid_t, hid_t, UnsafePointer<hsize_t>?, UnsafeMutablePointer<UInt32>?,
                                                      UnsafeMutableRawPointer?, UnsafeMutablePointer<Int>?) -> herr_t
     package typealias H5PgetFilter = @convention(c) (hid_t, UInt32, UnsafeMutablePointer<UInt32>?, UnsafeMutablePointer<Int>?,
                                                      UnsafeMutablePointer<UInt32>?, Int, UnsafeMutablePointer<CChar>?,
                                                      UnsafeMutablePointer<UInt32>?) -> Int32
-    package let h5dgetChunkStorageSize: H5DgetChunkStorageSize?, h5dreadChunk: H5DreadChunk?, h5pgetFilter: H5PgetFilter?
+    package typealias H5PgetChunkOpts = @convention(c) (hid_t, UnsafeMutablePointer<UInt32>?) -> herr_t
+    package typealias H5FgetName = @convention(c) (hid_t, UnsafeMutablePointer<CChar>?, Int) -> Int
+    package let h5dreadChunk: H5DreadChunk?, h5pgetFilter: H5PgetFilter?, h5pgetChunkOpts: H5PgetChunkOpts?, h5fgetName: H5FgetName?
     // Enumeration types read back (FormatoKit#141: the writers' tests compare a boolean attribute's type with h5py's).
     package typealias H5TgetSuper = @convention(c) (hid_t) -> hid_t
     package typealias H5TgetNmembers = @convention(c) (hid_t) -> Int32
@@ -284,9 +286,10 @@ package nonisolated struct SharedHDF5: @unchecked Sendable {
             h5lgetInfo2: dlsym(handle, "H5Lget_info2").map { unsafeBitCast($0, to: H5LgetInfo2.self) },
             h5ogetInfoByName3: dlsym(handle, "H5Oget_info_by_name3").map { unsafeBitCast($0, to: H5OgetInfoByName3.self) },
             h5lgetVal: dlsym(handle, "H5Lget_val").map { unsafeBitCast($0, to: H5LgetVal.self) },
-            h5dgetChunkStorageSize: dlsym(handle, "H5Dget_chunk_storage_size").map { unsafeBitCast($0, to: H5DgetChunkStorageSize.self) },
             h5dreadChunk: dlsym(handle, "H5Dread_chunk2").map { unsafeBitCast($0, to: H5DreadChunk.self) },
             h5pgetFilter: dlsym(handle, "H5Pget_filter2").map { unsafeBitCast($0, to: H5PgetFilter.self) },
+            h5pgetChunkOpts: dlsym(handle, "H5Pget_chunk_opts").map { unsafeBitCast($0, to: H5PgetChunkOpts.self) },
+            h5fgetName: dlsym(handle, "H5Fget_name").map { unsafeBitCast($0, to: H5FgetName.self) },
             h5tgetSuper: try symbol("H5Tget_super", as: H5TgetSuper.self),
             h5tgetNmembers: try symbol("H5Tget_nmembers", as: H5TgetNmembers.self),
             h5tgetMemberName: try symbol("H5Tget_member_name", as: H5TgetMemberName.self),

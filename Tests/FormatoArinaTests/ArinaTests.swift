@@ -65,6 +65,25 @@ struct ArinaTests {
         #expect(throws: ArinaError.scanMismatch(rows: 2, columns: 3, patterns: 5)) { try ArinaReader(path: Self.master("odd"), scanShape: (2, 3)) }
         #expect(throws: ArinaError.self) { try ArinaReader(path: Self.master("odd"), scanShape: (.max, 5)) }
         #expect(try ArinaReader(path: Self.master("wide"), scanShape: (2, 6)).signal.array.shape == [2, 6, 24, 40])
+        #expect(try ArinaReader(path: Self.master("wide")).storedPatterns == 12)
+    }
+
+    /// A scan stopped after 9 of its 4 x 6 positions keeps the shape the detector stored, never the square its patterns happen to
+    /// make: each pattern stays at its position and the rest are zeros. More patterns than positions are refused with both numbers.
+    @Test func testAStoppedScanKeepsItsShape() throws {
+        let reader = try ArinaReader(path: Self.master("partial"))
+        #expect(reader.signal.array.shape == [4, 6, 16, 16])
+        #expect(reader.scanSource == .detector)
+        #expect(reader.storedPatterns == 9)
+        let nine = try ArinaReader(path: Self.master("square")).signal.load().data.bytes
+        let whole = try reader.signal.load().data
+        #expect(whole.bytes == nine + Data(count: 15 * 512))
+        for (start, count) in [([1, 1, 3, 5], [1, 4, 9, 2]), ([0, 2, 0, 0], [4, 1, 16, 16]), ([1, 3, 0, 0], [2, 3, 16, 16]), ([3, 0, 0, 0], [1, 6, 1, 1])] {
+            #expect(try reader.signal.array.read(start: start, count: count) == whole.slab(start: start, count: count), "\(start)")
+        }
+        #expect(try ArinaReader(path: Self.master("partial"), scanShape: (3, 3)).signal.load().data.bytes == nine)
+        #expect(throws: ArinaError.scanMismatch(rows: 2, columns: 2, patterns: 5)) { try ArinaReader(path: Self.master("crowded")) }
+        #expect(try ArinaReader(path: Self.master("crowded"), scanShape: (5, 1)).signal.array.shape == [5, 1, 8, 8])
     }
 
     @Test func testTheFilesAreNamedAndMissingOnesToo() throws {
@@ -95,7 +114,7 @@ struct ArinaTests {
     /// A damaged pattern is an error that names it, never zeros or other values; the patterns beside it still read.
     @Test func testADamagedPatternIsNamed() throws {
         let stack = try HDF5SlabReader(url: Self.folder.appendingPathComponent("wide_data_000001.h5"), path: "/entry/data/data")
-        let chunk = try #require(try stack.compressedFrames(first: 2, count: 1)?.first ?? nil)
+        guard case .compressed(let chunk) = try stack.storedFrames(first: 2, count: 1)[0] else { Issue.record("not compressed"); return }
         try Self.withCopies(["wide_master.h5", "wide_data_000001.h5", "wide_data_000002.h5"]) { copies in
             let file = copies.appendingPathComponent("wide_data_000001.h5")
             let whole = try Data(contentsOf: file)
@@ -119,11 +138,14 @@ struct ArinaTests {
         #expect(throws: ArinaError.malformed("data_000001 points to ../square_data_000001.h5, outside the scan's folder")) {
             try ArinaReader(path: Self.master("outside"))
         }
+        #expect(throws: ArinaError.malformed("data_000001 leads to another file through a second link")) { try ArinaReader(path: Self.master("relay")) }
         #expect(throws: ArinaError.unsupported("bitshuffle without LZ4")) { try ArinaReader(path: Self.master("zstd")) }
         #expect(throws: ArinaError.malformed("the files state more patterns than can be counted")) { try ArinaReader(path: Self.master("sum")) }
         #expect(throws: ArinaError.unknownScan(patterns: .max)) { try ArinaReader(path: Self.master("most")) }
-        // 2 TB in a file of a few kilobytes: it opens, a pattern reads, the whole does not.
-        let vast = try ArinaReader(path: Self.master("tera")).signal
+        // 2 TB in a file of a few kilobytes: it opens, a pattern reads, the whole does not. Its scan shape and mask are 4 TB each:
+        // neither is read.
+        let tera = try ArinaReader(path: Self.master("tera")), vast = tera.signal
+        #expect(tera.scanSource == .assumedSquare && tera.maskedPixels.isEmpty)
         #expect(vast.array.shape == [1024, 1024, 1024, 1024])
         #expect(throws: FormatoReadError.self) { try vast.load() }
         #expect(try vast.array.read(start: [1023, 1023, 0, 0], count: [1, 1, 1, 2]).doubles() == [0, 0])
@@ -186,6 +208,10 @@ struct ArinaTests {
             #expect(throws: ArinaError.malformed("pattern 2 of short_data_000001.h5 is damaged")) { try array.read(start: start, count: count) }
         }
         #expect(try array.read(start: [1, 0, 0, 0], count: [1, 2, 16, 16]).bytes.count == 1024)
+        // Half a pattern stored uncompressed.
+        let cut = try ArinaReader(path: Self.master("cut")).signal.array
+        #expect(throws: ArinaError.malformed("pattern 2 of cut_data_000001.h5 is damaged")) { try cut.read(start: [0, 0, 0, 0], count: [2, 2, 16, 16]) }
+        #expect(try cut.read(start: [0, 0, 0, 0], count: [1, 1, 16, 16]) == array.read(start: [0, 0, 0, 0], count: [1, 1, 16, 16]))
     }
 
     @Test func testACancelledReadStops() async throws {

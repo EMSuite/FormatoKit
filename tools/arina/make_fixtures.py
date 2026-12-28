@@ -11,14 +11,19 @@
 #   square   3 x 3 scan, uint16 behind LZ4 (filter 32004), no scan shape stored, and the companion `square.h5` with the scan step
 #   strong   2 x 2 scan, uint32 with a saturation value above 65535 and counts to match: RosettaSciIO wraps them, the kit keeps them
 #   stopped  3 x 3 scan of which 5 patterns were written, one of them uncompressed (its filter mask set): the rest read as zeros
-#   plain    2 x 2 scan, uint32 without compression, read through HDF5 and narrowed to uint16
+#   plain    2 x 2 scan, uint32 without compression, narrowed to uint16: a data file without chunks, and one with a chunk per pattern
 #   odd      5 patterns without a scan shape: refused until one is given
 #   zstd     bitshuffle with Zstandard: refused
 #   short    2 x 2 scan: a pattern, one that decodes to half its size, an uncompressed one, and one never written
+#   cut      2 x 2 scan: a pattern, and one stored uncompressed in half its size
+#   partial  a scan stated as 4 x 6 whose files hold nine patterns (those of `square`): RosettaSciIO opens it as 3 x 3
+#   crowded  a scan stated as 2 x 2 whose files hold five patterns (those of `odd`): refused until a shape is given
+#   relay    a soft link in the master that leads to an external link: refused
 #   many     the master of a scan in 40 files, more than the reader keeps open (the test writes the files)
 #   outside  a link out of the scan's folder: refused
 # and three files of a few kilobytes that state sizes no memory holds:
-#   sum      two links to 2^62 patterns each; `most` 2^63 - 1 patterns; `tera` 2^20 patterns of 1024 x 1024 pixels
+#   sum      two links to 2^62 patterns each; `most` 2^63 - 1 patterns; `tera` 2^20 patterns of 1024 x 1024 pixels, a scan shape
+#            of 2^40 numbers and a mask of 2^40 pixels
 import hashlib
 import json
 import sys
@@ -95,7 +100,10 @@ strong = patterns(4, 16, 16, 100000, np.uint32)
 write("strong", strong, [0, 4], bitshuffle, 1 << 20)
 write("odd", patterns(5, 8, 8, 100, np.uint16), [0, 5], bitshuffle, 930)
 write("zstd", patterns(4, 16, 16, 900, np.uint16), [0, 4], hdf5plugin.Bitshuffle(cname="zstd"), 930)
-write("plain", patterns(4, 16, 16, 900, np.uint32), [0, 4], None, 930)
+plain = patterns(4, 16, 16, 900, np.uint32)
+write("plain", plain, [0, 2, 4], None, 930)
+with h5py.File(out / "plain_data_000002.h5", "w") as f:
+    f.create_dataset("entry/data/data", data=plain[2:], chunks=(1, 16, 16))
 write_empty("stopped", (9, 16, 16), np.uint16, bitshuffle)
 with h5py.File(out / "stopped_data_000001.h5", "r+") as f:
     stack, planted = f["entry/data/data"], patterns(5, 16, 16, 900, np.uint16)
@@ -109,10 +117,24 @@ with h5py.File(out / "short_data_000001.h5", "r+") as f, h5py.File("half", "w", 
     chunk = half.create_dataset("half", data=planted[1][:8], chunks=(8, 16), **bitshuffle).id.read_direct_chunk((0, 0))[1]
     stack.id.write_direct_chunk((1, 0, 0), chunk)
     stack.id.write_direct_chunk((2, 0, 0), planted[2].tobytes(), filter_mask=1)
+write_empty("cut", (4, 16, 16), np.uint16, bitshuffle)
+with h5py.File(out / "cut_data_000001.h5", "r+") as f:
+    f["entry/data/data"][0] = planted[0]
+    f["entry/data/data"].id.write_direct_chunk((1, 0, 0), planted[1][:8].tobytes(), filter_mask=1)
+write_master("partial", ["square_data_000001.h5"], 930, 24, scan=(4, 6))
+write_master("crowded", ["odd_data_000001.h5"], 930, 4, scan=(2, 2))
+write_master("relay", [], 930, 9)
+with h5py.File(out / "relay_master.h5", "r+") as f:
+    f["relay"] = h5py.ExternalLink("square_data_000001.h5", "/entry/data/data")
+    f["entry/data/data_000001"] = h5py.SoftLink("/relay")
 write_master("many", [f"many_data_{i + 1:06d}.h5" for i in range(40)], 930, 240)
 write_master("outside", ["../square_data_000001.h5"], 930, 9)
 write_empty("most", (2**63 - 1, 1, 1), np.uint8, {})
 write_empty("tera", (2**20, 2**10, 2**10), np.uint16, bitshuffle)
+with h5py.File(out / "tera_master.h5", "r+") as f:
+    for name in ["n_slow", "n_fast"]:
+        f.create_dataset(f"entry/instrument/scanning/{name}", shape=(2**40,), dtype=np.uint32, chunks=(2**20,))
+    f.create_dataset("entry/instrument/detector/detectorSpecific/pixel_mask", shape=(2**20, 2**20), dtype=np.uint32, chunks=(1024, 1024))
 write_empty("sum", (2**62, 1, 1), np.uint8, {})
 write_master("sum", ["sum_data_000001.h5"] * 2, 930, 9)
 
