@@ -292,45 +292,35 @@ private struct DM4GatherArray: FormatoLazyArray {
             }
         } }
     }
-    /// The most bytes `gatherInPieces` holds beside the slab (more only when one scan row takes more).
-    static let pieceBytes = 4 << 20
-    /// Neighbouring detector pixels with at most this much between them are read in one go: skipping it costs more than reading it.
-    static let gapBytes = 16 << 10
-    /// The permuted gather with the file read in pieces: in a scan-fastest file the scan positions of one detector pixel lie side by
-    /// side, so each piece is what the slab asks of one detector pixel. `rowTile` neighbouring pixels along the last axis are held at
-    /// once and written as rows, and read at once where little lies between them (a small scan). A single pattern of a large scan
-    /// still takes one read per detector pixel: the file is laid out for images.
+    /// The permuted gather with the file read in pieces, as `DM4Pieces` cuts the slab; the columns held at once are written as rows.
     private func gatherInPieces(outStrides: [Int], start: [Int], count: [Int], into dst: UnsafeMutableRawPointer) throws {
-        let storedSize = storedType.byteSize, outSize = dataType.byteSize, tile = Self.rowTile
-        func span(_ rows: Int) -> Int { ((rows - 1) * outStrides[0] + (count[1] - 1) * outStrides[1] + 1) * storedSize }
-        var rowsAtOnce = count[0]
-        while rowsAtOnce > 1, span(rowsAtOnce) > Self.pieceBytes / tile { rowsAtOnce = (rowsAtOnce + 1) / 2 }
-        let pixelStride = outStrides[3] * storedSize, together = pixelStride - span(rowsAtOnce) <= Self.gapBytes
-        let pieceBytes = together ? pixelStride : span(rowsAtOnce)
-        let pieces = UnsafeMutableRawPointer.allocate(byteCount: pieceBytes * min(tile, count[3]), alignment: 16)
+        let storedSize = storedType.byteSize, outSize = dataType.byteSize
+        let plan = DM4Pieces(outStrides: outStrides, count: count, storedSize: storedSize, tile: Self.rowTile)
+        let tile = plan.tile, run = plan.run, rowsAtOnce = plan.rows, pixelStride = plan.pixelStride, columnBytes = plan.columnBytes
+        let pieces = UnsafeMutableRawPointer.allocate(byteCount: columnBytes * tile, alignment: 16)
         defer { pieces.deallocate() }
         let rowBytes = count[3] * outSize, patternBytes = count[2] * rowBytes
         let row = rowCopier(), reader = file.reader()
         for y0 in stride(from: 0, to: count[0], by: rowsAtOnce) {
-            let rows = min(rowsAtOnce, count[0] - y0), bytes = span(rows)
-            for qy in 0..<count[2] {
-                try FormatoCancellation.check(FormatoCancellation.task)   // one ask per detector row (#106)
+            let rows = min(rowsAtOnce, count[0] - y0)
+            for q0 in stride(from: 0, to: count[2], by: run) {
+                try FormatoCancellation.check(FormatoCancellation.task)   // one ask per run of detector rows (#106)
+                let pixels = min(run, count[2] - q0), bytes = plan.bytes(rows: rows, pixels: pixels)
                 for j0 in stride(from: 0, to: count[3], by: tile) {
                     let n = min(tile, count[3] - j0)
-                    let element = (start[0] + y0) * outStrides[0] + start[1] * outStrides[1] + (start[2] + qy) * outStrides[2]
-                        + (start[3] + j0) * outStrides[3]
-                    let first = offset + element * storedSize
-                    do {
-                        if together {
-                            try reader.read(at: first, count: (n - 1) * pixelStride + bytes, into: pieces)
-                        } else {
-                            for j in 0..<n { try reader.read(at: first + j * pixelStride, count: bytes, into: pieces + j * pieceBytes) }
+                    for j in 0..<n {
+                        let element = (start[0] + y0) * outStrides[0] + start[1] * outStrides[1] + (start[2] + q0) * outStrides[2]
+                            + (start[3] + j0 + j) * outStrides[3]
+                        do { try reader.read(at: offset + element * storedSize, count: bytes, into: pieces + j * columnBytes) } catch {
+                            throw DM4Error.truncated
                         }
-                    } catch { throw DM4Error.truncated }
-                    for y in 0..<rows {
-                        for x in 0..<count[1] {
-                            row(pieces + (y * outStrides[0] + x * outStrides[1]) * storedSize, pieceBytes, n,
-                                dst + ((y0 + y) * count[1] + x) * patternBytes + qy * rowBytes + j0 * outSize)
+                    }
+                    for q in 0..<pixels {
+                        for y in 0..<rows {
+                            for x in 0..<count[1] {
+                                row(pieces + q * pixelStride + (y * outStrides[0] + x * outStrides[1]) * storedSize, columnBytes, n,
+                                    dst + ((y0 + y) * count[1] + x) * patternBytes + (q0 + q) * rowBytes + j0 * outSize)
+                            }
                         }
                     }
                 }
@@ -352,6 +342,39 @@ private struct DM4GatherArray: FormatoLazyArray {
         }
     }
 }
+/// How a slab of a scan-fastest file is read in pieces. The scan positions of one detector pixel lie side by side in the file, and the
+/// detector pixels of one column (output axis 2) follow each other. Each read is what the slab asks of a run of such a column: many
+/// pixels where little lies between them (a small scan, or a slab of most of the scan), else one. A single pattern of a large scan
+/// takes one read per detector pixel: the file is laid out for images.
+nonisolated struct DM4Pieces {
+    /// The most bytes held beside the slab (more only when one scan row takes more).
+    static let mostBytes = 4 << 20
+    /// Neighbouring detector pixels with at most this much between them are read in one go: skipping it costs more than reading it.
+    static let gapBytes = 16 << 10
+
+    /// The scan rows, the detector pixels of a column and the columns held at once.
+    let rows: Int, run: Int, tile: Int
+    /// From one detector pixel of a column to the next, in the file and in memory.
+    let pixelStride: Int
+    private let rowStride: Int, scanRowBytes: Int
+
+    init(outStrides: [Int], count: [Int], storedSize: Int, tile most: Int) {
+        rowStride = outStrides[0] * storedSize
+        scanRowBytes = ((count[1] - 1) * outStrides[1] + 1) * storedSize
+        pixelStride = outStrides[2] * storedSize
+        tile = min(most, count[3])
+        var rows = count[0]
+        while rows > 1, (rows - 1) * rowStride + scanRowBytes > Self.mostBytes / tile { rows = (rows + 1) / 2 }
+        self.rows = rows
+        let gap = pixelStride - ((rows - 1) * rowStride + scanRowBytes)
+        run = (0 ... Self.gapBytes).contains(gap) ? min(count[2], max(1, Self.mostBytes / tile / pixelStride)) : 1
+    }
+
+    /// The bytes of one read.
+    func bytes(rows: Int, pixels: Int) -> Int { (pixels - 1) * pixelStride + (rows - 1) * rowStride + scanRowBytes }
+    var columnBytes: Int { bytes(rows: rows, pixels: run) }
+}
+
 /// Stored bytes as they are (integer loads, so a float NaN payload is never touched); the source may be unaligned.
 @inline(__always)
 private func stridedCopy<T: FixedWidthInteger>(_: T.Type, from: UnsafeRawPointer, strideBytes: Int, count: Int, into dst: UnsafeMutableRawPointer) {
