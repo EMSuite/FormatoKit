@@ -185,22 +185,22 @@ public nonisolated struct DM4EDSSpectrumImage: Sendable, Equatable {
     public let yAxis: DM4Axis?
 }
 
-/// A decoded EELS spectrum image (a 3D object of role `.eels`: x, y, energy loss), read by
-/// `DM4Experiment.readEELSSpectrumImage`. The counts are AS STORED in the file, converted to Float32: no dark-reference,
+/// A decoded EELS spectrum image (an object of role `.eels`: x, y, energy loss), read by
+/// `DM4Experiment.readEELSSpectrumImage`. A line scan is one row (`ny` = 1), a lone spectrum one pixel. The counts are AS STORED in the file, converted to Float32: no dark-reference,
 /// gain, offset or `Calibrations.Brightness` (electrons per count) is applied, and RosettaSciIO applies none either.
 /// E0 and the two angles are read from `ImageTags` (from `ImageTags.source.Tags at creation` on a stack-builder file, where
 /// RosettaSciIO looks): see `DM4Experiment.readEELSSpectrumImage`.
 public nonisolated struct DM4EELSSpectrumImage: Sendable, Equatable {
     /// The listed object this was decoded from (its `index`, `name`, `role`, `imageTagNumbers`, ...).
     public let object: DM4ImageObject
-    /// `ImageData.Dimensions` entry 1 (the fastest in the file): pixels along x.
+    /// `ImageData.Dimensions` entry 1 (the fastest in the file): pixels along x. In a line scan, its positions.
     public let nx: Int
-    /// `ImageData.Dimensions` entry 2: pixels along y.
+    /// `ImageData.Dimensions` entry 2: pixels along y; 1 for a line scan and a lone spectrum.
     public let ny: Int
     /// `ImageData.Dimensions` entry 3 (the slowest in the file): energy channels per pixel.
     public let channels: Int
     /// Row-major `(y, x, channel)`: the spectrum of pixel `(x, y)` is `counts[(y * nx + x) * channels ..< (y * nx + x + 1) * channels]`.
-    /// The file stores `[channel][y][x]` (x fastest, energy slowest); this is that cube transposed so one pixel's spectrum
+    /// A cube is stored `[channel][y][x]` (x fastest, energy slowest); this is that cube transposed so one pixel's spectrum
     /// is contiguous. Values as stored, converted to Float32 (an integer above 2^24 or a Float64 is rounded to the nearest Float).
     public let counts: [Float]
     /// `ImageData.Calibrations.Dimension.3` (`Origin`, `Scale`, `Units`), units "eV": channel `c` is at `(c - origin) * scale` eV.
@@ -325,25 +325,14 @@ public nonisolated enum DM4Experiment {
     private static func readStoredImage(source: Source, index: Int, maxBytes: Int = maxImageBytes) throws -> DM4StoredImage {
         let object = try imageObject(index, source: source)
         let blob = try fetch2D(object, source: source, maxBytes: maxBytes)
-        let type: FormatoDataType
-        switch object.dataType {
-        case 1: type = .int16
-        case 10: type = .uint16
-        case 7: type = .int32
-        case 11: type = .uint32
-        case 6: type = .uint8
-        case 9: type = .int8
-        case 2: type = .float32
-        case 12: type = .float64
-        default: throw DM4Error.unsupportedDataType(object.dataType)
-        }
+        guard let type = DMFile.dataType(code: object.dataType) else { throw DM4Error.unsupportedDataType(object.dataType) }
         // DM stores little-endian, FormatoArray's order: the fetched bytes are the array.
         return DM4StoredImage(object: object, width: blob.width, height: blob.height,
                               pixels: try FormatoArray(dataType: type, shape: [blob.height, blob.width], bytes: blob.raw),
                               xAxis: blob.xAxis, yAxis: blob.yAxis)
     }
 
-    private static func imageObject(_ index: Int, source: Source) throws -> DM4ImageObject {
+    static func imageObject(_ index: Int, source: Source) throws -> DM4ImageObject {
         guard let object = try Walk(source: source).objects.first(where: { $0.index == index }) else {
             throw DM4Error.cannotOpen("This DM file has no image object \(index).")
         }
@@ -367,11 +356,12 @@ public nonisolated enum DM4Experiment {
         return try decodeEDS(object, source: source)
     }
 
-    /// Decodes the EELS spectrum image `index` (one-based, `DM4ImageObject.index`) of the file at `path`: a 3D object of role
-    /// `.eels` whose dimensions are `[x, y, energy]` (fastest first) and whose third axis is calibrated in "eV". Reads only
-    /// that object's own bytes, in blocks of 32 channels. Throws `DM4Error.cannotOpen` with the reason for everything it
-    /// refuses (no such object, not role `.eels`, not 3D, `Data Order Swapped` set, no energy calibration, energy axis not in
-    /// eV, larger than a quarter of physical memory as Float32), `.unsupportedDataType(code)` for a pixel type other than
+    /// Decodes the EELS object `index` (one-based, `DM4ImageObject.index`) of the file at `path`: a spectrum image
+    /// (`[x, y, energy]`, fastest first), a line scan (`[energy, x]` or `[x, energy]`: `ny` is 1) or a lone spectrum
+    /// (`[energy]`: 1 x 1), its energy axis calibrated in "eV" (`eelsLayout`, DM4EELSLayout.swift). Reads only
+    /// that object's own bytes, in blocks. Throws `DM4Error.cannotOpen` with the reason for everything it
+    /// refuses (no such object, neither role `.eels` nor an untagged line or spectrum in eV, a signal tag that says otherwise, another shape,
+    /// `Data Order Swapped` set, no energy calibration, energy axis not in eV, larger than a quarter of physical memory as Float32), `.unsupportedDataType(code)` for a pixel type other than
     /// int8/16/32, uint8/16/32, float32/64, and `.truncated` when the file ends before the object's data does.
     public static func readEELSSpectrumImage(path: String, index: Int) throws -> DM4EELSSpectrumImage {
         try readEELSSpectrumImage(source: try Source.file(path), index: index)
@@ -479,9 +469,9 @@ public nonisolated enum DM4Experiment {
     // MARK: Decode one 2D image
 
     /// Most bytes one 2D image may take in memory, as stored or as Float32.
-    private static let maxImageBytes = 1 << 30
+    static let maxImageBytes = 1 << 30
     /// The stored bytes `decode2D` reads and converts at a time: the Float32 image is the only full-size array it holds.
-    private static let decodeBlockBytes = 1 << 24
+    static let decodeBlockBytes = 1 << 24
 
     private static func decode2D(_ object: DM4ImageObject, source: Source, maxBytes: Int = maxImageBytes,
                                  blockBytes: Int = decodeBlockBytes) throws -> DM4Image {
@@ -665,23 +655,9 @@ public nonisolated enum DM4Experiment {
     /// only on EELS acquisitions and the object is already known to be `.eels`.
     private static func decodeEELS(_ object: DM4ImageObject, source: Source) throws -> DM4EELSSpectrumImage {
         let name = "\(object.name) (object \(object.index))"
-        guard object.role == .eels else {
-            throw DM4Error.cannotOpen("\(name) is not an EELS spectrum image (its role is \(object.role.rawValue)).")
-        }
-        guard object.dimensions.count == 3, object.dimensions.allSatisfy({ $0 > 0 }) else {
-            throw DM4Error.cannotOpen("\(name) has dimensions \(object.dimensions); an EELS spectrum image is [x, y, energy].")
-        }
-        if object.dataOrderSwapped == true {
-            throw DM4Error.cannotOpen("\(name) sets 'Data Order Swapped', whose meaning for a spectrum image is not known here; its layout is not guessed.")
-        }
-        guard let axis = object.axes[2] else {
-            throw DM4Error.cannotOpen("\(name) carries no energy calibration.")
-        }
-        guard axis.units == "eV" else {
-            throw DM4Error.cannotOpen("\(name) has its third axis in '\(axis.units)', not eV; only [x, y, energy loss in eV] is read.")
-        }
+        let layout = try eelsLayout(of: object, name: name)
         guard let size = pixelSize(object.dataType) else { throw DM4Error.unsupportedDataType(object.dataType) }
-        let nx = object.dimensions[0], ny = object.dimensions[1], nch = object.dimensions[2]
+        let nx = layout.nx, ny = layout.ny, nch = layout.channels
         let (np, o1) = nx.multipliedReportingOverflow(by: ny)
         let (total, o2) = np.multipliedReportingOverflow(by: nch)
         let (planeBytes, o3) = np.multipliedReportingOverflow(by: size)
@@ -694,7 +670,10 @@ public nonisolated enum DM4Experiment {
         }
         var out = [Float](repeating: 0, count: total)
         let block = 32
-        var c0 = 0
+        // Energy fastest in the file (a line scan as GMS writes it, a lone spectrum): the values already lie spectrum after
+        // spectrum, so they are one "channel" plane of `total` values, read in blocks.
+        if layout.energyFirst { try readInOrder(object, source: source, elementBytes: size, into: &out) }
+        var c0 = layout.energyFirst ? nch : 0
         while c0 < nch {
             try FormatoCancellation.check(FormatoCancellation.task)   // one ask per block of channels (#106)
             let b = min(block, nch - c0)
@@ -720,8 +699,8 @@ public nonisolated enum DM4Experiment {
         let base = fromStack ? stackGroup : ""
         let conditions = base + "EELS.Experimental Conditions."
         return DM4EELSSpectrumImage(
-            object: object, nx: nx, ny: ny, channels: nch, counts: out, energyAxis: axis,
-            xAxis: object.axes[0], yAxis: object.axes[1],
+            object: object, nx: nx, ny: ny, channels: nch, counts: out, energyAxis: layout.energyAxis,
+            xAxis: layout.xAxis, yAxis: layout.yAxis,
             beamEnergyKeV: object.imageTagNumbers[base + "Microscope Info.Voltage"].map { $0 / 1e3 },
             convergenceSemiAngleMrad: object.imageTagNumbers[conditions + "Convergence semi-angle (mrad)"],
             collectionSemiAngleMrad: object.imageTagNumbers[conditions + "Collection semi-angle (mrad)"])
@@ -742,7 +721,7 @@ public nonisolated enum DM4Experiment {
     }
 
     /// Pixel types `DM4Reader` decodes; nil for anything else (notably 23, RGBA).
-    private static func pixelSize(_ dataType: Int) -> Int? {
+    static func pixelSize(_ dataType: Int) -> Int? {
         switch dataType {
         case 6, 9: return 1
         case 1, 10: return 2

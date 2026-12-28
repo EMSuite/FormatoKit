@@ -4,29 +4,31 @@
 //  (RosettaSciIO's and tifffile's reading). Pinned to the consumer's source (macTEM cb6e164 TIFFImageReader.swift),
 //  compiled unchanged by tools/acq-metadata/generate.py (the `app-image` pass), over the kit's `TIFFFile` tag walker.
 //
-//  WHAT IS READ: a baseline TIFF (II or MM), its first image file directory only, uncompressed or LZW-compressed (with
-//  Predictor 2 on integers or 3 on floats; TIFFCompression.swift, FormatoKit#90, beyond the consumer's source), in strips, chunky. One
-//  sample per pixel: unsigned or signed 8/16/32-bit integers, 32/64-bit floats, each as Float32. Three samples (RGB, 8 bit
+//  WHAT IS READ: a baseline TIFF (II or MM), its first image file directory only, uncompressed or compressed with LZW, Deflate or
+//  PackBits (with Predictor 2 on integers or 3 on floats; TIFFCompression.swift, FormatoKit#90 and #6, beyond the consumer's source),
+//  in strips or tiles, chunky. One sample per pixel: unsigned or signed 8/16/32-bit integers, 32/64-bit floats, each as Float32. An
+//  8-bit image whose colour table is the plain grey ramp (as Hitachi and JEOL SEMs write their TIFFs) is grey. Three samples (RGB, 8 bit
 //  only): only when R = G = B holds exactly at every pixel (an exported grey render), read as one grey channel and noted
 //  "8-bit render, not counts"; with `colour: .brightestChannel` a colour image (a display export with a colour table and
 //  annotations burnt in) is read as grey too, each pixel the brightest of its channels, noted as a colour render (FormatoKit#93). Refused by name (`Refusal`): not a TIFF, BigTIFF, a file that ends before its image does,
-//  a second page or an ImageJ stack (more than one plane), any compression but LZW, tiles, unequal colour channels, any other
-//  sample layout (WhiteIsZero, palette, 16-bit colour, planar 2, mixed sample sizes). Nothing is guessed.
+//  a second page or an ImageJ stack (more than one plane), any other compression, tiles without a size, unequal colour channels, any
+//  other sample layout (WhiteIsZero, a colour palette, 16-bit colour, planar 2, mixed sample sizes). Nothing is guessed.
 //
 //  CALIBRATION, in this order: FEI SEM INI (tag 34680 or 34682): `[Scan] PixelWidth/PixelHeight` in metres, else
 //  `[IRBeam] HFW/VFW` over `[Image] ResolutionX/Y`; a value that is not a number leaves both axes uncalibrated. Otherwise
 //  the Velox XML (tag 34683, `TIFFVeloxCalibration`) cross-checked against tags 65450 to 65452. Otherwise Digital
 //  Micrograph tags (65003 to 65025: units, scale, offset; origin = -offset / scale), then ImageJ (an ImageDescription that
-//  starts "ImageJ="; 1 / XResolution and 1 / YResolution, only with a `unit=` line; only "micron" (as "µm") sets a unit, so
-//  any other ImageJ unit, "nm" included, is uncalibrated unless Digital Micrograph tags named one; a file with a `unit=` line
-//  and no resolution tags opens uncalibrated).
+//  starts "ImageJ="; 1 / XResolution and 1 / YResolution, only with a `unit=` line that names a length: nm, µm in any spelling, pm, Å,
+//  mm, m or a reciprocal of one, TIFFImageJUnit.swift; RosettaSciIO keeps only "micron"). Another ImageJ unit (inch, cm, pixel) is
+//  uncalibrated unless Digital Micrograph tags named one, and so is a resolution stated per inch or cm (a print size an image editor
+//  wrote over the scale); a file with a `unit=` line and no resolution tags opens uncalibrated.
 //
 //  STORED BIT DEPTH: `readStored` gives the same reading with the pixels in the stored element type (`FormatoArray`), no Float32
 //  copy on the way (FormatoKit#115).
 //
 //  DIFFERENCES from `TIFFSignals`: Float32 pixels from `read` (not the stored type); RGB only as an exact grey render; a stack or a
 //  second page refused (TIFFSignals reads series); BigTIFF refused; a vendor branch (Zeiss, TVIPS, ...) is not refused by
-//  name; WhiteIsZero and palette refused (TIFFSignals reads the stored values); FEI SEM: PixelWidth is the x scale (tifffile
+//  name; WhiteIsZero and a colour palette refused (TIFFSignals reads the stored values); FEI SEM: PixelWidth is the x scale (tifffile
 //  puts the width's scale on the height axis, so the two agree only on square pixels); a DM scale of 0 is no axis (not a
 //  calibrated one); a non-numeric FEI value leaves both axes uncalibrated; an axis without a unit is nil. A tag whose value
 //  lies outside the file is `truncated` here (`TIFFFile` checks every value); the consumer's lazy walker reads it as absent.
@@ -77,8 +79,8 @@ public nonisolated enum TIFFAppImage {
             case .notTIFF: "it is not a TIFF file."
             case .truncated: "the file ends before its image does."
             case .multiPage: "it holds more than one page; image stacks are not read yet."
-            case .compressed(let scheme): "its pixels are compressed (scheme \(scheme)); only uncompressed and LZW-compressed TIFF is read."
-            case .tiled: "its pixels are stored in tiles; only striped TIFF is read."
+            case .compressed(let scheme): "its pixels are compressed (scheme \(scheme)); only \(TIFFCompression.readNames) is read."
+            case .tiled: "its pixels are stored in tiles whose width or height it does not give."
             case .unequalChannels(let row, let column):
                 "it is a colour image (row \(row), column \(column) differs between red, green and blue); only a grey render is read."
             case .sampleFormat(let what): "its pixel layout is not read (\(what))."
@@ -256,7 +258,7 @@ public nonisolated enum TIFFAppImage {
         let isRGB: Bool
         /// The samples (three per pixel for RGB) in strip order: exactly the image's bytes.
         let raw: Data
-        /// True when `raw` holds big-endian samples (an uncompressed MM file; a decompressed page is little-endian).
+        /// True when `raw` holds big-endian samples (an uncompressed MM file in strips; a decoded page is little-endian).
         let samplesBigEndian: Bool
         let x: Axis?
         let y: Axis?
@@ -289,7 +291,12 @@ public nonisolated enum TIFFAppImage {
         }
         let compression = tags.integer(byCode[259]) ?? 1
         guard TIFFCompression.isRead(compression) else { throw Refusal.compressed(scheme: compression) }
-        if byCode[322] != nil || byCode[324] != nil { throw Refusal.tiled }
+        let isTiled = byCode[322] != nil || byCode[324] != nil
+        var tile: (width: Int, height: Int)?
+        if isTiled {
+            guard let across = tags.integer(byCode[322]), let down = tags.integer(byCode[323]), across > 0, down > 0 else { throw Refusal.tiled }
+            tile = (across, down)
+        }
         let samples = tags.integer(byCode[277]) ?? 1
         let planar = tags.integer(byCode[284]) ?? 1
         let bits = tags.integers(byCode[258]) ?? [1]
@@ -299,8 +306,10 @@ public nonisolated enum TIFFAppImage {
               let format = formats.first, formats.allSatisfy({ $0 == format }) else {
             throw Refusal.sampleFormat("mixed sample sizes or formats")
         }
-        // Grey is BlackIsZero (1) or no photometric tag; WhiteIsZero (0) and palettes are refused, not inverted.
-        let isGrey = samples == 1 && (photometric == 1 || photometric == -1)
+        // Grey is BlackIsZero (1), no photometric tag, or a palette (3) that is the grey ramp, whose indices are the grey values;
+        // WhiteIsZero (0) and other palettes are refused, not inverted or mapped.
+        let isGreyRamp = photometric == 3 && bitsPerSample == 8 && format == 1 && isGreyRamp(tags.integers(byCode[320]))
+        let isGrey = samples == 1 && (photometric == 1 || photometric == -1 || isGreyRamp)
         let isRGB = samples == 3 && photometric == 2 && planar == 1 && format == 1 && bitsPerSample == 8
         guard isGrey || isRGB else {
             throw Refusal.sampleFormat("\(samples) sample(s) per pixel, photometric \(photometric), planar \(planar)")
@@ -309,14 +318,15 @@ public nonisolated enum TIFFAppImage {
         if let why = TIFFCompression.predictorRefusal(predictor, format: format, bytes: bitsPerSample / 8) {
             throw Refusal.sampleFormat(why.replacingOccurrences(of: "it sets ", with: ""))
         }
-        // A compressed page decodes to little-endian samples (TIFFCompression.decodePage). The decoder is made here so an
+        // A compressed or tiled page decodes to little-endian samples (TIFFCompression.decodePage). The decoder is made here so an
         // unread sample type is refused at this point in the order, before the strips are checked.
-        _ = try decoder(bits: bitsPerSample, format: format, bigEndian: compression == 1 && file.bigEndian)
+        let isPlain = compression == 1 && !isTiled
+        _ = try decoder(bits: bitsPerSample, format: format, bigEndian: isPlain && file.bigEndian)
 
         // The strips, concatenated in order, must hold exactly the image.
-        guard let offsets = tags.integers(byCode[273]), let counts = tags.integers(byCode[279]),
+        guard let offsets = tags.integers(byCode[isTiled ? 324 : 273]), let counts = tags.integers(byCode[isTiled ? 325 : 279]),
               offsets.count == counts.count, !offsets.isEmpty else {
-            throw Refusal.sampleFormat("no strips")
+            throw Refusal.sampleFormat(isTiled ? "no tiles" : "no strips")
         }
         let bytesPerSample = bitsPerSample / 8
         // The size the header claims, without overflow, against what the strips hold, before any allocation: a corrupt
@@ -336,7 +346,7 @@ public nonisolated enum TIFFAppImage {
             stripped += count
         }
         var raw: Data
-        if compression == 1 {
+        if isPlain {
             guard stripped >= needed else { throw Refusal.truncated }
             // Only the image's bytes are copied, not what the strips hold beyond them.
             raw = Data(capacity: needed)
@@ -345,14 +355,14 @@ public nonisolated enum TIFFAppImage {
                 raw.append(data[data.startIndex + offset ..< data.startIndex + offset + take])
             }
         } else {
-            // LZW gives at most 4096 bytes per 12-bit code: a claim larger than the strips can give is a corrupt header,
-            // refused before allocating.
-            guard needed / 2731 <= stripped else { throw Refusal.truncated }
-            let rowsPerStrip = max(1, min(tags.integer(byCode[278]) ?? height, height))
+            // A claim larger than the strips can decode to is a corrupt header, refused before allocating.
+            guard needed / TIFFCompression.expansion(compression) <= stripped else { throw Refusal.truncated }
+            let rowsPerStrip = tile?.height ?? max(1, min(tags.integer(byCode[278]) ?? height, height))
             do {
                 raw = try TIFFCompression.decodePage(
                     compression: compression, predictor: predictor, rows: height, rowsPerStrip: rowsPerStrip, width: width,
-                    samples: samples, bytesPerSample: bytesPerSample, bigEndian: file.bigEndian, strips: offsets.count) { s in
+                    samples: samples, bytesPerSample: bytesPerSample, bigEndian: file.bigEndian, strips: offsets.count,
+                    tileWidth: tile?.width) { s in
                         data.subdata(in: data.startIndex + offsets[s] ..< data.startIndex + offsets[s] + counts[s])
                     }
             } catch let failure as TIFFCompression.Failure {
@@ -366,8 +376,18 @@ public nonisolated enum TIFFAppImage {
         notes += calibrationNotes
         let kind = isRGB ? "RGB render" : "\(format == 3 ? "float" : format == 2 ? "int" : "uint")\(bitsPerSample)"
         return Page(width: width, height: height, bitsPerSample: bitsPerSample, bytesPerSample: bytesPerSample, format: format,
-                    isRGB: isRGB, raw: raw, samplesBigEndian: compression == 1 && file.bigEndian, x: x, y: y,
+                    isRGB: isRGB, raw: raw, samplesBigEndian: isPlain && file.bigEndian, x: x, y: y,
                     source: (["TIFF · \(kind)", source].compactMap { $0 } + notes).joined(separator: " · "), notes: notes)
+    }
+
+    /// Whether an 8-bit colour table is the grey ramp: red = green = blue, entry i holding the grey i (in 16 bits as i * 256 or
+    /// i * 257, or as i itself, which some writers leave).
+    private static func isGreyRamp(_ table: [Int]?) -> Bool {
+        guard let table, table.count == 768 else { return false }
+        return (0..<256).allSatisfy { i in
+            let red = table[i]
+            return red == table[256 + i] && red == table[512 + i] && (red == i * 257 || red == i * 256)
+        } || (0..<768).allSatisfy { table[$0] == $0 % 256 }
     }
 
     // MARK: - The header and the first directory
@@ -501,11 +521,15 @@ public nonisolated enum TIFFAppImage {
         }
         if let description = tags.string(byCode[270]), description.hasPrefix("ImageJ=") {
             name = "ImageJ"
-            if let unit = imageJ(description)["unit"] {
+            let named = imageJ(description)
+            if named["unit"] != nil {
                 // RosettaSciIO reads the resolution whenever a unit is named; without the tags it raises and the whole
                 // image opens uncalibrated, DM's tags included.
                 guard let rx = tags.rational(byCode[282]), let ry = tags.rational(byCode[283]) else { return (nil, nil, [], name) }
-                if unit == "micron" { x.units = "µm"; y.units = "µm" }
+                // Digital Micrograph tags beside it name the unit themselves (HyperSpy writes both, and per inch).
+                let units = TIFFImageJUnit.units(description: named, resolutionUnit: tags.integer(byCode[296]))
+                if let unit = units.x { x.units = unit }
+                if let unit = units.y { y.units = unit }
                 x.scale = rx.denominator / rx.numerator
                 y.scale = ry.denominator / ry.numerator
             }
