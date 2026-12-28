@@ -397,6 +397,28 @@ public nonisolated struct HDF5Reader: Sendable {
         }
     }
 
+    /// Where the external link at `path` points: the file name as stored and the object's path in that file. Nil for a link of
+    /// another kind. The link is not followed, so the file it names need not be there.
+    package func externalLink(_ path: String) throws -> (file: String, object: String)? {
+        let parts = try HDF5Ops.components(path)
+        return try withFile { h5, file in
+            guard HDF5Ops.linkExists(h5, file, parts) else { throw HDF5FileError.notFound(path) }
+            let name = HDF5Ops.absolute(parts)
+            guard HDF5Ops.linkInfo(h5, file, name).0 == .external, let get = h5.h5lgetVal else { return nil }
+            // One byte of version and flags, then the file name and the object path, each ending in a NUL (H5Lexternal.c, which
+            // `H5Lunpack_elink_val` reads the same way).
+            var value = [UInt8](repeating: 0, count: 1 << 16)
+            guard name.withCString({ path in value.withUnsafeMutableBytes { get(file, path, $0.baseAddress, $0.count, 0) } }) >= 0 else {
+                throw HDF5RootAttributes.hdf5Failure("reading the link \(path)", h5)
+            }
+            let texts = value.dropFirst().split(separator: 0, maxSplits: 2, omittingEmptySubsequences: false)
+            guard texts.count == 3, !texts[0].isEmpty, !texts[1].isEmpty else {
+                throw HDF5RootAttributes.hdf5Failure("reading the link \(path)", h5)
+            }
+            return (String(decoding: texts[0], as: UTF8.self), String(decoding: texts[1], as: UTF8.self))
+        }
+    }
+
     /// The values of an enum dataset whose base type is a one-byte integer (h5py's `bool`: FALSE = 0, TRUE = 1), flattened in C
     /// order, true where the stored value is not 0. Any other type throws `unsupportedType`.
     public func readBooleans(_ path: String, maximumBytes: Int = defaultMaximumBytes) throws -> [Bool] {
@@ -657,7 +679,10 @@ nonisolated enum HDF5Ops {
                 let memory = h5.h5screateSimple(Int32(c.count), c, nil)
                 guard memory >= 0 else { throw HDF5RootAttributes.hdf5Failure("making the memory space for \(path)", h5) }
                 defer { _ = h5.h5sclose(memory) }
-                guard data.withUnsafeMutableBytes({ h5.h5dread(dataset, nativeType, memory, space, 0, $0.baseAddress) }) >= 0 else {
+                let status = try data.withUnsafeMutableBytes { target in
+                    try LZ4Filters.reading(dataset, path, start: start, count: count, h5) { h5.h5dread(dataset, nativeType, memory, space, 0, target.baseAddress) }
+                }
+                guard status >= 0 else {
                     throw HDF5RootAttributes.hdf5Failure("reading \(path)", h5)
                 }
             }

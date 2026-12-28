@@ -3,14 +3,16 @@
 //  Role: The umbrella product: one `FormatoLoader.load(path:)` that finds out which format a file is (RosettaSciIO's `load` guesses
 //        from the extension, then the plugin checks the content) and returns its signals the way that format's module does.
 //        Detection: the extension picks the candidates, the first bytes confirm them (TIFF and HDF5 signatures, DM's version word,
-//        Velox's `Version` dataset, HDF5's signature under `.hspy`, a TIA series header under `.ser`, the SFS signature of a Bruker
-//        `.bcf`, the first word of a JEOL `.pts`, `.img`, `.map` or `.asw`; an `.emi`, a Bruker `.spx`, an EDAX `.spd`, `.lsd` or `.spc`
+//        Velox's `Version` dataset, a DECTRIS master file's groups, HDF5's signature under `.hspy`, a TIA series header under `.ser`, the SFS signature of a Bruker
+//        `.bcf`, the first word of a JEOL `.pts`, `.img`, `.map` or `.asw`, a blockfile's or a TVIPS stream's header; an `.emi`, a Bruker `.spx`, an EDAX `.spd`, `.lsd` or `.spc`
 //        and a JEOL `.eds` by their extension, as RosettaSciIO checks no bytes of them); a file whose extension and bytes disagree is `.unknown`.
-//        Formats whose data are not signals (4D datacubes: EMPAD, MIB, py4DSTEM HDF5) are named, not loaded: they have
+//        Formats whose data are not signals (4D datacubes: EMPAD, MIB, py4DSTEM HDF5, ARINA, blockfiles, TVIPS) are named, not loaded: they have
 //        dedicated readers with their own options.
 //
 
 import Foundation
+import FormatoArina
+import FormatoBlockfile
 import FormatoCore
 import FormatoDM
 import FormatoEDS
@@ -20,6 +22,7 @@ import FormatoMRC
 import FormatoMSA
 import FormatoTIA
 import FormatoTIFF
+import FormatoTVIPS
 
 public nonisolated enum FormatoFileKind: Sendable, Equatable {
     case digitalMicrograph
@@ -43,6 +46,13 @@ public nonisolated enum FormatoFileKind: Sendable, Equatable {
     case edaxEDS
     /// A JEOL Analysis Station `.pts`, `.eds`, `.img`, `.map` or `.asw`: `JEOLEDSReader` reads them (FormatoEDS).
     case jeolEDS
+    /// A DECTRIS ARINA scan's master file (`_master.h5`): `ArinaReader` reads it with its data files (FormatoKit#95).
+    case arina
+    /// A NanoMEGAS ASTAR blockfile (`.blo`): `BlockfileReader` reads it (FormatoKit#96).
+    case blockfile
+    /// The first part of a TVIPS camera stream (`_000.tvips`): `TVIPSReader` reads the series (FormatoKit#97; checked on
+    /// synthetic files only).
+    case tvips
     case unknown
 }
 
@@ -91,7 +101,8 @@ public nonisolated enum FormatoLoader {
             guard isHDF5() else { return .unknown }
             if VeloxEMDReader.hasVeloxVersion(path: path) { return .veloxEMD }
             // RosettaSciIO's hspy plugin also claims .hdf5 (older HyperSpy saved that by default).
-            return HSPYReader.isHyperSpyFile(path: path) ? .hyperSpy : .hdf5
+            if HSPYReader.isHyperSpyFile(path: path) { return .hyperSpy }
+            return ArinaReader.isMaster(path: path) ? .arina : .hdf5
         case "hspy": return isHDF5() ? .hyperSpy : .unknown
         // A .ser starts with the "II" byte order and series id 0x0197; an .emi is named by its extension (RosettaSciIO checks
         // no bytes of either, and TIAReader.readEMI refuses an .emi with no metadata document).
@@ -105,6 +116,9 @@ public nonisolated enum FormatoLoader {
         case "img", "map": return firstWord(is: 52) ? .jeolEDS : .unknown
         case "asw": return bytes.count >= 12 && firstWord(is: 0) ? .jeolEDS : .unknown
         case "eds": return .jeolEDS
+        case "blo": return BlockfileReader.isBlockfile(bytes) ? .blockfile : .unknown
+        // Only a series' first part carries the header; the parts after it are frames alone.
+        case "tvips": return TVIPSReader.isFirstPart(bytes) ? .tvips : .unknown
         default: return .unknown
         }
     }
@@ -158,6 +172,12 @@ public nonisolated enum FormatoLoader {
             throw FormatoLoadError.useDedicatedReader(.merlinMIB, "\(name) is a Merlin MIB file: open it with MIBReader (a 4D datacube, with its scan-shape options).")
         case .hdf5:
             throw FormatoLoadError.useDedicatedReader(.hdf5, "\(name) is an HDF5 file that is not a Velox file: HDF5Datacube reads py4DSTEM 4D datacubes; NCEM EMD is not read, and a HyperSpy file is read under its .hspy extension.")
+        case .arina:
+            throw FormatoLoadError.useDedicatedReader(.arina, "\(name) is a DECTRIS ARINA master file: open it with ArinaReader (a 4D datacube, with its scan-shape option).")
+        case .blockfile:
+            throw FormatoLoadError.useDedicatedReader(.blockfile, "\(name) is a NanoMEGAS blockfile: open it with BlockfileReader (a 4D datacube).")
+        case .tvips:
+            throw FormatoLoadError.useDedicatedReader(.tvips, "\(name) is a TVIPS camera stream: open it with TVIPSReader (its frames, with their scan options).")
         case .unknown:
             throw FormatoLoadError.unknownFormat(name)
         }

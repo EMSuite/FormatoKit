@@ -64,6 +64,8 @@
 //  Each of the six tests is red under two or more of these.
 //
 
+// macOS only: the tests start child processes, which an iPad app cannot (`Process`).
+#if os(macOS)
 import Testing
 import FormatoHDF5
 import Foundation
@@ -301,3 +303,4 @@ import Foundation
         assertNoBarrierLine(run, "print-bound")
     }
 }
+#endif

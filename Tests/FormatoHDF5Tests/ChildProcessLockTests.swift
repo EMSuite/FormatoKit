@@ -17,6 +17,8 @@
 //  `startUnderHDF5Lock` changed to call `process.run()` alone it fails with the lock error (checked: 78 of 2216 cycles failed).
 //
 
+// macOS only: the tests start child processes, which an iPad app cannot (`Process`).
+#if os(macOS)
 import Foundation
 import Synchronization
 import Testing
@@ -66,3 +68,4 @@ func startUnderHDF5Lock(_ process: Process) throws {
         #expect(failed == 0, "\(failed) of \(cycles) cycles failed: \(lockFailures.first ?? "")")
     }
 }
+#endif

@@ -2,12 +2,22 @@ import Foundation
 import FormatoCore
 
 /// A failed HDF5 read, unsupported layout, or malformed calibration.
-public nonisolated enum HDF5DatacubeError: Error, Sendable, Equatable {
+public nonisolated enum HDF5DatacubeError: Error, Sendable, Equatable, LocalizedError {
     case libraryUnavailable(String)
     case cannotOpen(String)
     case malformed(String)
     case unsupported(String)
     case readFailed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .libraryUnavailable(let detail): "The HDF5 library could not be loaded: \(detail)"
+        case .cannotOpen(let name): "\(formatoDisplayFileName(name)) could not be opened as an HDF5 file."
+        case .malformed(let what): "The datacube is damaged or incomplete: \(what)."
+        case .unsupported(let what): "The datacube is of a kind that is not read: \(what)."
+        case .readFailed(let what): "The datacube could not be read: HDF5 failed on \(what)."
+        }
+    }
 }
 
 /// An explicitly selected rank-four dataset in stored C order, without transposing the scan or detector axes.
@@ -219,7 +229,9 @@ private nonisolated final class CubeStorage: @unchecked Sendable {
                 guard mem >= 0 else { throw HDF5DatacubeError.readFailed("memory space") }
                 defer { _ = h5.h5sclose(mem) }
                 let nativeType = try native(type)
-                let status = bytes.withUnsafeMutableBytes { h5.h5dread(ds, nativeType, mem, space, 0, $0.baseAddress) }
+                let status = try bytes.withUnsafeMutableBytes { target in
+                    try LZ4Filters.reading(ds, path, start: start, count: count, h5) { h5.h5dread(ds, nativeType, mem, space, 0, target.baseAddress) }
+                }
                 guard status >= 0 else { throw HDF5DatacubeError.readFailed(path) }
             }
             return try FormatoArray(dataType: type, shape: count, bytes: bytes)

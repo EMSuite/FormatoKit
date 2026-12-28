@@ -103,9 +103,9 @@ import FormatoKitTestSupport
 
     @Test func testTVIPSVersionTwoGivesItsPixelSizeInNanometres() throws {
         let s = try read([.undefined(37706, tvips(version: 2, x: 1.5, y: 2.25))])
-        // `_order_axes_by_name`: "height" takes x, "width" takes y.
+        // The width takes PixelSizeX, the height PixelSizeY (RosettaSciIO 0.16.0).
         #expect(s.axes.map(\.name) == ["height", "width"])
-        #expect(s.axes.map(\.scale) == [1.5, 2.25])
+        #expect(s.axes.map(\.scale) == [2.25, 1.5])
         #expect(s.axes.map(\.units) == ["nm", "nm"])
         #expect(s.data.doubles() == [0, 1, 2, 3, 10, 11, 12, 13, 20, 21, 22, 23])
         let flag = try #require(s.metadata[flagKey])
@@ -115,7 +115,7 @@ import FormatoKitTestSupport
 
     @Test func testTVIPSAsALongPointerIsReadAtItsOffset() throws {
         let s = try read([.pointer(37706, tvips(version: 2, x: 0.75, y: 0.5))])
-        #expect(s.axes.map(\.scale) == [0.75, 0.5])
+        #expect(s.axes.map(\.scale) == [0.5, 0.75])
         #expect(s.axes.map(\.units) == ["nm", "nm"])
     }
 

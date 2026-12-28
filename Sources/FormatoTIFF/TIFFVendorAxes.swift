@@ -42,7 +42,7 @@ extension TIFFSignals {
             // PixelSizeX/Y of a v2 record, in nm; otherwise the resolution tags times 1e-2, in metres.
             guard let tag = page[37706] else { throw TIFFError.unsupportedLayout("KeyError") }
             if let (x, y) = try tvipsPixelSize(file: file, at: try readerOffset(tag, file: file)) {
-                s.x = x; s.y = y; u.x = "nm"; u.y = "nm"
+                s.y = x; s.x = y; u.x = "nm"; u.y = "nm"   // the width takes X, as since RosettaSciIO 0.16.0 (its issue 556)
             } else {
                 (s.x, s.y) = try resolutionScales(page, factor: 1e-2)
                 u.x = "m"; u.y = "m"

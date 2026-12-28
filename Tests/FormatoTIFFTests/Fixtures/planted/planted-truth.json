@@ -6665,7 +6665,7 @@
    "file": "fei-helios-asym.tif",
    "in_scope": true,
    "kind": "read",
-   "note": "Every key of RosettaSciIO's mapping_fei, and PixelWidth != PixelHeight: the height axis takes PixelWidth (1.5e-09, the 'x' entry), the width axis takes PixelHeight (2.5e-09): the _order_axes_by_name cross-over.",
+   "note": "Every key of RosettaSciIO's mapping_fei, and PixelWidth != PixelHeight: the width axis takes PixelWidth (1.5e-09), the height axis PixelHeight (2.5e-09), as since RosettaSciIO 0.16.0 (pins.py, exchange_fei_scales).",
    "pages": 1,
    "reading": {
     "bigtiff": false,
@@ -6796,8 +6796,8 @@
         "navigate": false,
         "offset": 0.0,
         "offset_bits": "0000000000000000",
-        "scale": 1.5e-09,
-        "scale_bits": "3e19c511dc3a41df",
+        "scale": 2.5e-09,
+        "scale_bits": "3e25798ee2308c3a",
         "size": 2,
         "units": "m"
        },
@@ -6806,8 +6806,8 @@
         "navigate": false,
         "offset": 0.0,
         "offset_bits": "0000000000000000",
-        "scale": 2.5e-09,
-        "scale_bits": "3e25798ee2308c3a",
+        "scale": 1.5e-09,
+        "scale_bits": "3e19c511dc3a41df",
         "size": 3,
         "units": "m"
        }
@@ -7079,8 +7079,8 @@
        "navigate": false,
        "offset": 0.0,
        "offset_bits": "0000000000000000",
-       "scale": 1.5e-09,
-       "scale_bits": "3e19c511dc3a41df",
+       "scale": 2.5e-09,
+       "scale_bits": "3e25798ee2308c3a",
        "size": 2,
        "units": "m"
       },
@@ -7089,8 +7089,8 @@
        "navigate": false,
        "offset": 0.0,
        "offset_bits": "0000000000000000",
-       "scale": 2.5e-09,
-       "scale_bits": "3e25798ee2308c3a",
+       "scale": 1.5e-09,
+       "scale_bits": "3e19c511dc3a41df",
        "size": 3,
        "units": "m"
       }
@@ -7347,7 +7347,7 @@
    "file": "fei-irbeam.tif",
    "in_scope": true,
    "kind": "read",
-   "note": "No [Scan]: x = IRBeam.HFW / Image.ResolutionX = 1e-05, y = VFW / ResolutionY = 3e-05; the height axis takes x (1e-05), the width axis y (3e-05).",
+   "note": "No [Scan]: the width axis takes IRBeam.HFW / Image.ResolutionX = 1e-05, the height axis VFW / ResolutionY = 3e-05.",
    "pages": 1,
    "reading": {
     "bigtiff": false,
@@ -7404,8 +7404,8 @@
         "navigate": false,
         "offset": 0.0,
         "offset_bits": "0000000000000000",
-        "scale": 1e-05,
-        "scale_bits": "3ee4f8b588e368f1",
+        "scale": 3e-05,
+        "scale_bits": "3eff75104d551d69",
         "size": 2,
         "units": "m"
        },
@@ -7414,8 +7414,8 @@
         "navigate": false,
         "offset": 0.0,
         "offset_bits": "0000000000000000",
-        "scale": 3e-05,
-        "scale_bits": "3eff75104d551d69",
+        "scale": 1e-05,
+        "scale_bits": "3ee4f8b588e368f1",
         "size": 3,
         "units": "m"
        }
@@ -7600,8 +7600,8 @@
        "navigate": false,
        "offset": 0.0,
        "offset_bits": "0000000000000000",
-       "scale": 1e-05,
-       "scale_bits": "3ee4f8b588e368f1",
+       "scale": 3e-05,
+       "scale_bits": "3eff75104d551d69",
        "size": 2,
        "units": "m"
       },
@@ -7610,8 +7610,8 @@
        "navigate": false,
        "offset": 0.0,
        "offset_bits": "0000000000000000",
-       "scale": 3e-05,
-       "scale_bits": "3eff75104d551d69",
+       "scale": 1e-05,
+       "scale_bits": "3ee4f8b588e368f1",
        "size": 3,
        "units": "m"
       }

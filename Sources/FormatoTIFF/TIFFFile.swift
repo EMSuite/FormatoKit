@@ -62,7 +62,7 @@ public nonisolated enum TIFFError: Error, Equatable, LocalizedError {
     case notTIFF(String)
     case truncated(String)
     case loop(String)
-    /// A page layout this reader refuses rather than guesses: compression, tiles, planar 2, a sample layout.
+    /// A page layout this reader refuses rather than guesses: another compression, planar 2, a sample layout.
     case unsupportedLayout(String)
     /// A series of pages this reader refuses rather than guesses, named: the file's display name and the kind of series
     /// ("an OME-TIFF series", "a pyramid of reduced-resolution pages", "3 series of pages that differ in shape or type", ...).

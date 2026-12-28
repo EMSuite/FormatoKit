@@ -31,12 +31,13 @@ let binaryTargets: [Target] = xcframeworks.map { framework in
             url: "https://github.com/EMSuite/FormatoKit/releases/download/\(xcframeworkRelease)/\(framework.name)\(xcframeworkRebuild).xcframework.zip",
             checksum: framework.checksum)
 }
+// iPadOS: libhdf5 with libaec and libsz inside, ios-arm64 and ios-arm64-simulator, built from source by tools/xcframework/build-ios.sh and
+// committed, so it needs no release asset and the three macOS zips stay as they are.
+let iOSLibHDF5 = "FormatoLibHDF5iOS"
 
 let package = Package(
     name: "FormatoKit",
-    // iOS (FormatoKit#195): the readers that need no libhdf5 build for it (FormatoCore, DM, TIFF, MRC, MSA, TIA, EMPAD, MIB, EDS, Ripple);
-    // the HDF5 targets and what stands on them (EMD, HSPY, EBSD, Formato, FormatoPeek) are macOS only until the XCFrameworks
-    // carry iOS slices (FormatoKit#196).
+    // iOS (FormatoKit#195, #196): every library builds for it; libhdf5 comes from Frameworks/FormatoLibHDF5iOS.xcframework there.
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
         .library(name: "FormatoCore", targets: ["FormatoCore"]),
@@ -65,13 +66,20 @@ let package = Package(
         // Lispix Ripple spectrum images and image stacks (`.rpl` with its `.raw`), as RosettaSciIO 0.16.0's `ripple` reads them
         // (FormatoKit#189): Oxford AZtec's and INCA's "Export raw data".
         .library(name: "FormatoRipple", targets: ["FormatoRipple"]),
+        // 4D-STEM scans: DECTRIS ARINA (`_master.h5` with its data files, FormatoKit#95), NanoMEGAS ASTAR blockfiles (`.blo`,
+        // FormatoKit#96) and TVIPS camera streams (`.tvips`, FormatoKit#97, on synthetic files only), after RosettaSciIO 0.16.0.
+        .library(name: "FormatoArina", targets: ["FormatoArina"]),
+        .library(name: "FormatoBlockfile", targets: ["FormatoBlockfile"]),
+        .library(name: "FormatoTVIPS", targets: ["FormatoTVIPS"]),
     ],
     targets: binaryTargets + [
+        .binaryTarget(name: iOSLibHDF5, path: "Frameworks/\(iOSLibHDF5).xcframework"),
         // The data model every reader returns: arrays, axes, units, metadata with provenance, lazy signals; cancellation.
         .target(name: "FormatoCore", swiftSettings: settings),
         // HDF5: the process-wide HDF5 lock and quit barrier (HDF5Serial), the shipped libhdf5, the slab writer under the hspy writer.
         .target(name: "FormatoHDF5",
-                dependencies: ["FormatoCore"] + xcframeworks.map { .target(name: $0.name, condition: .when(platforms: [.macOS])) },
+                dependencies: ["FormatoCore"] + xcframeworks.map { .target(name: $0.name, condition: .when(platforms: [.macOS])) }
+                    + [.target(name: iOSLibHDF5, condition: .when(platforms: [.iOS]))],
                 swiftSettings: settings),
         // Gatan DigitalMicrograph .dm3 / .dm4: DM4Experiment (inherited reader) and the signal adapter.
         .target(name: "FormatoDM", dependencies: ["FormatoCore"], swiftSettings: settings),
@@ -85,10 +93,13 @@ let package = Package(
         .target(name: "FormatoMSA", dependencies: ["FormatoCore"], swiftSettings: settings),
         .target(name: "FormatoTIA", dependencies: ["FormatoCore"], swiftSettings: settings),
         .target(name: "FormatoRipple", dependencies: ["FormatoCore"], swiftSettings: settings),
+        .target(name: "FormatoBlockfile", dependencies: ["FormatoCore"], swiftSettings: settings),
+        .target(name: "FormatoTVIPS", dependencies: ["FormatoCore"], swiftSettings: settings),
+        .target(name: "FormatoArina", dependencies: ["FormatoCore", "FormatoHDF5"], swiftSettings: settings),
         // HyperSpy's .hspy layout over FormatoHDF5's slab writer and reader; no numerics.
         .target(name: "FormatoHSPY", dependencies: ["FormatoCore", "FormatoHDF5"], swiftSettings: settings),
-        .target(name: "Formato", dependencies: ["FormatoCore", "FormatoDM", "FormatoEDS", "FormatoEMD", "FormatoHSPY", "FormatoMRC", "FormatoMSA",
-                                               "FormatoTIA", "FormatoTIFF"],
+        .target(name: "Formato", dependencies: ["FormatoArina", "FormatoBlockfile", "FormatoCore", "FormatoDM", "FormatoEDS", "FormatoEMD", "FormatoHSPY",
+                                               "FormatoMRC", "FormatoMSA", "FormatoTIA", "FormatoTIFF", "FormatoTVIPS"],
                 swiftSettings: settings),
         .target(name: "FormatoPeek",
                 dependencies: ["FormatoCore", "FormatoDM", "FormatoEMD", "FormatoHDF5", "FormatoHSPY", "FormatoMRC", "FormatoMSA", "FormatoTIA",
@@ -109,6 +120,14 @@ let package = Package(
                           dependencies: ["FormatoCore", "FormatoDM", "FormatoEMD", "FormatoHDF5", "FormatoMIB", "FormatoMRC", "FormatoMSA",
                                          "FormatoEMPAD", "FormatoTIFF"],
                           path: "tools/benchmarks/formato-bench", swiftSettings: settings),
+
+        // Opens a file every way the kit can, whole and damaged, and compares very large scans with the formula they were written from
+        // (tools/README.md, "Damaged and very large files"). Not products.
+        .target(name: "FormatoFileCheck",
+                dependencies: ["Formato", "FormatoCore", "FormatoDM", "FormatoEBSD", "FormatoEDS", "FormatoEMD", "FormatoEMPAD", "FormatoHDF5",
+                               "FormatoHSPY", "FormatoMIB", "FormatoMRC", "FormatoMSA", "FormatoPeek", "FormatoRipple", "FormatoTIA", "FormatoTIFF"],
+                path: "tools/file-check/FormatoFileCheck", swiftSettings: settings),
+        .executableTarget(name: "formato-check", dependencies: ["FormatoFileCheck"], path: "tools/file-check/formato-check", swiftSettings: settings),
 
         // FormatoCore's own tests: the data model, units, lazy = eager, and the pins against RosettaSciIO.
         .testTarget(name: "FormatoCoreTests", dependencies: ["FormatoCore", "FormatoDM", "FormatoEMD"],
@@ -141,6 +160,11 @@ let package = Package(
         .testTarget(name: "FormatoTIATests", dependencies: ["FormatoTIA", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
         // The .rpl/.raw reader against RosettaSciIO 0.16.0's reading of six planted pairs (tools/ripple).
         .testTarget(name: "FormatoRippleTests", dependencies: ["FormatoRipple", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
+        // The 4D-STEM readers against RosettaSciIO 0.16.0's reading of planted files (tools/arina, tools/blockfile, tools/tvips).
+        .testTarget(name: "FormatoArinaTests", dependencies: ["FormatoArina", "FormatoCore", "FormatoHDF5"], exclude: ["Fixtures"],
+                    swiftSettings: settings),
+        .testTarget(name: "FormatoBlockfileTests", dependencies: ["FormatoBlockfile", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
+        .testTarget(name: "FormatoTVIPSTests", dependencies: ["FormatoTVIPS", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
         // The .hspy writer against the layout HyperSpy 2.5.0 writes (pin H2, tools/hspy-writer), the slab writer's footprint;
         // the reader against RosettaSciIO's reading of HyperSpy's own files (pin H4, tools/hspy-reader).
         .testTarget(name: "FormatoHSPYTests", dependencies: ["FormatoHSPY", "FormatoHDF5", "FormatoCore"], exclude: ["Fixtures"],
@@ -152,7 +176,10 @@ let package = Package(
         .testTarget(name: "FormatoEDSTests", dependencies: ["FormatoEDS", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
         .testTarget(name: "FormatoPeekTests", dependencies: ["FormatoPeek", "FormatoCore", "FormatoHDF5", "FormatoHSPY", "FormatoTIA", "FormatoKitTestSupport"],
                     swiftSettings: settings),
-        .testTarget(name: "FormatoLoaderTests", dependencies: ["Formato", "FormatoCore", "FormatoEDS", "FormatoHSPY", "FormatoTIA"],
+        // Every format's fixtures cut, emptied, swapped and with damaged bytes: refused in words or read, never other pixels.
+        .testTarget(name: "FormatoDamagedFilesTests", dependencies: ["FormatoFileCheck", "FormatoCore", "FormatoEBSD", "FormatoEDS", "FormatoHDF5",
+                                                                     "FormatoKitTestSupport", "FormatoMSA"], swiftSettings: settings),
+        .testTarget(name: "FormatoLoaderTests", dependencies: ["Formato", "FormatoCore", "FormatoEDS", "FormatoHDF5", "FormatoHSPY", "FormatoTIA"],
                     swiftSettings: settings),
         // The comparisons with the pinned RosettaSciIO, Pint and tifffile values and the inherited golden baseline, byte for byte
         // (`swift test -c release --parallel --skip FormatoKitParityTests` leaves them out). Fixtures stay in the old test folders.

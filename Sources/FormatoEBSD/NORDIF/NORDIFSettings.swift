@@ -104,7 +104,7 @@ public nonisolated struct NORDIFSettings: Equatable, Sendable {
         public var pixelSizeUM: Double = 1
     }
 
-    public enum Refusal: Error, Equatable, Sendable {
+    public enum Refusal: Error, Equatable, Sendable, LocalizedError {
         case notSettings(String)
         case missing(section: String, key: String)
         case notANumber(section: String, key: String, value: String)
@@ -126,6 +126,8 @@ public nonisolated struct NORDIFSettings: Equatable, Sendable {
             case .noCalibrationPatterns: "it lists no calibration patterns (no 'Calibration (x,y)' line under [Calibration patterns])."
             }
         }
+
+        public var errorDescription: String? { "The file cannot be read: \(reason)" }
     }
 
     public var softwareVersion: String?

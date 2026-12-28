@@ -1,0 +1,384 @@
+{
+ "files": {
+  "colour-table-u8": {
+   "blocks": 1,
+   "compression": 1,
+   "dtype": "uint8",
+   "predictor": 1,
+   "sha256": "8b8ffae5d50ef5ecdcfa654b588fb73fc8c3218802e2bac7e930f38ca3a09160",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": false
+  },
+  "deflate-f32": {
+   "appFloat32Sha256": "557748f2fc1665cc475c119ecbb68e9c7eae5e8e972e796c39b2c09da77411f7",
+   "blocks": 5,
+   "compression": 8,
+   "dtype": "float32",
+   "predictor": 1,
+   "sha256": "557748f2fc1665cc475c119ecbb68e9c7eae5e8e972e796c39b2c09da77411f7",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": false
+  },
+  "deflate-f32-pred3-be": {
+   "appFloat32Sha256": "557748f2fc1665cc475c119ecbb68e9c7eae5e8e972e796c39b2c09da77411f7",
+   "blocks": 5,
+   "compression": 8,
+   "dtype": "float32",
+   "predictor": 3,
+   "sha256": "557748f2fc1665cc475c119ecbb68e9c7eae5e8e972e796c39b2c09da77411f7",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": false
+  },
+  "deflate-f64-pred3": {
+   "appFloat32Sha256": "c85bd9494b7c90c53cff601c3a57ada98655c7fc146786e3d1db0df3cada648c",
+   "blocks": 1,
+   "compression": 8,
+   "dtype": "float64",
+   "predictor": 3,
+   "sha256": "81e5cf6f8a6a7bd093cfa0124cdafbbe5b0046ace3d0bf349a39601733749cb9",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": false
+  },
+  "deflate-i16-pred2": {
+   "appFloat32Sha256": "0c33cb8a381fd4f19fba7258d655eba6c4165af419ae1c0cd923d8dd9fba9a56",
+   "blocks": 1,
+   "compression": 8,
+   "dtype": "int16",
+   "predictor": 2,
+   "sha256": "f45f2497662ef023ee4fce2f79ddbb81ac831f6b4d52c58df4349535bfcb81df",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": false
+  },
+  "deflate-old-u8": {
+   "appFloat32Sha256": "c5c6a2eb1e8bf379fd4cb9a773348052dd039a6c40e7181199463cb1f0611fe3",
+   "blocks": 4,
+   "compression": 32946,
+   "dtype": "uint8",
+   "predictor": 1,
+   "sha256": "8b8ffae5d50ef5ecdcfa654b588fb73fc8c3218802e2bac7e930f38ca3a09160",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": false
+  },
+  "deflate-rgb8-pred2": {
+   "blocks": 1,
+   "compression": 8,
+   "dtype": "uint8",
+   "predictor": 2,
+   "sha256": "a8f6a4dd7113863bde855bc1038c44c1e71d2e72c98535851ee185e5ac98d637",
+   "shape": [
+    37,
+    53,
+    3
+   ],
+   "tiled": false
+  },
+  "deflate-u16-pred2": {
+   "appFloat32Sha256": "c622b6a0d92e1fa35e963466daebb7e940fc010c896a422da9054b77c941fb3b",
+   "blocks": 7,
+   "compression": 8,
+   "dtype": "uint16",
+   "predictor": 2,
+   "sha256": "cb01ca3a8b6daeb342a7787ce9319a9641528d5868469a704d5183f73d8fdc5d",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": false
+  },
+  "deflate-u16-pred2-be": {
+   "appFloat32Sha256": "c622b6a0d92e1fa35e963466daebb7e940fc010c896a422da9054b77c941fb3b",
+   "blocks": 7,
+   "compression": 8,
+   "dtype": "uint16",
+   "predictor": 2,
+   "sha256": "cb01ca3a8b6daeb342a7787ce9319a9641528d5868469a704d5183f73d8fdc5d",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": false
+  },
+  "grey-ramp-u8": {
+   "appFloat32Sha256": "c5c6a2eb1e8bf379fd4cb9a773348052dd039a6c40e7181199463cb1f0611fe3",
+   "blocks": 1,
+   "compression": 1,
+   "dtype": "uint8",
+   "predictor": 1,
+   "sha256": "8b8ffae5d50ef5ecdcfa654b588fb73fc8c3218802e2bac7e930f38ca3a09160",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": false
+  },
+  "packbits-u16-be": {
+   "appFloat32Sha256": "c622b6a0d92e1fa35e963466daebb7e940fc010c896a422da9054b77c941fb3b",
+   "blocks": 6,
+   "compression": 32773,
+   "dtype": "uint16",
+   "predictor": 1,
+   "sha256": "cb01ca3a8b6daeb342a7787ce9319a9641528d5868469a704d5183f73d8fdc5d",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": false
+  },
+  "packbits-u8": {
+   "appFloat32Sha256": "186dceede694bf22ad5a17dc29b51c9bf2e608ab96349859e2dd5e455826c578",
+   "blocks": 4,
+   "compression": 32773,
+   "dtype": "uint8",
+   "predictor": 1,
+   "sha256": "2bfed6d3ba9c3636fa5b7db935bf43791a10e1c77ac76c35149b14a90055f526",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": false
+  },
+  "stack-deflate": {
+   "blocks": 1,
+   "compression": 8,
+   "dtype": "uint16",
+   "predictor": 2,
+   "sha256": "4fa24fd2efeafc4edb2c83e2e40ec6ccdd3193506b3c420472f7c6f39f45bb50",
+   "shape": [
+    3,
+    37,
+    53
+   ],
+   "tiled": false
+  },
+  "stack-tiled": {
+   "blocks": 6,
+   "compression": 1,
+   "dtype": "uint16",
+   "predictor": 1,
+   "sha256": "4fa24fd2efeafc4edb2c83e2e40ec6ccdd3193506b3c420472f7c6f39f45bb50",
+   "shape": [
+    3,
+    37,
+    53
+   ],
+   "tiled": true
+  },
+  "tiled-deflate-f32-pred3": {
+   "appFloat32Sha256": "557748f2fc1665cc475c119ecbb68e9c7eae5e8e972e796c39b2c09da77411f7",
+   "blocks": 6,
+   "compression": 8,
+   "dtype": "float32",
+   "predictor": 3,
+   "sha256": "557748f2fc1665cc475c119ecbb68e9c7eae5e8e972e796c39b2c09da77411f7",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": true
+  },
+  "tiled-deflate-u16-pred2-be": {
+   "appFloat32Sha256": "c622b6a0d92e1fa35e963466daebb7e940fc010c896a422da9054b77c941fb3b",
+   "blocks": 6,
+   "compression": 8,
+   "dtype": "uint16",
+   "predictor": 2,
+   "sha256": "cb01ca3a8b6daeb342a7787ce9319a9641528d5868469a704d5183f73d8fdc5d",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": true
+  },
+  "tiled-f32-be": {
+   "appFloat32Sha256": "557748f2fc1665cc475c119ecbb68e9c7eae5e8e972e796c39b2c09da77411f7",
+   "blocks": 6,
+   "compression": 1,
+   "dtype": "float32",
+   "predictor": 1,
+   "sha256": "557748f2fc1665cc475c119ecbb68e9c7eae5e8e972e796c39b2c09da77411f7",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": true
+  },
+  "tiled-lzw-u16-pred2": {
+   "appFloat32Sha256": "c622b6a0d92e1fa35e963466daebb7e940fc010c896a422da9054b77c941fb3b",
+   "blocks": 6,
+   "compression": 5,
+   "dtype": "uint16",
+   "predictor": 2,
+   "sha256": "cb01ca3a8b6daeb342a7787ce9319a9641528d5868469a704d5183f73d8fdc5d",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": true
+  },
+  "tiled-one": {
+   "appFloat32Sha256": "c5c6a2eb1e8bf379fd4cb9a773348052dd039a6c40e7181199463cb1f0611fe3",
+   "blocks": 1,
+   "compression": 1,
+   "dtype": "uint8",
+   "predictor": 1,
+   "sha256": "8b8ffae5d50ef5ecdcfa654b588fb73fc8c3218802e2bac7e930f38ca3a09160",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": true
+  },
+  "tiled-packbits-u8": {
+   "appFloat32Sha256": "c5c6a2eb1e8bf379fd4cb9a773348052dd039a6c40e7181199463cb1f0611fe3",
+   "blocks": 6,
+   "compression": 32773,
+   "dtype": "uint8",
+   "predictor": 1,
+   "sha256": "8b8ffae5d50ef5ecdcfa654b588fb73fc8c3218802e2bac7e930f38ca3a09160",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": true
+  },
+  "tiled-rgb8": {
+   "blocks": 6,
+   "compression": 1,
+   "dtype": "uint8",
+   "predictor": 1,
+   "sha256": "a8f6a4dd7113863bde855bc1038c44c1e71d2e72c98535851ee185e5ac98d637",
+   "shape": [
+    37,
+    53,
+    3
+   ],
+   "tiled": true
+  },
+  "tiled-u16": {
+   "appFloat32Sha256": "c622b6a0d92e1fa35e963466daebb7e940fc010c896a422da9054b77c941fb3b",
+   "blocks": 6,
+   "compression": 1,
+   "dtype": "uint16",
+   "predictor": 1,
+   "sha256": "cb01ca3a8b6daeb342a7787ce9319a9641528d5868469a704d5183f73d8fdc5d",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": true
+  }
+ },
+ "imagecodecs": "2026.11.11",
+ "rosettasciio": "0.16.0",
+ "scales": {
+  "ij-inch": {
+   "height": {
+    "scale": 0.013888888888888888,
+    "units": ""
+   },
+   "width": {
+    "scale": 0.013888888888888888,
+    "units": ""
+   }
+  },
+  "ij-micro-escaped": {
+   "height": {
+    "scale": 0.22075055187637968,
+    "units": ""
+   },
+   "width": {
+    "scale": 0.22075055187637968,
+    "units": ""
+   }
+  },
+  "ij-micron": {
+   "height": {
+    "scale": 0.22075055187637968,
+    "units": "µm"
+   },
+   "width": {
+    "scale": 0.22075055187637968,
+    "units": "µm"
+   }
+  },
+  "ij-micron-resaved-72-dpi": {
+   "height": {
+    "scale": 0.013888888888888888,
+    "units": "µm"
+   },
+   "width": {
+    "scale": 0.013888888888888888,
+    "units": "µm"
+   }
+  },
+  "ij-nm": {
+   "height": {
+    "scale": 0.026000000312000004,
+    "units": ""
+   },
+   "width": {
+    "scale": 0.026000000312000004,
+    "units": ""
+   }
+  },
+  "ij-nm-resaved-72-dpi": {
+   "height": {
+    "scale": 0.013888888888888888,
+    "units": ""
+   },
+   "width": {
+    "scale": 0.013888888888888888,
+    "units": ""
+   }
+  },
+  "ij-nm-rows-pm": {
+   "height": {
+    "scale": 500.0,
+    "units": ""
+   },
+   "width": {
+    "scale": 0.25,
+    "units": ""
+   }
+  },
+  "ij-pixel": {
+   "height": {
+    "scale": 1.0,
+    "units": ""
+   },
+   "width": {
+    "scale": 1.0,
+    "units": ""
+   }
+  },
+  "ij-reciprocal": {
+   "height": {
+    "scale": 0.02,
+    "units": ""
+   },
+   "width": {
+    "scale": 0.01001001001001001,
+    "units": ""
+   }
+  }
+ },
+ "tifffile": "2026.9.20"
+}

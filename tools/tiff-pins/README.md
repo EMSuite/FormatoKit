@@ -32,6 +32,9 @@ the two outputs differ; the outputs are also identical across separate runs. Out
 absolute paths, non-finite numbers as null (the `*_bits` fields carry them). `tifffile`'s and RosettaSciIO's log notes are
 silenced (the planted refusal files provoke them on purpose).
 
+One reading is not the pin's: the two pixel sizes of an FEI file, which the pinned commit puts on the wrong axes and RosettaSciIO 0.16.0
+on the right ones (its issue 556), are recorded as 0.16.0 gives them (`exchange_fei_scales`, FormatoKit#216).
+
 ## `tiff-pins.json`
 
 Top level: `generator`, `reference`, `versions`, `files`, `skipped_non_tiff` (`tiff/test_dm_image_um_unit.dm3` is a DM3 that

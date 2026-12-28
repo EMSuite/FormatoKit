@@ -1,0 +1,31 @@
+--- a/src/H5Gent.c
++++ b/src/H5Gent.c
+@@ -410,10 +410,10 @@
+ 
+ done:
+     if (ret_value < 0) {
+-        if (lnk->name)
+-            H5MM_xfree(lnk->name);
++        /* The caller's link table still holds this link and frees it again */
++        lnk->name = (char *)H5MM_xfree(lnk->name);
+         if (ent->type == H5G_CACHED_SLINK && dup_soft)
+-            H5MM_xfree(lnk->u.soft.name);
++            lnk->u.soft.name = (char *)H5MM_xfree(lnk->u.soft.name);
+     }
+ 
+     FUNC_LEAVE_NOAPI(ret_value)
+--- a/src/H5HGcache.c
++++ b/src/H5HGcache.c
+@@ -336,6 +336,12 @@
+                 HGOTO_ERROR(H5E_HEAP, H5E_OVERFLOW, NULL, "ran off end of input buffer while decoding");
+             H5F_DECODE_LENGTH(f, p, heap->obj[idx].size);
+ 
++            /* A size that does not fit the heap could wrap around below, and the free space object includes its
++             * own header: with either, p might never move on
++             */
++            if (heap->obj[idx].size > heap->size || (0 == idx && heap->obj[idx].size < H5HG_SIZEOF_OBJHDR(f)))
++                HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, NULL, "bad heap object size");
++
+             /* Object
+              *
+              * Points to beginning of object, INCLUDING the header.

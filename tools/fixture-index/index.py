@@ -43,6 +43,7 @@ RULES = [
     ("FormatoDMTests/Fixtures/gather/*.dm3", "dm4-gather/make_dm3.py", "re-emitted from the DM4 of the same name"),
     ("FormatoDMTests/Fixtures/gather/*", "dm4-gather/generate.py", "planted; pins " + RSCIIO),
     ("FormatoDMTests/Fixtures/dm-scan-pins.json", "dm-scan/pins.py", RSCIIO),
+    ("FormatoDMTests/Fixtures/stacks-lines/*", "dm-stacks-lines/generate.py", "planted; truth RosettaSciIO 0.16.0"),
     ("FormatoDMTests/Fixtures/demo-edx-tiny.*", None, "the first consumer's EDX demo simulator; " + SK030),
     ("FormatoDMTests/Fixtures/dm-tag65027-saved-with-DM.*", None, "a DM-saved TIFF tag stream; " + SK030),
     ("FormatoDMTests/Fixtures/eels-*.truth.json", "eels-reader/truth.py", RSCIIO + "; from SpectroKit 0.3.0"),
@@ -117,12 +118,21 @@ RULES = [
     ("FormatoHDF5Tests/Fixtures/emd-bundle/app-*", "emd-bundle/oracle/run.sh", "the first consumer's writers"),
     ("FormatoHDF5Tests/Fixtures/emd-bundle/*", "emd-bundle/check.py", "written by the kit, checked with h5py and py4DSTEM f050d207"),
     ("FormatoHDF5Tests/Fixtures/lzf/*", "hdf5-lzf/generate.py", "h5py 3.16.0"),
+    ("FormatoHDF5Tests/Fixtures/lz4/*", "hdf5-lz4/generate.py", "h5py 3.16.0, hdf5plugin 7.1.0"),
+    ("FormatoHDF5Tests/Fixtures/virtual/*", "hdf5-virtual/generate.py", "h5py 3.16.0"),
     ("FormatoHDF5Tests/Fixtures/root-attributes/*", "hdf5-write/generate.py", "h5py 3.16.0"),
     # FormatoMRCTests
     ("FormatoMRCTests/Fixtures/*", "acq-metadata/generate.py", ACQ),
     # FormatoRippleTests
     ("FormatoRippleTests/Fixtures/ripple-truth.json", "ripple/make_fixtures.py", "RosettaSciIO 0.16.0 `ripple.file_reader`"),
     ("FormatoRippleTests/Fixtures/ripple-*", "ripple/make_fixtures.py", "planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`)"),
+    # FormatoArinaTests, FormatoBlockfileTests, FormatoTVIPSTests
+    ("FormatoArinaTests/Fixtures/truth.json", "arina/make_fixtures.py", "RosettaSciIO 0.16.0 `arina.file_reader` (the planted array where it cannot read the file)"),
+    ("FormatoArinaTests/Fixtures/*.h5", "arina/make_fixtures.py", "planted, byte-reproducible"),
+    ("FormatoBlockfileTests/Fixtures/truth.json", "blockfile/make_fixtures.py", "RosettaSciIO 0.16.0 `blockfile.file_reader` (the planted array for 16 bits)"),
+    ("FormatoBlockfileTests/Fixtures/*.blo", "blockfile/make_fixtures.py", "planted, byte-reproducible"),
+    ("FormatoTVIPSTests/Fixtures/truth.json", "tvips/make_fixtures.py", "RosettaSciIO 0.16.0 `tvips.file_reader` (the planted array for version 1)"),
+    ("FormatoTVIPSTests/Fixtures/*.tvips", "tvips/make_fixtures.py", "planted, byte-reproducible"),
     # FormatoMSATests
     ("FormatoMSATests/Fixtures/public/*", "msa/pins.py", RSCIIO_PUBLIC + " (`msa`)"),
     ("FormatoMSATests/Fixtures/msa-pins.json", "msa/pins.py", RSCIIO),
@@ -134,6 +144,8 @@ RULES = [
     ("FormatoTIFFTests/Fixtures/planted/*", "tiff-pins/make_planted.py", "planted; truth tifffile 2026.9.20"),
     ("FormatoTIFFTests/Fixtures/tiff-pins.json", "tiff-pins/pins.py", RSCIIO + ", tifffile 2026.9.20"),
     ("FormatoTIFFTests/Fixtures/lzw/*", "tiff-lzw/generate.py", "tifffile 2026.9.20, imagecodecs 2026.10.10"),
+    ("FormatoTIFFTests/Fixtures/bmp/*", "bmp/generate.py", "planted; truth Pillow 12.3.0"),
+    ("FormatoTIFFTests/Fixtures/layouts/*", "tiff-layouts/generate.py", "tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0"),
     ("FormatoTIFFTests/Fixtures/colour/*", "tiff-colour/generate.py", "tifffile 2026.9.20, imagecodecs 2026.10.10; truth NumPy 2.5.4 rgb.max(axis=-1)"),
     ("FormatoTIFFTests/Fixtures/shaped/*", "shaped-tiff/pins.py", "tifffile 2026.9.20"),
     ("FormatoTIFFTests/Fixtures/shaped-pins.json", "shaped-tiff/pins.py", RSCIIO + ", tifffile 2026.9.20"),

@@ -5,7 +5,7 @@
 //        `FileHandle.read(upToCount:)` returned stayed in the thread's autorelease pool until the read ended.
 //
 //  THE TRUTH: a 256 MB sparse file read in 8 MB blocks, as `decodeEELS` reads a cube. The bytes the reader still holds are only the block
-//  in hand, so the footprint may grow by a few blocks (and what parallel suites allocate meanwhile), never by the file.
+//  in hand, so the footprint may grow by a few blocks, never by the file.
 //
 
 import Darwin
@@ -26,7 +26,21 @@ import Testing
     }
 
     /// Red before #136: the footprint grew by the whole file (every block still held). Each block is touched, as the scatter does.
-    @Test func aLongReadHoldsOneBlockAtATime() throws {
+    ///
+    /// On the Mac in a process of its own: the footprint is the whole process's, and other suites run beside this one. iPadOS has no
+    /// such process: there the test would share its own with the others.
+    #if os(macOS)
+    @Test func aLongReadHoldsOneBlockAtATime() async {
+        await #expect(processExitsWith: .success) {
+            // An error that leaves the process loses its text; a recorded one reaches the run.
+            do { try DM4ReadMemoryTests.readALongFileHoldingOneBlock() } catch { Issue.record(error) }
+        }
+    }
+    #else
+    @Test func aLongReadHoldsOneBlockAtATime() throws { try Self.readALongFileHoldingOneBlock() }
+    #endif
+
+    private static func readALongFileHoldingOneBlock() throws {
         let size = 256 << 20, block = 8 << 20
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("dm4-read-memory-\(UUID().uuidString).bin")
         #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
@@ -41,16 +55,15 @@ import Testing
         var peak = start, sum = 0
         var offset = 0
         while offset < size {
-            let bytes = try source.fetch(offset, block)
+            let bytes = try source.fetchData(offset, block)
             sum &+= Int(bytes[0]) &+ Int(bytes[block - 1])
             peak = max(peak, Self.footprint())
             offset += block
         }
         #expect(sum == 0)
         let grown = peak - start
-        // The footprint is the whole process's: suites outside this one run in parallel and allocate meanwhile, and malloc keeps
-        // freed blocks for reuse, so a correct read measured 34 MB once (FormatoKit#173). Eight blocks is still a quarter of
-        // the 256 MB the bug grew by.
+        // malloc keeps freed blocks for reuse, so a correct read measured 34 MB once (FormatoKit#173). Eight blocks is still a
+        // quarter of the 256 MB the bug grew by.
         #expect(grown < 8 * block, "the read grew the footprint by \(grown >> 20) MB for a \(size >> 20) MB file read in \(block >> 20) MB blocks")
     }
 }

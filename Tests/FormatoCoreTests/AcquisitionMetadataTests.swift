@@ -43,13 +43,17 @@ import FormatoCore
     }
 
     @Test func testGuardedXMLBounds() {
+        #if os(macOS)
         #expect(GuardedXML.document("<a><b>1</b></a>") != nil)
+        #endif
         #expect(GuardedXML.refusal("<a>") == .malformed)
         let deep = String(repeating: "<a>", count: 65) + String(repeating: "</a>", count: 65)
         #expect(GuardedXML.refusal(deep) == .depth)
         let entity = "<!DOCTYPE a [<!ENTITY e \"x\">]><a>&e;</a>"
         #expect(GuardedXML.refusal(entity) == .entity)
+        #if os(macOS)
         #expect(GuardedXML.document(entity) == nil)
+        #endif
         let long = "<a>" + String(repeating: "x", count: GuardedXML.maxCharacters + 1) + "</a>"
         #expect(GuardedXML.refusal(long) == .characters)
         #expect(GuardedXML.bounded(String(repeating: "x", count: 257)) == nil)

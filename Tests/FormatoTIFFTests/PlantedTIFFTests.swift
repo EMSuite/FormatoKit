@@ -75,12 +75,12 @@ import FormatoCore
 
     @Test func testFEIPixelSizeAndMapping() throws {
         let asym = try load("fei-helios-asym.tif")
-        #expect(asym.axes[0].scale == 1.5e-09)   // height takes PixelWidth
-        #expect(asym.axes[1].scale == 2.5e-09)
+        #expect(asym.axes[0].scale == 2.5e-09)   // PixelHeight
+        #expect(asym.axes[1].scale == 1.5e-09)   // PixelWidth
         #expect(asym.axes.allSatisfy { $0.units == "m" })
         let ir = try load("fei-irbeam.tif")
-        #expect(ir.axes[0].scale == 1e-05)      // HFW / ResolutionX
-        #expect(ir.axes[1].scale == 3e-05)      // VFW / ResolutionY
+        #expect(ir.axes[0].scale == 3e-05)      // VFW / ResolutionY
+        #expect(ir.axes[1].scale == 1e-05)      // HFW / ResolutionX
         let fei = try load("fei-helios.tif")
         #expect(fei.metadata["Acquisition_instrument.SEM.beam_energy"]?.value == .number(200.0))
         #expect(fei.metadata["General.date"]?.value == .text("2026-10-14"))
@@ -111,8 +111,15 @@ import FormatoCore
         #expect(s.data.doubles() == [0, 1, 2, 3, 10, 11, 12, 13, 20, 21, 22, 23])
     }
 
+    /// Tiles are read since FormatoKit#6: a 2 x 2 image in one 16 x 16 tile of zeros, as planted-truth.json records tifffile's reading.
+    @Test func testATileLargerThanItsImageIsCutToIt() throws {
+        let s = try load("tiled.tif")
+        #expect(s.data.shape == [2, 2] && s.data.dataType == .uint8)
+        #expect(s.data.doubles() == [0, 0, 0, 0])
+    }
+
     @Test func testRefusalsAreNamed() {
-        for (name, word) in [("tiled.tif", "tiled"), ("strip-past-end.tif", "strip")] {
+        for (name, word) in [("strip-past-end.tif", "strip")] {
             let error = #expect(throws: (any Error).self, "\(name)") { _ = try TIFFSignals(path: Self.dir.appendingPathComponent(name).path) }
             #expect(error.map { "\($0)".lowercased().contains(word) } == true, "\(name): \(String(describing: error))")
         }

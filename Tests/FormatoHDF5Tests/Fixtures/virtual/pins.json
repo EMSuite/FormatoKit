@@ -1,0 +1,22 @@
+{
+ "h5py": "3.16.0",
+ "path": "/image",
+ "shape": [
+  40,
+  48
+ ],
+ "dtype": "uint16",
+ "mappings": 120,
+ "sha256": "bcbed81121f193c65331f19940e51e8697b07172d27cc29cef365a8b2bb0d872",
+ "slab": {
+  "start": [
+   6,
+   5
+  ],
+  "count": [
+   9,
+   30
+  ],
+  "sha256": "981b78f00b62580addb8cd3892a90d31632d51d952ec151fb792a4e34b75e4da"
+ }
+}
