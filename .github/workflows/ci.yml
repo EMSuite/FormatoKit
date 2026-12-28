@@ -1,5 +1,5 @@
 # FormatoKit CI: the gate (tools/test.sh = `swift test -c release`, warning-checked), the consumer check and an iPad Simulator build,
-# in one job on every pull request.
+# in one job, on every pull request. On an org Mac runner that job leaves the iPad build out.
 #
 # The package declares macOS 15 and tools 6.2; the macos-26 image with Xcode 26.6 (Swift 6.3) is pinned below, as in docs.yml.
 # The gate and the consumer check use the locally built libhdf5 XCFrameworks (FORMATO_LOCAL_XCFRAMEWORKS); the `xcframework-url`
@@ -107,10 +107,9 @@ jobs:
     name: libhdf5 XCFrameworks resolve by URL
     # Not on pull requests: the free plan's macOS runners are scarce, so this runs on main, tags and by hand.
     if: github.event_name != 'pull_request'
-    # The org's Mac runners while MACEM_MAC_RUNNER is set (never for a fork PR): either one while MACEM_KIT_RUNNER is set
-    # too (EMSuite tools/ci-runner/README.md), else the first; else GitHub's macos-26.
-    # Dependabot's pull requests stay off the Mac: they run an action nobody here has read yet (EMSuite#203).
-    runs-on: ${{ !github.event.pull_request.head.repo.fork && github.event.pull_request.user.login != 'dependabot[bot]' && vars.MACEM_MAC_RUNNER && (vars.MACEM_KIT_RUNNER && fromJSON(vars.MACEM_KIT_RUNNER) || fromJSON(vars.MACEM_MAC_RUNNER)) || 'macos-26' }}
+    # The org's Mac runners while MACEM_MAC_RUNNER is set: either one while MACEM_KIT_RUNNER is set too (EMSuite
+    # tools/ci-runner/README.md), else the first; else GitHub's macos-26.
+    runs-on: ${{ vars.MACEM_MAC_RUNNER && (vars.MACEM_KIT_RUNNER && fromJSON(vars.MACEM_KIT_RUNNER) || fromJSON(vars.MACEM_MAC_RUNNER)) || 'macos-26' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -122,14 +121,20 @@ jobs:
 
   ios:
     name: iPad build (after merge, when `test` ran on an org Mac)
-    # An org Mac's user has no iOS platform: the iPad build that `test` skipped there is made here, on GitHub's runner.
-    if: github.event_name != 'pull_request' && vars.MACEM_MAC_RUNNER
+    # An org Mac's user has no iOS platform: the iPad build that `test` skipped there is made here, on GitHub's runner. By hand `test` is on
+    # GitHub's runner itself.
+    if: github.event_name == 'push' && vars.MACEM_MAC_RUNNER
     runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - name: Build every library for iPad (Simulator, not run)
         run: tools/ipad-build.sh
+
+  oldest-swift:
+    # By hand only: GitHub starts no nightly run on `integration`, so the evening's run there brings it along.
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/oldest-swift.yml
 
   version:
     name: CHANGELOG version matches the tag

@@ -101,6 +101,7 @@ regenerated: `tools/step-1` is `dm-velox-pins` (and `units` for `pint_factors.py
 ```sh
 tools/test.sh                   # the gate: swift test -c release, warning-checked
 tools/consumer-check/run.sh     # separate packages that compile and run against the public API only
+tools/ipad-build.sh             # every library for the iPad Simulator (built, not run; needs Xcode's iOS platform)
 tools/build-docs.sh             # the DocC site
 tools/xcframework/build.sh      # the macOS libhdf5 xcframeworks (from the vendored dylibs)
 tools/xcframework/build-ios.sh  # Frameworks/FormatoLibHDF5iOS.xcframework, libhdf5 for iPad (from source; needs CMake)

@@ -451,7 +451,7 @@ nonisolated final class NORDIFReaderTests: XCTestCase {
             var d = Data([0x42, 0x4D]) + Data(count: 8)
             func le32(_ v: Int32) -> [UInt8] { withUnsafeBytes(of: v.littleEndian) { Array($0) } }
             d += le32(54 + 1024)                                   // pixel offset
-            d += le32(40) + le32(3) + le32(height) + [1, 0, 8, 0] + le32(0) + le32(8) + le32(0) + le32(0) + le32(256) + le32(0)
+            for part in [le32(40), le32(3), le32(height), [1, 0, 8, 0], le32(0), le32(8), le32(0), le32(0), le32(256), le32(0)] { d += part }
             for i in 0 ..< 256 { d += palette(i) }
             d += [10, 11, 12, 0, 20, 21, 22, 0]                    // rows as stored: first stored row then the second
             return d

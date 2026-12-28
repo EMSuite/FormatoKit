@@ -19,7 +19,12 @@ nonisolated final class H5OINAEDSReaderTests: XCTestCase {
 
     /// The generator's counts, pixel by pixel, channel by channel.
     private static func counts(size: Int, channels: Int, seed: Int) -> [Double] {
-        (0..<size).flatMap { p in (0..<channels).map { c in Double((p * 7 + c * 3 + seed) % 11 + (c == 5 ? 40 + p : 0)) } }
+        (0..<size).flatMap { p in
+            (0..<channels).map { c -> Double in
+                let noise = (p * 7 + c * 3 + seed) % 11, line = c == 5 ? 40 + p : 0
+                return Double(noise + line)
+            }
+        }
     }
 
     private static func refusal(_ body: () throws -> Any, file: StaticString = #filePath, line: UInt = #line) -> EBSDReadError? {
