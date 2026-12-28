@@ -13,7 +13,7 @@
 //  WHEN THE SCALE IS NOT USED: the picture is not as wide as the file states (it was resized or cropped), the pixel size is not a positive
 //        number of a known length unit, or it does not fit the magnification: pixel size x magnification x width is the width of the
 //        photograph the magnification refers to, 120 to 128 mm in every public file, and a value outside 1 cm to 1 m means another unit.
-//        Older JEOL files do not state the width. For them the picture must have the width of a JEOL scan (640, 1280, 2560 or 5120) and
+//        Older JEOL files do not state the width. For a file without one the picture must have the width of a JEOL scan (640, 1280, 2560 or 5120) and
 //        the photograph must be 115 to 135 mm wide, which no resized picture fits; a file whose pixel size and magnification fit none
 //        of these widths, or that states no magnification, gives no pixel size at all.
 //
@@ -136,7 +136,8 @@ public nonisolated struct SEMSidecar: Sendable, Equatable {
            let length = quantity(value("$$SM_MICRON_MARKER"), units: ["nm": 1, "um": 1e-3, "\u{00B5}m": 1e-3, "\u{03BC}m": 1e-3, "mm": 1e-6]) {
             candidates.append((length / Double(bar), "JEOL scale bar, \(bar) pixels long (good to about \(barError(bar)) %)"))
         }
-        if let pixel = AcquisitionMetadata.positive(AcquisitionMetadata.number(value("$CM_PIXEL_SIZE"))) {
+        // Its unit is not written, so it counts only with a magnification that bears millimetres out.
+        if magnification != nil, let pixel = AcquisitionMetadata.positive(AcquisitionMetadata.number(value("$CM_PIXEL_SIZE"))) {
             candidates.append((pixel * 1e6, "JEOL PIXEL_SIZE"))
         }
         let pixel = candidates.first { fits($0.0, magnification, width) }
@@ -199,7 +200,7 @@ public nonisolated struct SEMSidecar: Sendable, Equatable {
     private static let scanWidths = [640, 1280, 2560, 5120]
 
     /// Whether the pixel size, the magnification and the stated width describe a photograph (see the header). With a width and no
-    /// magnification nothing speaks against the pixel size; without a width it must fit one of the scan widths.
+    /// magnification nothing speaks against a pixel size whose unit is known; without a width it must fit one of the scan widths.
     private static func fits(_ pixelNM: Double?, _ magnification: Double?, _ width: Int?) -> Bool {
         guard let pixelNM else { return false }
         guard let width else { return scanWidths.contains { isScan(pixelNM, magnification, width: $0) } }

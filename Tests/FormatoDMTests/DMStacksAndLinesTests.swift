@@ -56,7 +56,7 @@ struct DMStacksAndLinesTests {
     @Test func whatIsAStackIsToldFromTheTags() throws {
         let objects = try DM4Experiment.list(path: Self.path)
         #expect(objects.filter(\.isImageStack).map(\.index) == [1, 2, 3, 15, 16, 23])
-        for index in [4, 7, 13, 14, 17, 19, 22] {
+        for index in [4, 7, 13, 14, 17, 19, 22, 24] {
             #expect(refusal { try DM4Experiment.imageStack(path: Self.path, index: index) }.contains("is not an image stack"), "\(index)")
         }
         #expect(refusal { try DM4Experiment.imageStack(path: Self.path, index: 15) }.contains("Data Order Swapped"))

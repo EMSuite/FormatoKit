@@ -79,6 +79,8 @@ def objects():
         entry("Photoluminescence", 2, [6], [EV], signal="PL"),
         entry("Patterns along no unit", 2, [4, 3, 5], [(0.0, 1.0, ""), (0.0, 0.1, "\u00b0"), (0.0, 0.1, "\u00b0")]),
         entry("Patterns over time", 2, [3, 2, 4], [(0.0, 0.1, "1/nm"), (0.0, 0.1, "1/nm"), (0.0, 0.5, "s")]),
+        # 24: as 22, the unit in words
+        entry("Patterns in degrees", 2, [4, 3, 5], [NM, (0.0, 0.1, "degrees"), (0.0, 0.1, "degrees")]),
     ]
 
 

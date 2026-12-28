@@ -360,7 +360,7 @@ public nonisolated enum DM4Experiment {
     /// (`[x, y, energy]`, fastest first), a line scan (`[energy, x]` or `[x, energy]`: `ny` is 1) or a lone spectrum
     /// (`[energy]`: 1 x 1), its energy axis calibrated in "eV" (`eelsLayout`, DM4EELSLayout.swift). Reads only
     /// that object's own bytes, in blocks. Throws `DM4Error.cannotOpen` with the reason for everything it
-    /// refuses (no such object, neither role `.eels` nor an untagged line or spectrum in eV, another shape,
+    /// refuses (no such object, neither role `.eels` nor an untagged line or spectrum in eV, a signal tag that says otherwise, another shape,
     /// `Data Order Swapped` set, no energy calibration, energy axis not in eV, larger than a quarter of physical memory as Float32), `.unsupportedDataType(code)` for a pixel type other than
     /// int8/16/32, uint8/16/32, float32/64, and `.truncated` when the file ends before the object's data does.
     public static func readEELSSpectrumImage(path: String, index: Int) throws -> DM4EELSSpectrumImage {

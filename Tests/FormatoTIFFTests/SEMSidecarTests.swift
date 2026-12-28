@@ -103,9 +103,11 @@ struct SEMSidecarTests {
         }
         // Without a stated width the magnification must bear the pixel size out, in the metadata as on the picture.
         for text in [Self.hitachi.replacingOccurrences(of: "PixelSize=248.0469", with: "PixelSize=0.2480469").replacingOccurrences(of: "DataSize=2560x1920", with: ""),
-                     Self.oldJEOL.replacingOccurrences(of: "$CM_MAG 7000\r\n", with: "")] {
+                     Self.oldJEOL.replacingOccurrences(of: "$CM_MAG 7000\r\n", with: ""),
+                     // The unit of PIXEL_SIZE is not written: a width alone does not bear it out.
+                     Self.oldJEOL.replacingOccurrences(of: "$CM_MAG 7000", with: "$CM_FULL_SIZE 1280 960")] {
             let file = try read(text)
-            #expect(file.width == nil && file.pixelSizeNM == nil && file.metadata.pixelSize == nil)
+            #expect(file.axis(pictureWidth: 1280) == nil && file.pixelSizeNM == nil && file.metadata.pixelSize == nil)
         }
         let noSize = try read(Self.hitachi.replacingOccurrences(of: "DataSize=2560x1920", with: ""))
         #expect(noSize.metadata.pixelSize?.value.rows == 248.0469 && noSize.axis(pictureWidth: 2560) != nil && noSize.axis(pictureWidth: 1280) == nil)
