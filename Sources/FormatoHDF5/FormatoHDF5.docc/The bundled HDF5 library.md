@@ -10,7 +10,7 @@ HDF5 2.1.1 as the HDF Group released it can crash, hang, or return other memory 
 
 The readers open the library at run time. They never link it, so the copy they use can be replaced without rebuilding them.
 
-The library reads gzip (deflate), szip, shuffle and Fletcher-32 itself. FormatoKit adds one filter when it loads the library: h5py's LZF (filter 32000), decode only, which AZtec uses for an `.h5oina`'s patterns. Datasets compressed with any other filter, such as Blosc or bitshuffle, fail to read.
+The library reads gzip (deflate), szip, shuffle and Fletcher-32 itself. FormatoKit adds three filters when it loads the library, decode only: h5py's LZF (filter 32000), which AZtec uses for an `.h5oina`'s patterns, and the two of DECTRIS detectors, bitshuffle with LZ4 (32008) and LZ4 alone (32004). Datasets compressed with any other filter, such as Blosc or bitshuffle with Zstandard, fail to read.
 
 ## Where the library is found
 

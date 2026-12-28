@@ -1,0 +1,32 @@
+file	sha256	licence	url
+tifscan/1402439_b60e51.tif	54287d69836eb745b4ec71c99b519e76a048f039065956a49b354d86ed6968ca	cc-by-4.0	https://zenodo.org/records/1402439/files/150keV_irradiated%20100%20cnts_0059.tif?download=1
+tifscan/3746967_a6f2e8.tif	5a002ba1f299ea74196eea52f893231cffdfda400bb61b3f0d07c46d3adb0641	cc-by-4.0	https://zenodo.org/records/3746967/files/P%28SMA13-stat-MOTMA1%29%E2%80%93PBzMA83_TEM.tif?download=1
+tifscan/1450892_e60779.tif	a06c7c1c3e3d8b6a7b4b179b23ea779c2d86f1f95503a8e11d8b54c1d47ec207	cc-by-4.0	https://zenodo.org/records/1450892/files/Si_pattern1.tif?download=1
+tifscan/18625046_cd06e7.tif	477ffc908118847f870567ed8abd58ed73162658553fcd1a3fcb9d381850ca64	cc-by-4.0	https://zenodo.org/records/18625046/files/CHIRPS_DAILY_precipitation_2018-10-01_2019-01-01_29p5011to29p5499N_32p7203to32p7691E.precipitation.tif?download=1
+tifscan/18625046_4c795f.tif	f67a5a34c8c3697cb8dcc501446a50cbd40545130b704232453fa5ea3b0c4f56	cc-by-4.0	https://zenodo.org/records/18625046/files/GRIDMET_pr_2018-10-01_2019-01-01_29p5011to29p5499N_32p7203to32p7691E.precipitation.tif?download=1
+tifscan/18625046_d0c472.tif	e601a083adfd116414b526ab1f4ce1b3f8a01b96983e9d1332f4b84770a244d9	cc-by-4.0	https://zenodo.org/records/18625046/files/GRIDMET_pr_2018-10-01_2019-01-01_29p5011to29p5499N_32p7203to32p7691E.pr.tif?download=1
+tifscan/10583382_275bad.tif	ddc38d1a8a2ad15414f0ccf8963bff30ba08d811d7616d5a239e745f6139a19c	cc-by-4.0	https://zenodo.org/records/10583382/files/SOTing2010.tif?download=1
+tifscan/4766455_01dfc8.tif	82f10db4a99feed9d69e9f41835625dda624c7cec974c637fea413390d3eb9c1	cc-by-4.0	https://zenodo.org/records/4766455/files/GUGS_2005_London.tif?download=1
+tifscan/17299875_8cc282.tif	59095b0ea9e8140f70d139965efeef23041a112644e651d4ac1fc9c840ed3f07	cc-by-4.0	https://zenodo.org/records/17299875/files/subtract_dct_fieldX_zerocalib.tif?download=1
+tifscan/6624846_6dea40.tif	c40c71d088df2196986bb25ef7f832905992487a36123682813c765d3a871508	bsd-3-clause	https://zenodo.org/records/6624846/files/exampleImage.tiff?download=1
+tifscan/6624846_853176.tif	fe8d207fe9e8955ed8b3d000a804a6afde592b6f41ece0534c4d84983223741d	bsd-3-clause	https://zenodo.org/records/6624846/files/resultImage.tiff?download=1
+tifscan/12704516_3f7c65.tif	406ef685c904d82eaeac033389ffae45b9d6b79f6ebf8a7dc3b3640812f0f284	cc-by-4.0	https://zenodo.org/records/12704516/files/154%20nm%20SI%2020230127%20DF-DF-I-DF-O-BF%201611%20650%20kx%20Nano%20Diffraction%20Ni-net.tif?download=1
+tifscan/10458023_b76c3d.tif	0e18f2172a6f83b0faf9100d6b8523db9f9f8afa32fdc9368367f79465079aa4	cc-by-4.0	https://zenodo.org/records/10458023/files/figS5_overview.tif?download=1
+dm/RT_initial.dm4	01c9f951f547b4ef9f8a240894cd7c18001f704c30e173c8c609cb0dc87ef195	cc-by-4.0	https://zenodo.org/records/15222400/files/RT_initial.dm4?download=1
+dm/wq EELS map_hBN_alongGammaK_RAW.dm3	f009c13c81beb944e951204d1a2351aa4f4ebe0812976ff5062c258743f865d1	cc-by-4.0	https://zenodo.org/records/18016957/files/wq%20EELS%20map_hBN_alongGammaK_RAW.dm3?download=1
+dm/thin hBN thickness spectra.dm3	afa96ad531def801495672c7b70ea4e796df1094194a5e11aee1bc30c7b83d52	cc-by-4.0	https://zenodo.org/records/18016957/files/thin%20hBN%20thickness%20spectra.dm3?download=1
+dm/EELS ref EELS MOS2.dm3	674e28af818bb5ed7e2770418196d22ecd060139c87844124022c0b9ed058a46	cc-by-4.0	https://zenodo.org/records/18016957/files/EELS%20ref%20EELS%20MOS2.dm3?download=1
+ripple/Ni_superalloy_010.rpl	a0efab3a13dc06c24439e7ea2472d6451b6c63f59a9607a5a1a1e66816105adc	cc-by-4.0	https://zenodo.org/records/6566768/files/Ni_superalloy_010.rpl?download=1
+ripple/Ni_superalloy_010.raw	b2bcf10023f7244e3fe86b93b7fe58d0668dcb88f093df5e60f180a4a96e1f1e	cc-by-4.0	https://zenodo.org/records/6566768/files/Ni_superalloy_010.raw?download=1
+jeol/obr8_InP_x7000SEI.txt	bcab71e7c7507b0bcf7c6bfedfd66af91bea260eb1010c33cde8cb38aef14506	cc-by-4.0	https://zenodo.org/records/16889714/files/obr8_InP_x7000SEI.txt?download=1
+jeol/obr6_InP_x5000SEI-1.txt	274f6991acb73f1a6a990803301bf291803bda7bb1bf28f3316aa0ad6384cac4	cc-by-4.0	https://zenodo.org/records/16889714/files/obr6_InP_x5000SEI-1.txt?download=1
+jeol/obr8_InP_x7000SEI.bmp	9d191e790bcfbf5a083564d1eb03905171d6e59ceedef79438da7706183008cb	cc-by-4.0	https://zenodo.org/records/16889714/files/obr8_InP_x7000SEI.bmp?download=1
+jeol/obr6_InP_x5000SEI-1.bmp	5f2cffa7401dc4050c6310b1bc2109acc4a91456866f9ddef94f71f0557e1948	cc-by-4.0	https://zenodo.org/records/16889714/files/obr6_InP_x5000SEI-1.bmp?download=1
+sem/Hitachi_15_m001.tif	2d20eeea5effd3994a8ae1e2be7fafe7b3db58c9daa2d0a12cca7ac303d802c5	MIT License	https://raw.githubusercontent.com/HEU-MatCHMaker/datadocumentation/a2059bd141c7d879227c6a2a5baaf7bd1aebeaa0/SEM/example_data/Hitachi_15_m001.tif
+sem/Hitachi_15_m001.txt	66bce6da97ba63a8de677e4783fa38690ca092e687f4e8cc77645f4ccfac8818	MIT License	https://raw.githubusercontent.com/HEU-MatCHMaker/datadocumentation/a2059bd141c7d879227c6a2a5baaf7bd1aebeaa0/SEM/example_data/Hitachi_15_m001.txt
+sem/JEOL_Exp_Reference_6005_T6_05.bmp	66abd58be543c364ae82e9f300bae4e841bc97b20b7ef7168a5c7b76dcd9ac3b	MIT License	https://raw.githubusercontent.com/HEU-MatCHMaker/datadocumentation/a2059bd141c7d879227c6a2a5baaf7bd1aebeaa0/SEM/example_data/JEOL_Exp_Reference_6005_T6_05.bmp
+sem/JEOL_Exp_Reference_6005_T6_05.txt	b82168c872293bf268f3c2fd4fbbb3e6e23e28cc1248a36e12083d97b1a9dcbf	MIT License	https://raw.githubusercontent.com/HEU-MatCHMaker/datadocumentation/a2059bd141c7d879227c6a2a5baaf7bd1aebeaa0/SEM/example_data/JEOL_Exp_Reference_6005_T6_05.txt
+sem/Particle.tif	8c89a995f409f4b5b28b49193f94022ea2254a7621e3bd7f7645094f12e69716	BSD 3-Clause License	https://raw.githubusercontent.com/Hekstra-Lab/nesm-python/5b13cebe0019a589ea234d1191148e120aa75114/data/Particle.tif
+sem/Particle.txt	26dc7e1957e038a6bf54367e14840d16177a044c1520e18b316a6278c310f04a	BSD 3-Clause License	https://raw.githubusercontent.com/Hekstra-Lab/nesm-python/5b13cebe0019a589ea234d1191148e120aa75114/data/Particle.txt
+sem/C67 on Dow 55_q07.tif	3794f682d6342115c2ac6fc8db17c71ba39dfa927b3db92f89a60c4e44ba5904	BNL open source licence	https://raw.githubusercontent.com/CFN-softbio/scianalysis/225df368e0e0def8ebfa5ae8c7649e05e0d64250/examples/block_copolymer/data/C67%20on%20Dow%2055_q07.tif
+sem/C67 on Dow 55_q07.txt	a6d7e2f2f2d57aa662eb28b6db1ba126cf6278cb353c98f9246a216d21093e97	BNL open source licence	https://raw.githubusercontent.com/CFN-softbio/scianalysis/225df368e0e0def8ebfa5ae8c7649e05e0d64250/examples/block_copolymer/data/C67%20on%20Dow%2055_q07.txt

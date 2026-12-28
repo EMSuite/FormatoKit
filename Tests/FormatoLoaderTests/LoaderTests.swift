@@ -127,3 +127,22 @@ private func path(_ relative: String) -> String { tests.appendingPathComponent(r
     let eds = try FormatoLoader.load(path: path(folder + "jeol/met03.EDS"))
     #expect(try eds.count == 1 && eds[0].get().array.shape == [2048])
 }
+
+@Test func sniffsAndNames4DSTEMScans() throws {
+    let master = path("FormatoArinaTests/Fixtures/square_master.h5"), blockfile = path("FormatoBlockfileTests/Fixtures/scan.blo")
+    let stream = path("FormatoTVIPSTests/Fixtures/scan_000.tvips")
+    #expect(FormatoLoader.sniff(path: master) == .arina)
+    #expect(FormatoLoader.sniff(path: blockfile) == .blockfile)
+    #expect(FormatoLoader.sniff(path: path("FormatoBlockfileTests/Fixtures/deep.blo")) == .blockfile)
+    #expect(FormatoLoader.sniff(path: stream) == .tvips)
+    // The detector's data file and the companion file are plain HDF5; a later part of a TVIPS series has no header.
+    #expect(FormatoLoader.sniff(path: path("FormatoArinaTests/Fixtures/square_data_000001.h5")) == .hdf5)
+    #expect(FormatoLoader.sniff(path: path("FormatoArinaTests/Fixtures/square.h5")) == .hdf5)
+    #expect(FormatoLoader.sniff(path: path("FormatoTVIPSTests/Fixtures/movie_001.tvips")) == .unknown)
+    for (file, kind) in [(master, FormatoFileKind.arina), (blockfile, .blockfile), (stream, .tvips)] {
+        do {
+            _ = try FormatoLoader.load(path: file)
+            Issue.record("\(kind) has its own reader")
+        } catch FormatoLoadError.useDedicatedReader(let named, _) { #expect(named == kind) }
+    }
+}

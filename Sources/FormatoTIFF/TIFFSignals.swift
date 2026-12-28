@@ -1,17 +1,19 @@
 //
 //  TIFFSignals.swift
 //  Role: a TIFF file as FormatoCore signals, the way RosettaSciIO 049e7d70's `rsciio.tiff.file_reader` returns them with its
-//        defaults, over the parts of tifffile 2026.9.20 it relies on: the series (ImageJ,
+//        defaults (the two pixel sizes of FEI and TVIPS files as since 0.16.0, on their own axes), over the parts of tifffile
+//        2026.9.20 it relies on: the series (ImageJ,
 //        else uniform or generic grouping), the FEI INI tags, the ImageJ description, the Gatan DM tags. Data as stored;
 //        RGB as one element per pixel. Out of step 2, refused by name: Zeiss SEM, TVIPS, Olympus SIS, JEOL SightX,
 //        Hamamatsu streak (unless `TIFFReadOptions.vendorBranches` is `.readAsGeneric`, or `.readWithVendorAxes`, which
-//        reads the Zeiss SEM, TVIPS and JEOL SightX axes as RosettaSciIO does: TIFFVendorAxes.swift), compressed or tiled pages.
+//        reads the Zeiss SEM, TVIPS and JEOL SightX axes as RosettaSciIO does: TIFFVendorAxes.swift), compressions other than LZW, Deflate and
+//        PackBits.
 //
 
 import Foundation
 import FormatoCore
 
-/// One page's pixel layout (step 2 §3.2): strips, uncompressed or LZW-compressed (TIFFCompression.swift), contiguous samples.
+/// One page's pixel layout (step 2 §3.2): strips or tiles, uncompressed or compressed (TIFFCompression.swift), contiguous samples.
 public nonisolated struct TIFFPageLayout: Sendable, Equatable {
     public let width: Int
     public let height: Int
@@ -25,10 +27,15 @@ public nonisolated struct TIFFPageLayout: Sendable, Equatable {
     let bigEndian: Bool
     let photometric: Int64
     let extraSamples: [Int64]
-    /// TIFF Compression (1 none, 5 LZW) and Predictor (1 none, 2 horizontal, 3 floating point; only with compression).
+    /// TIFF Compression (1 none, else a scheme TIFFCompression reads) and Predictor (1 none, 2 horizontal, 3 floating point; only
+    /// with compression).
     var compression: Int = 1
     var predictor: Int = 1
-    var isCompressed: Bool { compression != 1 }
+    /// The columns of a tile when the page is stored in tiles (TIFF 6.0 section 15): `stripOffsets` and `stripByteCounts` are then
+    /// the tiles', along each row of tiles, and `rowsPerStrip` is a tile's height.
+    var tileWidth: Int?
+    /// The rows are not in the file as they are: a compressed or a tiled page is read through `decodedPage`.
+    var isCompressed: Bool { compression != 1 || tileWidth != nil }
     /// tifffile's `TiffPage.is_contiguous` (and `is_final`, as fill order and predictor are refused): the page's strips follow
     /// each other in the file.
     var isContiguous: Bool {
@@ -63,9 +70,8 @@ public nonisolated struct TIFFPageLayout: Sendable, Equatable {
         }
         let compression = Int(int(259, 1) ?? 1)
         guard TIFFCompression.isRead(compression) else {
-            throw TIFFError.unsupportedLayout("The page is compressed (Compression \(compression)); only uncompressed and LZW-compressed TIFF is read.")
+            throw TIFFError.unsupportedLayout("The page is compressed (Compression \(compression)); only \(TIFFCompression.readNames) is read.")
         }
-        if dir[322] != nil || dir[324] != nil { throw TIFFError.unsupportedLayout("The page is tiled; only strips are read.") }
         let samples = Int(int(277, 1) ?? 1)
         let planar = int(284, 1) ?? 1
         guard planar == 1 || samples == 1 else { throw TIFFError.unsupportedLayout("The page stores its samples in separate planes (PlanarConfiguration 2).") }
@@ -107,33 +113,50 @@ public nonisolated struct TIFFPageLayout: Sendable, Equatable {
         case (4, 2, 1, 16): type = .rgba16
         default: throw TIFFError.unsupportedLayout("The page holds \(samples) sample(s) of \(b) bits, format \(f), photometric \(photometric), which this reader does not read.")
         }
-        guard let offsets = dir[273]?.integers, let counts = dir[279]?.integers, offsets.count == counts.count, !offsets.isEmpty else {
-            throw TIFFError.unsupportedLayout("The page has no strips.")
+        let isTiled = dir[322] != nil || dir[324] != nil
+        guard let offsets = dir[isTiled ? 324 : 273]?.integers, let counts = dir[isTiled ? 325 : 279]?.integers,
+              offsets.count == counts.count, !offsets.isEmpty else {
+            throw TIFFError.unsupportedLayout("The page has no \(isTiled ? "tiles" : "strips").")
         }
-        let rps = Int(min(int(278, 0xFFFF_FFFF) ?? 0xFFFF_FFFF, h))
+        var tileWidth: Int?
+        var rps = Int(min(int(278, 0xFFFF_FFFF) ?? 0xFFFF_FFFF, h))
+        if isTiled {
+            guard let across = int(322), let down = int(323), across > 0, down > 0, across < 1 << 31, down < 1 << 31 else {
+                throw TIFFError.unsupportedLayout("The page is tiled and names no tile width or height.")
+            }
+            (tileWidth, rps) = (Int(across), Int(down))
+        }
         // Sizes without overflow: a row and a page must be addressable.
         let (rowBytes, o1) = Int(w).multipliedReportingOverflow(by: samples * (Int(b) / 8))
         let (pageBytes, o2) = rowBytes.multipliedReportingOverflow(by: Int(h))
-        // LZW gives at most 4096 bytes per 12-bit code: a compressed page larger than that claims more than its file can hold.
-        let (bound, o3) = fileSize.multipliedReportingOverflow(by: compression == 1 ? 1 : 2731)
+        // A compressed page larger than its scheme can give claims more than its file can hold.
+        let (bound, o3) = fileSize.multipliedReportingOverflow(by: TIFFCompression.expansion(compression))
         guard !o1, !o2, o3 || pageBytes <= bound else { throw TIFFError.truncated("The page claims more bytes than the file holds.") }
         // tifffile treats a strip offset of 0 as a missing strip: refused.
         guard !offsets.contains(0) else { throw TIFFError.unsupportedLayout("A strip offset of the page is 0 (a missing strip).") }
         let layout = TIFFPageLayout(width: Int(w), height: Int(h), dataType: type, samples: samples, bytesPerSample: Int(b) / 8,
                                     stripOffsets: offsets.map(Int.init), stripByteCounts: counts.map(Int.init),
                                     rowsPerStrip: max(rps, 1), bigEndian: bigEndian, photometric: photometric,
-                                    extraSamples: dir[338]?.integers ?? [], compression: compression, predictor: predictor)
+                                    extraSamples: dir[338]?.integers ?? [], compression: compression, predictor: predictor,
+                                    tileWidth: tileWidth)
         // Every row must lie inside its strip and the strip inside the file.
-        let strips = (layout.height + layout.rowsPerStrip - 1) / layout.rowsPerStrip
-        guard strips <= offsets.count else { throw TIFFError.truncated("The page has fewer strips than rows need.") }
+        let across = tileWidth.map { (layout.width + $0 - 1) / $0 } ?? 1
+        let (strips, o4) = ((layout.height + layout.rowsPerStrip - 1) / layout.rowsPerStrip).multipliedReportingOverflow(by: across)
+        guard !o4, strips <= offsets.count else { throw TIFFError.truncated("The page has fewer \(isTiled ? "tiles" : "strips") than rows need.") }
         if layout.isCompressed {
-            // A compressed strip holds what it holds; it must lie inside the file. Its rows are checked when it decodes.
+            // A compressed strip or a tile holds what it holds; it must lie inside the file. Its rows are checked when it decodes.
             for s in 0..<strips {
                 let (offset, count) = (layout.stripOffsets[s], layout.stripByteCounts[s])
                 guard offset >= 0, count >= 0, count <= fileSize, offset <= fileSize - count else {
                     throw TIFFError.truncated("A strip of the page lies outside the file.")
                 }
             }
+            // Strips that share bytes make a small file decode for hours; no microscope software is known to store them so.
+            let (stored, overlong) = layout.stripByteCounts.prefix(strips).reduce((0, false)) { total, count in
+                let next = total.0.addingReportingOverflow(count)
+                return (next.partialValue, total.1 || next.overflow)
+            }
+            guard !overlong, stored <= fileSize else { throw TIFFError.unsupportedLayout("The strips of the page overlap: together they hold more bytes than the file.") }
             return layout
         }
         for s in 0..<strips {
@@ -155,7 +178,8 @@ public nonisolated struct TIFFPageLayout: Sendable, Equatable {
             return try TIFFCompression.decodePage(
                 compression: compression, predictor: predictor, rows: height, rowsPerStrip: rowsPerStrip, width: width,
                 samples: samples, bytesPerSample: bytesPerSample, bigEndian: bigEndian, strips: stripOffsets.count,
-                only: rows) { s in
+                tileWidth: tileWidth, only: rows) { s in
+                    try FormatoCancellation.check(FormatoCancellation.task)
                     let count = stripByteCounts[s]
                     var strip = Data(count: count)
                     let got = count == 0 ? 0 : strip.withUnsafeMutableBytes { pread(fd, $0.baseAddress!, count, off_t(stripOffsets[s])) }
@@ -226,6 +250,7 @@ public nonisolated struct TIFFSignals: Sendable {
     public let vendorBranch: String?
 
     let veloxCalibration: Bool
+    let imageJUnits: Bool
     /// `TIFFVendorBranches.readWithVendorAxes`: the vendor branch's axes are read as RosettaSciIO reads them.
     let vendorAxes: Bool
 
@@ -234,7 +259,7 @@ public nonisolated struct TIFFSignals: Sendable {
         try self.init(path: path, options: TIFFReadOptions())
     }
 
-    /// Reads the file under `options`. Layout refusals (compression, tiles, unsupported sample layouts) hold under every
+    /// Reads the file under `options`. Layout refusals (other compressions, unsupported sample layouts) hold under every
     /// option.
     public init(path: String, options: TIFFReadOptions) throws {
         let file = try TIFFFile(path: path)
@@ -251,6 +276,7 @@ public nonisolated struct TIFFSignals: Sendable {
         }
         vendorBranch = branch
         veloxCalibration = options.veloxCalibration
+        imageJUnits = options.imageJUnits
         vendorAxes = options.vendorBranches == .readWithVendorAxes
         series = try Self.buildSeries(file)
     }
@@ -308,7 +334,7 @@ public nonisolated struct TIFFSignals: Sendable {
         // Uniform or generic: pages with the same shape and type form one series, in first-seen order.
         var groups: [(key: String, pages: [TIFFPageLayout])] = []
         for l in layouts {
-            let key = "\(l.width)x\(l.height)x\(l.samples) \(l.dataType) rps \(l.rowsPerStrip) photometric \(l.photometric) extra \(l.extraSamples)"
+            let key = "\(l.width)x\(l.height)x\(l.samples) \(l.dataType) rps \(l.rowsPerStrip) tile \(l.tileWidth ?? 0) photometric \(l.photometric) extra \(l.extraSamples)"
             if let i = groups.firstIndex(where: { $0.key == key }) { groups[i].pages.append(l) } else { groups.append((key, [l])) }
         }
         // tifffile splits pages by more than shape and type, and merges reduced-size pages into pyramids: a file whose pages
@@ -427,7 +453,7 @@ public nonisolated struct TIFFSignals: Sendable {
         do {
             if vendorAxes, let vendorBranch,
                let v = try Self.vendorAxes(vendorBranch, page: page, file: file, shape: shape, names: names) { axes = v }
-            else { axes = try Self.axes(page: page, shape: shape, names: names) }
+            else { axes = try Self.axes(page: page, shape: shape, names: names, imageJUnits: imageJUnits) }
         } catch {
             // `_read_tiff`: any exception while parsing the scale gives the default dictionaries.
             axes = Self.dictionaries(shape: shape, names: names, scales: nil, offsets: nil, units: nil)
@@ -526,7 +552,8 @@ public nonisolated struct TIFFSignals: Sendable {
 
     /// `_parse_scale_unit` for the branches in scope (FEI; the default with DM and ImageJ). Throws where RosettaSciIO's
     /// code raises (then the caller uses the default dictionaries, as `_read_tiff` does).
-    static func axes(page: TIFFDirectory, shape: [Int], names: [String]) throws -> [FormatoAxis] {
+    /// With `imageJUnits` an ImageJ file's unit is read beyond "micron" (`TIFFReadOptions.imageJUnits`).
+    static func axes(page: TIFFDirectory, shape: [Int], names: [String], imageJUnits: Bool = false) throws -> [FormatoAxis] {
         var s: Triple = (1, 1, 1), o: Triple = (0, 0, 0), u: Units = (nil, nil, nil)
         if page[34680] != nil || page[34682] != nil {
             let fei = feiMetadata(page)
@@ -543,13 +570,15 @@ public nonisolated struct TIFFSignals: Sendable {
                 return d
             }
             do {
-                s.x = try float(try value("Scan", "PixelWidth"))
-                s.y = try float(try value("Scan", "PixelHeight"))
+                // `ordered` gives "width" the y entries: the pixel's width goes there (RosettaSciIO 0.16.0, its issue 556; the pin has it on
+                // the height).
+                s.y = try float(try value("Scan", "PixelWidth"))
+                s.x = try float(try value("Scan", "PixelHeight"))
                 u.x = "m"; u.y = "m"
             } catch TIFFError.unsupportedLayout("KeyError") {
                 do {
-                    s.x = try divide(try float(try value("IRBeam", "HFW")), try float(try value("Image", "ResolutionX")))
-                    s.y = try divide(try float(try value("IRBeam", "VFW")), try float(try value("Image", "ResolutionY")))
+                    s.y = try divide(try float(try value("IRBeam", "HFW")), try float(try value("Image", "ResolutionX")))
+                    s.x = try divide(try float(try value("IRBeam", "VFW")), try float(try value("Image", "ResolutionY")))
                     u.x = "m"; u.y = "m"
                 } catch TIFFError.unsupportedLayout("KeyError") {
                     // "Could not determine pixel size": uncalibrated, with whatever was assigned before the KeyError.
@@ -569,7 +598,14 @@ public nonisolated struct TIFFSignals: Sendable {
             }
             if let meta = imageJDescription(page), meta["ImageJ"] != nil {
                 if meta["unit"] != nil {
-                    if meta["unit"] == .string("micron") { u.x = "µm"; u.y = "µm" }
+                    if !imageJUnits {
+                        if meta["unit"] == .string("micron") { u.x = "µm"; u.y = "µm" }
+                    } else {
+                        let named = TIFFImageJUnit.units(description: meta.compactMapValues { if case .string(let text) = $0 { text } else { nil } },
+                                                         resolutionUnit: page[296]?.integer.map(Int.init(truncatingIfNeeded:)))
+                        if let unit = named.x { u.y = unit }   // the cross-over of `ordered`: "width" takes the y entries
+                        if let unit = named.y { u.x = unit }
+                    }
                     let (sx, sy) = try resolutionScales(page)
                     s.x = sx; s.y = sy
                 }

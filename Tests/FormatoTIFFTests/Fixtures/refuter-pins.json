@@ -2209,8 +2209,8 @@
        "navigate": false,
        "offset": 0.0,
        "offset_bits": "0000000000000000",
-       "scale": 1.0,
-       "scale_bits": "3ff0000000000000",
+       "scale": 2.0,
+       "scale_bits": "4000000000000000",
        "size": 5,
        "units": "m"
       },
@@ -2219,8 +2219,8 @@
        "navigate": false,
        "offset": 0.0,
        "offset_bits": "0000000000000000",
-       "scale": 2.0,
-       "scale_bits": "4000000000000000",
+       "scale": 1.0,
+       "scale_bits": "3ff0000000000000",
        "size": 6,
        "units": "m"
       }

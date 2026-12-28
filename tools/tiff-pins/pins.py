@@ -334,6 +334,19 @@ def axes_records(axes, data):
     return out
 
 
+def exchange_fei_scales(rec):
+    """RosettaSciIO 0.16.0 gives an FEI file's PixelWidth to the width axis and PixelHeight to the height axis (its issue 556);
+    the pinned commit has them the other way round. The record takes the corrected reading (FormatoKit#216)."""
+    if "fei" in rec["flags"]:
+        for series in rec["series"]:
+            axes = {a["name"]: a for a in series["axes"]}
+            if {"height", "width"} <= axes.keys():
+                h, w = axes["height"], axes["width"]
+                for key in ("scale", "scale_bits"):
+                    h[key], w[key] = w[key], h[key]
+    return rec
+
+
 def ordered_scalars(d, np):
     return [dict(key=k, **scalar_record(v, np)) for k, v in d.items()]
 
@@ -406,7 +419,7 @@ def file_record(path, label, set_name, R, container=None):
             "axes": axes_records(d["axes"], data),
             "metadata": metadata_entries(d),
         })
-    return rec
+    return exchange_fei_scales(rec)
 
 
 # ---------------------------------------------------------------------------------------------------------------- file sets

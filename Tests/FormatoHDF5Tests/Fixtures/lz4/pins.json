@@ -1,0 +1,259 @@
+{
+ "h5py": "3.16.0",
+ "hdf5plugin": "7.1.0",
+ "datasets": {
+  "shuffled_u8": {
+   "shape": [
+    3,
+    61,
+    67
+   ],
+   "dtype": "uint8",
+   "sha256": "eb148a9e2ae58e99fb69828de183a8c6484f379ae15980ce43baf35505591a66",
+   "slab": {
+    "start": [
+     0,
+     5,
+     7
+    ],
+    "count": [
+     1,
+     20,
+     30
+    ],
+    "sha256": "bc364749527c0021a8b10ed937a39f9056bce6ebf502ce0cf0af870584a4f456"
+   },
+   "filter": 32008
+  },
+  "shuffled_u16": {
+   "shape": [
+    3,
+    61,
+    67
+   ],
+   "dtype": "uint16",
+   "sha256": "251af64524e2e3b40f656aa30a45fb09ee95700601dd664348c504a613e82c5d",
+   "slab": {
+    "start": [
+     0,
+     5,
+     7
+    ],
+    "count": [
+     1,
+     20,
+     30
+    ],
+    "sha256": "4fce63a64bd67b3172b08fff6faf39013c7a9528f4219daa0851e09318cfcee1"
+   },
+   "filter": 32008
+  },
+  "shuffled_u32": {
+   "shape": [
+    3,
+    61,
+    67
+   ],
+   "dtype": "uint32",
+   "sha256": "fee40b504ca0ea8024e542ee3a6778987fd7ae27fb8aa182fe32bd6dde69cfda",
+   "slab": {
+    "start": [
+     0,
+     5,
+     7
+    ],
+    "count": [
+     1,
+     20,
+     30
+    ],
+    "sha256": "95b3bf4c558b6244418f4eea4d07b986f43835364f70977a52dba45427c5d0da"
+   },
+   "filter": 32008
+  },
+  "shuffled_f64": {
+   "shape": [
+    3,
+    61,
+    67
+   ],
+   "dtype": "float64",
+   "sha256": "23a0aaea327747da3de6ddbfde392faa418b4c31aac15e057f96c3bf399b2cca",
+   "slab": {
+    "start": [
+     0,
+     5,
+     7
+    ],
+    "count": [
+     1,
+     20,
+     30
+    ],
+    "sha256": "bf4f445b9aff86e58498dfbb72fa73d61a9629ceafecff8ca3d86b24158c89ba"
+   },
+   "filter": 32008
+  },
+  "shuffled_blocks": {
+   "shape": [
+    3,
+    61,
+    67
+   ],
+   "dtype": "uint16",
+   "sha256": "251af64524e2e3b40f656aa30a45fb09ee95700601dd664348c504a613e82c5d",
+   "slab": {
+    "start": [
+     0,
+     5,
+     7
+    ],
+    "count": [
+     1,
+     20,
+     30
+    ],
+    "sha256": "4fce63a64bd67b3172b08fff6faf39013c7a9528f4219daa0851e09318cfcee1"
+   },
+   "filter": 32008
+  },
+  "shuffled_only": {
+   "shape": [
+    3,
+    61,
+    67
+   ],
+   "dtype": "uint16",
+   "sha256": "251af64524e2e3b40f656aa30a45fb09ee95700601dd664348c504a613e82c5d",
+   "slab": {
+    "start": [
+     0,
+     5,
+     7
+    ],
+    "count": [
+     1,
+     20,
+     30
+    ],
+    "sha256": "4fce63a64bd67b3172b08fff6faf39013c7a9528f4219daa0851e09318cfcee1"
+   },
+   "filter": 32008
+  },
+  "shuffled_noise": {
+   "shape": [
+    2,
+    40,
+    50
+   ],
+   "dtype": "uint16",
+   "sha256": "2553e33f886e343b3bcbee941f68983d9596387bd9c52facb6ae3bb73ea02553",
+   "slab": {
+    "start": [
+     0,
+     5,
+     7
+    ],
+    "count": [
+     1,
+     20,
+     30
+    ],
+    "sha256": "94fc577f582033720b9031304e3047e66c080caf17ccc2a1fb974193a39f7609"
+   },
+   "filter": 32008
+  },
+  "lz4_u16": {
+   "shape": [
+    3,
+    61,
+    67
+   ],
+   "dtype": "uint16",
+   "sha256": "251af64524e2e3b40f656aa30a45fb09ee95700601dd664348c504a613e82c5d",
+   "slab": {
+    "start": [
+     0,
+     5,
+     7
+    ],
+    "count": [
+     1,
+     20,
+     30
+    ],
+    "sha256": "4fce63a64bd67b3172b08fff6faf39013c7a9528f4219daa0851e09318cfcee1"
+   },
+   "filter": 32004
+  },
+  "lz4_blocks": {
+   "shape": [
+    3,
+    61,
+    67
+   ],
+   "dtype": "uint32",
+   "sha256": "344070e794110fe3c9f6b7e118f19d877691a1a2b1f3353bc59f13ae9f8d25bb",
+   "slab": {
+    "start": [
+     0,
+     5,
+     7
+    ],
+    "count": [
+     1,
+     20,
+     30
+    ],
+    "sha256": "95d24d05aae772a81418a920759b2293f407da73b826f367aba9285b7484d331"
+   },
+   "filter": 32004
+  },
+  "lz4_noise": {
+   "shape": [
+    2,
+    64,
+    64
+   ],
+   "dtype": "uint8",
+   "sha256": "28d4cd808e6d1684a0e8edaaf65ef10288e42afb7472ba2aeb87560b9222b95c",
+   "slab": {
+    "start": [
+     0,
+     5,
+     7
+    ],
+    "count": [
+     1,
+     20,
+     30
+    ],
+    "sha256": "31089ab6e5886df87b11067168f27d706875ce25e2af43e6c3346fd13d640525"
+   },
+   "filter": 32004
+  },
+  "lz4_constant": {
+   "shape": [
+    1,
+    128,
+    128
+   ],
+   "dtype": "uint16",
+   "sha256": "f0c5b31a71dbaf317c0e276f7d90b3be693a75fb1705b4d349cb7bc673179495",
+   "slab": {
+    "start": [
+     0,
+     5,
+     7
+    ],
+    "count": [
+     1,
+     20,
+     30
+    ],
+    "sha256": "c2152685bad84d4358b3b77afc254e91d9bf72c80e107de14264b15f9b37cd15"
+   },
+   "filter": 32004
+  }
+ }
+}

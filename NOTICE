@@ -232,3 +232,24 @@ later, as the files they come from); each bundle's manifest records its input's 
     RosettaSciIO - https://github.com/hyperspy/rosettasciio, version 0.15.0
     Copyright (C) 2007-2026 The HyperSpy developers
     Licensed under the GNU General Public License v3.0 or later
+
+
+================================================================================
+RosettaSciIO and LiberTEM (FormatoArina, FormatoBlockfile, FormatoTVIPS)
+================================================================================
+
+The three 4D-STEM readers port rules of RosettaSciIO 0.16.0's arina, blockfile and tvips plugins (rsciio/arina/_api.py,
+rsciio/blockfile/_api.py, rsciio/tvips/_api.py): file layouts, axes, metadata mappings and scan windings. The 16-bit
+blockfiles, version 1 of the TVIPS stream and the scan found from the TVIPS frame headers follow LiberTEM 0.16.0
+(libertem/io/dataset/blo.py and tvips.py). The fixtures are planted by tools/arina, tools/blockfile and tools/tvips; no
+data of a published scan is copied.
+
+    RosettaSciIO - https://github.com/hyperspy/rosettasciio, version 0.16.0
+    Copyright (C) 2007-2026 The HyperSpy developers
+    Licensed under the GNU General Public License v3.0 or later
+    LiberTEM - https://github.com/LiberTEM/LiberTEM, version 0.16.0
+    MIT License: Licenses/LiberTEM-LICENSE.txt
+
+Sources/FormatoHDF5/LZ4Filters.swift reads the chunk layouts of two registered HDF5 filters, bitshuffle (Kiyoshi Masui, MIT) and
+the HDF Group's LZ4 plugin (Michael Rissi, BSD), and the LZ4 block format (Yann Collet). It is written from their layouts; no code is
+copied.
