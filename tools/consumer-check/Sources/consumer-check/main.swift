@@ -2,6 +2,8 @@
 // `consumer-check summary: N checks, F failed`; exit 1 on any failure.
 import Foundation
 import Formato
+import FormatoArina
+import FormatoBlockfile
 import FormatoCore
 import FormatoDM
 import FormatoEBSD
@@ -17,6 +19,7 @@ import FormatoTIA
 import FormatoPeek
 import FormatoRipple
 import FormatoTIFF
+import FormatoTVIPS
 
 func need<T>(_ value: T?) throws -> T {
     guard let value else { throw FormatoReadError.unsupported("a value the check needs is missing") }
@@ -338,6 +341,21 @@ do {
           && header["width"] == .integer(4) && RippleReader.readableExtensions == ["rpl"], "RippleReader.read")
     check(try ripple.signal.load().data.shape == [3, 4, 16] && ripple.signal.axes.last?.units == "keV", "RippleFile.signal")
 } catch { check(false, "FormatoRipple: \(error)") }
+
+// The 4D-STEM scans: ARINA through the shipped libhdf5 and the kit's own LZ4 filters, a blockfile and a TVIPS stream.
+do {
+    let master = tests.appendingPathComponent("FormatoArinaTests/Fixtures/square_master.h5").path
+    let arina: ArinaReader = try ArinaReader(path: master)
+    let names: [String] = try ArinaReader.dataFileNames(path: master)
+    check(ArinaReader.isMaster(path: master) && names == ["square_data_000001.h5"] && arina.signal.array.shape.count == 4, "ArinaReader")
+    check(try arina.signal.load().data.shape == arina.signal.array.shape, "ArinaReader.signal")
+    let blo: BlockfileReader = try BlockfileReader(path: tests.appendingPathComponent("FormatoBlockfileTests/Fixtures/scan.blo").path)
+    let header: BlockfileHeader = blo.header
+    check(blo.signal.array.shape == [header.rows, header.columns, header.patternSize, header.patternSize], "BlockfileReader")
+    let stream = tests.appendingPathComponent("FormatoTVIPSTests/Fixtures/scan_000.tvips").path
+    let tvips: TVIPSReader = try TVIPSReader(path: stream, scan: .fromHeaders)
+    check(try TVIPSReader.series(path: stream).count == 1 && tvips.signal.array.shape.count == 4 && tvips.scan != nil, "TVIPSReader")
+} catch { check(false, "4D-STEM scans: \(error)") }
 
 print("consumer-check summary: \(checks) checks, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

@@ -66,6 +66,11 @@ let package = Package(
         // Lispix Ripple spectrum images and image stacks (`.rpl` with its `.raw`), as RosettaSciIO 0.16.0's `ripple` reads them
         // (FormatoKit#189): Oxford AZtec's and INCA's "Export raw data".
         .library(name: "FormatoRipple", targets: ["FormatoRipple"]),
+        // 4D-STEM scans: DECTRIS ARINA (`_master.h5` with its data files, FormatoKit#95), NanoMEGAS ASTAR blockfiles (`.blo`,
+        // FormatoKit#96) and TVIPS camera streams (`.tvips`, FormatoKit#97, on synthetic files only), after RosettaSciIO 0.16.0.
+        .library(name: "FormatoArina", targets: ["FormatoArina"]),
+        .library(name: "FormatoBlockfile", targets: ["FormatoBlockfile"]),
+        .library(name: "FormatoTVIPS", targets: ["FormatoTVIPS"]),
     ],
     targets: binaryTargets + [
         .binaryTarget(name: iOSLibHDF5, path: "Frameworks/\(iOSLibHDF5).xcframework"),
@@ -88,10 +93,13 @@ let package = Package(
         .target(name: "FormatoMSA", dependencies: ["FormatoCore"], swiftSettings: settings),
         .target(name: "FormatoTIA", dependencies: ["FormatoCore"], swiftSettings: settings),
         .target(name: "FormatoRipple", dependencies: ["FormatoCore"], swiftSettings: settings),
+        .target(name: "FormatoBlockfile", dependencies: ["FormatoCore"], swiftSettings: settings),
+        .target(name: "FormatoTVIPS", dependencies: ["FormatoCore"], swiftSettings: settings),
+        .target(name: "FormatoArina", dependencies: ["FormatoCore", "FormatoHDF5"], swiftSettings: settings),
         // HyperSpy's .hspy layout over FormatoHDF5's slab writer and reader; no numerics.
         .target(name: "FormatoHSPY", dependencies: ["FormatoCore", "FormatoHDF5"], swiftSettings: settings),
-        .target(name: "Formato", dependencies: ["FormatoCore", "FormatoDM", "FormatoEDS", "FormatoEMD", "FormatoHSPY", "FormatoMRC", "FormatoMSA",
-                                               "FormatoTIA", "FormatoTIFF"],
+        .target(name: "Formato", dependencies: ["FormatoArina", "FormatoBlockfile", "FormatoCore", "FormatoDM", "FormatoEDS", "FormatoEMD", "FormatoHSPY",
+                                               "FormatoMRC", "FormatoMSA", "FormatoTIA", "FormatoTIFF", "FormatoTVIPS"],
                 swiftSettings: settings),
         .target(name: "FormatoPeek",
                 dependencies: ["FormatoCore", "FormatoDM", "FormatoEMD", "FormatoHDF5", "FormatoHSPY", "FormatoMRC", "FormatoMSA", "FormatoTIA",
@@ -152,6 +160,11 @@ let package = Package(
         .testTarget(name: "FormatoTIATests", dependencies: ["FormatoTIA", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
         // The .rpl/.raw reader against RosettaSciIO 0.16.0's reading of six planted pairs (tools/ripple).
         .testTarget(name: "FormatoRippleTests", dependencies: ["FormatoRipple", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
+        // The 4D-STEM readers against RosettaSciIO 0.16.0's reading of planted files (tools/arina, tools/blockfile, tools/tvips).
+        .testTarget(name: "FormatoArinaTests", dependencies: ["FormatoArina", "FormatoCore", "FormatoHDF5"], exclude: ["Fixtures"],
+                    swiftSettings: settings),
+        .testTarget(name: "FormatoBlockfileTests", dependencies: ["FormatoBlockfile", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
+        .testTarget(name: "FormatoTVIPSTests", dependencies: ["FormatoTVIPS", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
         // The .hspy writer against the layout HyperSpy 2.5.0 writes (pin H2, tools/hspy-writer), the slab writer's footprint;
         // the reader against RosettaSciIO's reading of HyperSpy's own files (pin H4, tools/hspy-reader).
         .testTarget(name: "FormatoHSPYTests", dependencies: ["FormatoHSPY", "FormatoHDF5", "FormatoCore"], exclude: ["Fixtures"],

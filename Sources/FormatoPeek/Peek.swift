@@ -155,8 +155,8 @@ public nonisolated enum Peek {
                 return try spectrum(centre, limit: limit, source: source, enteredAt: centre.lead)
             }
             return try frame(of: found.signal.array, limit: limit, kind: tiaKind(found.signal), source: source)
-        case .empad, .merlinMIB:
-            throw PeekError.unsupported("Raw 4D files (EMPAD, MIB) have no stored image to peek at.")
+        case .empad, .merlinMIB, .arina, .blockfile, .tvips:
+            throw PeekError.unsupported("\(url.lastPathComponent) is a 4D scan; Peek does not preview those yet (EMPAD, MIB, ARINA, blockfile, TVIPS).")
         case .brukerEDS, .edaxEDS, .jeolEDS:
             throw PeekError.unsupported("\(url.lastPathComponent) is a SEM-EDS file; Peek does not preview those yet (FormatoEDS reads them).")
         case .unknown:
@@ -264,8 +264,8 @@ public nonisolated enum Peek {
             if !found.withEMI { s.notes.append("no .emi beside it: no microscope metadata, an image's units taken as metres") }
             if found.count > 1 { s.notes.append("\(found.count) series in the .emi; \(found.series) is previewed") }
             return s
-        case .empad, .merlinMIB:
-            throw PeekError.unsupported("Raw 4D files (EMPAD, MIB) have no stored image to peek at.")
+        case .empad, .merlinMIB, .arina, .blockfile, .tvips:
+            throw PeekError.unsupported("\(url.lastPathComponent) is a 4D scan; Peek does not preview those yet (EMPAD, MIB, ARINA, blockfile, TVIPS).")
         case .brukerEDS, .edaxEDS, .jeolEDS:
             throw PeekError.unsupported("\(url.lastPathComponent) is a SEM-EDS file; Peek does not preview those yet (FormatoEDS reads them).")
         case .unknown:

@@ -118,6 +118,7 @@ RULES = [
     ("FormatoHDF5Tests/Fixtures/emd-bundle/app-*", "emd-bundle/oracle/run.sh", "the first consumer's writers"),
     ("FormatoHDF5Tests/Fixtures/emd-bundle/*", "emd-bundle/check.py", "written by the kit, checked with h5py and py4DSTEM f050d207"),
     ("FormatoHDF5Tests/Fixtures/lzf/*", "hdf5-lzf/generate.py", "h5py 3.16.0"),
+    ("FormatoHDF5Tests/Fixtures/lz4/*", "hdf5-lz4/generate.py", "h5py 3.16.0, hdf5plugin 7.1.0"),
     ("FormatoHDF5Tests/Fixtures/virtual/*", "hdf5-virtual/generate.py", "h5py 3.16.0"),
     ("FormatoHDF5Tests/Fixtures/root-attributes/*", "hdf5-write/generate.py", "h5py 3.16.0"),
     # FormatoMRCTests
@@ -125,6 +126,13 @@ RULES = [
     # FormatoRippleTests
     ("FormatoRippleTests/Fixtures/ripple-truth.json", "ripple/make_fixtures.py", "RosettaSciIO 0.16.0 `ripple.file_reader`"),
     ("FormatoRippleTests/Fixtures/ripple-*", "ripple/make_fixtures.py", "planted, byte-reproducible (ripple-eds-si written by RosettaSciIO 0.16.0's `file_writer`)"),
+    # FormatoArinaTests, FormatoBlockfileTests, FormatoTVIPSTests
+    ("FormatoArinaTests/Fixtures/truth.json", "arina/make_fixtures.py", "RosettaSciIO 0.16.0 `arina.file_reader` (the planted array where it cannot read the file)"),
+    ("FormatoArinaTests/Fixtures/*.h5", "arina/make_fixtures.py", "planted, byte-reproducible"),
+    ("FormatoBlockfileTests/Fixtures/truth.json", "blockfile/make_fixtures.py", "RosettaSciIO 0.16.0 `blockfile.file_reader` (the planted array for 16 bits)"),
+    ("FormatoBlockfileTests/Fixtures/*.blo", "blockfile/make_fixtures.py", "planted, byte-reproducible"),
+    ("FormatoTVIPSTests/Fixtures/truth.json", "tvips/make_fixtures.py", "RosettaSciIO 0.16.0 `tvips.file_reader` (the planted array for version 1)"),
+    ("FormatoTVIPSTests/Fixtures/*.tvips", "tvips/make_fixtures.py", "planted, byte-reproducible"),
     # FormatoMSATests
     ("FormatoMSATests/Fixtures/public/*", "msa/pins.py", RSCIIO_PUBLIC + " (`msa`)"),
     ("FormatoMSATests/Fixtures/msa-pins.json", "msa/pins.py", RSCIIO),
