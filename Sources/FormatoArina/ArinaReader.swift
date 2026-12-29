@@ -73,6 +73,9 @@ public nonisolated struct ArinaReader: Sendable {
     public let scanSource: ScanSource
     /// The data files at the scan's end that are not there; empty unless `opensWithoutLastFiles` was asked for. Their patterns read as zeros.
     public let missingFiles: [String]
+    /// The patterns the files state, written or not. A given `scanShape` needs a position for each: an app that asks for rows and
+    /// columns offers the pairs that hold this number.
+    public let statedPatterns: Int
     /// The patterns recorded before the scan ended: the ones written to the files, not the length the files state, which can be the
     /// whole scan's from the start. Fewer than the scan has positions when it was stopped: the rest read as zeros. The patterns
     /// are taken to be written in order, one chunk each, as the detector does: after a gap, or with several to a chunk, the
@@ -157,6 +160,7 @@ public nonisolated struct ArinaReader: Sendable {
         }
         guard patterns > 0 else { throw ArinaError.malformed("there are no patterns") }
 
+        statedPatterns = patterns
         storedPatterns = stacks.all.reduce(0) { $0 + $1.written }
 
         /// Whether a data set has this many values, asked before it is read: a damaged file can state any size.
