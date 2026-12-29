@@ -180,11 +180,12 @@ let package = Package(
                     swiftSettings: settings),
         // The SEM-EDS readers moved from Electron Microscopy Studio with their tests, fixtures and m7 reference bundles.
         .testTarget(name: "FormatoEDSTests", dependencies: ["FormatoEDS", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
-        .testTarget(name: "FormatoPeekTests", dependencies: ["FormatoPeek", "FormatoCore", "FormatoHDF5", "FormatoHSPY", "FormatoTIA", "FormatoKitTestSupport"],
-                    swiftSettings: settings),
+        .testTarget(name: "FormatoPeekTests", dependencies: ["FormatoPeek", "FormatoCore", "FormatoDM", "FormatoEMD", "FormatoHDF5", "FormatoHSPY",
+                                                             "FormatoMRC", "FormatoMSA", "FormatoTIA", "FormatoTIFF", "FormatoKitTestSupport"], swiftSettings: settings),
         // Every format's fixtures cut, emptied, swapped and with damaged bytes: refused in words or read, never other pixels.
         .testTarget(name: "FormatoDamagedFilesTests", dependencies: ["FormatoFileCheck", "FormatoCore", "FormatoEBSD", "FormatoEDS", "FormatoHDF5",
-                                                                     "FormatoKitTestSupport", "FormatoMSA"], swiftSettings: settings),
+                                                                     "FormatoKitTestSupport", "FormatoMSA", "FormatoBlockfile", "FormatoTVIPS", "FormatoNPY",
+                                                                     "FormatoHSPY", "FormatoMRC", "FormatoTIA", "FormatoTIFF"], swiftSettings: settings),
         .testTarget(name: "FormatoLoaderTests", dependencies: ["Formato", "FormatoCore", "FormatoEDS", "FormatoHDF5", "FormatoHSPY", "FormatoTIA"],
                     swiftSettings: settings),
         // The comparisons with the pinned RosettaSciIO, Pint and tifffile values and the inherited golden baseline, byte for byte

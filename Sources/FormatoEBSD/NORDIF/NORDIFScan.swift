@@ -59,24 +59,38 @@ public nonisolated struct NORDIFScan: Equatable, Sendable {
     public static func read(patternFile: String, settingsFile: String? = nil) throws -> NORDIFScan {
         let folder = (patternFile as NSString).deletingLastPathComponent
         let settings = try NORDIFSettings.read(path: settingsFile ?? (folder as NSString).appendingPathComponent("Setting.txt"))
-        let data = try Data(contentsOf: URL(fileURLWithPath: patternFile), options: .alwaysMapped)
-        guard !data.isEmpty else { throw Refusal.empty(formatoDisplayFileName(patternFile)) }
+        let data = try FormatoBytes(contentsOf: patternFile, storage: .standard)
+        guard data.count > 0 else { throw Refusal.empty(formatoDisplayFileName(patternFile)) }
         let background = try? NORDIFBitmap.read(path: (folder as NSString).appendingPathComponent("Background acquisition pattern.bmp"))
-        return read(data: data, settings: settings, staticBackground: background, fileName: formatoDisplayFileName(patternFile))
+        let name = formatoDisplayFileName(patternFile)
+        guard let stored = data.first(min(patternBytes(settings), data.count)) else { throw FormatoReadError.truncated(name) }
+        return scan(stored, fileBytes: data.count, settings: settings, staticBackground: background, fileName: name)
     }
 
     public static func read(data: Data, settings: NORDIFSettings, staticBackground: NORDIFBitmap.Image?, fileName: String) -> NORDIFScan {
+        scan([UInt8](data.prefix(patternBytes(settings))), fileBytes: data.count, settings: settings, staticBackground: staticBackground,
+             fileName: fileName)
+    }
+
+    /// The bytes of the patterns the settings state.
+    private static func patternBytes(_ settings: NORDIFSettings) -> Int {
+        settings.area.rows * settings.area.columns * settings.acquisition.resolution.height * settings.acquisition.resolution.width
+    }
+
+    /// The scan whose file of `fileBytes` bytes starts with `stored`, at most the bytes of its patterns.
+    private static func scan(_ stored: [UInt8], fileBytes: Int, settings: NORDIFSettings, staticBackground: NORDIFBitmap.Image?,
+                             fileName: String) -> NORDIFScan {
         let rows = settings.area.rows, columns = settings.area.columns
         let patternRows = settings.acquisition.resolution.height, patternColumns = settings.acquisition.resolution.width
-        let size = rows * columns * patternRows * patternColumns
-        var patterns = [UInt8](data.prefix(size))
+        let size = patternBytes(settings)
+        var patterns = stored
         var note: String?
         if patterns.count < size {
             note = "\(fileName) ends \(size - patterns.count) bytes before its last pattern (\(rows) x \(columns) patterns of "
                 + "\(patternColumns) x \(patternRows) px from the settings); the missing pixels read 0."
             patterns.append(contentsOf: [UInt8](repeating: 0, count: size - patterns.count))
-        } else if data.count > size {
-            note = "\(fileName) is \(data.count - size) bytes longer than its \(rows) x \(columns) patterns of "
+        } else if fileBytes > size {
+            note = "\(fileName) is \(fileBytes - size) bytes longer than its \(rows) x \(columns) patterns of "
                 + "\(patternColumns) x \(patternRows) px from the settings; the rest is not read."
         }
         return NORDIFScan(settings: settings, rows: rows, columns: columns, patternRows: patternRows, patternColumns: patternColumns,

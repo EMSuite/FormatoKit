@@ -32,6 +32,13 @@ nonisolated struct BloscChunk {
         guard isStored ? bytes.count - 16 >= size : (bytes.count - 16) / 4 >= blocks else { return nil }
     }
 
+    /// Whether the first 16 bytes of a chunk belong to one of `length` bytes that decodes to `size`. Blosc stores what it can't compress
+    /// with 16 bytes more; a file far longer than that is no chunk, and is not read to find out.
+    static func isPlausible(_ head: FormatoBlock, length: Int, size: Int) -> Bool {
+        head.count == 16 && head.littleEndian(UInt32.self, at: 12) == length && head.littleEndian(UInt32.self, at: 4) == size
+            && length <= 2 * size + 4096
+    }
+
     private var isStored: Bool { flags & 0x02 != 0 }
     var blocks: Int { size == 0 ? 0 : (size - 1) / blockSize + 1 }
 

@@ -36,10 +36,6 @@ nonisolated enum TIFFCompression {
         }
     }
 
-    /// The most bytes of decoded rows one read holds: half of physical memory. Zeros compress a thousandfold, so a small file can claim,
-    /// and hold, more than the machine has.
-    private static var mostBytes: Int { Int(clamping: ProcessInfo.processInfo.physicalMemory / 2) }
-
     /// The most bytes past its rows that a last strip is followed for.
     private static let mostPadding = 64 << 20
 
@@ -66,10 +62,11 @@ nonisolated enum TIFFCompression {
     /// The page's pixels as little-endian bytes, `rows` rows of `rowBytes`: each strip decoded and cut to its rows, the
     /// predictor undone. `strip(i)` returns strip `i`'s stored bytes. With `only`, just the strips that hold those rows are
     /// read and decoded, and the bytes start at the first row of the first of them (`only.lowerBound` rounded down to a
-    /// strip). With `tileWidth` the blocks are tiles of that many columns and `rowsPerStrip` rows, numbered along each row of tiles.
+    /// strip). `memoryLimit` is the most bytes of decoded rows held: zeros compress a thousandfold, so a small file can claim, and
+    /// hold, more than the device has. With `tileWidth` the blocks are tiles of that many columns and `rowsPerStrip` rows, numbered along each row of tiles.
     static func decodePage(compression: Int, predictor: Int, rows: Int, rowsPerStrip: Int, width: Int, samples: Int,
                            bytesPerSample: Int, bigEndian: Bool, strips: Int, tileWidth: Int? = nil, only: Range<Int>? = nil,
-                           strip: (Int) throws -> Data) throws -> Data {
+                           memoryLimit: Int, strip: (Int) throws -> Data) throws -> Data {
         let rowBytes = width * samples * bytesPerSample
         let stripCount = (rows + rowsPerStrip - 1) / rowsPerStrip
         let across = tileWidth.map { (width + $0 - 1) / $0 } ?? 1
@@ -79,14 +76,14 @@ nonisolated enum TIFFCompression {
         let stripRange = (wanted.lowerBound / rowsPerStrip) ..< ((wanted.upperBound - 1) / rowsPerStrip + 1)
         let firstRow = stripRange.lowerBound * rowsPerStrip
         let pageBytes = (min(rows, stripRange.upperBound * rowsPerStrip) - firstRow) * rowBytes
-        guard pageBytes <= mostBytes else { throw Failure(reason: "its pixels take \(pageBytes) bytes, more than half of this device's memory") }
+        guard pageBytes <= memoryLimit else { throw Failure(reason: "its pixels take \(pageBytes) bytes, more than the available memory") }
 
         /// One strip or tile of `blockRows` rows of `blockWidth` pixels.
         func block(_ index: Int, rows blockRows: Int, width blockWidth: Int) throws -> Data {
             let (need, overflow) = (blockWidth * samples * bytesPerSample).multipliedReportingOverflow(by: blockRows)
             let stored = try strip(index)
             // Before anything of the claimed size is allocated.
-            guard !overflow, need <= mostBytes, need / expansion(compression) <= stored.count else {
+            guard !overflow, need <= memoryLimit, need / expansion(compression) <= stored.count else {
                 throw Failure(reason: "a \(tileWidth == nil ? "strip" : "tile") of its \(name(compression)) pixels holds \(stored.count) bytes, too few for its rows")
             }
             var decoded: Data

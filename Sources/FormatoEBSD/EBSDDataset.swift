@@ -288,10 +288,11 @@ public nonisolated final class EBSDPatternReader: @unchecked Sendable {
         case read
     }
 
-    /// Mapped on a local volume; read on any other, or when the volume does not say (as `DM4Reader.readingOptions` maps on local
-    /// volumes only, for the same fault).
+    /// Mapped on a Mac's local volume; read on any other, or when the volume does not say (as `DM4Reader.readingOptions` maps on local
+    /// volumes only, for the same fault), and always on an iPad, where an app has too few addresses to map a large file
+    /// (`FormatoFileStorage.standard`).
     public static func recordStrategy(volumeIsLocal: Bool?) -> RecordStrategy {
-        volumeIsLocal == true ? .mapped : .read
+        volumeIsLocal == true && FormatoFileStorage.standard == .mapped ? .mapped : .read
     }
 
     private enum Store {
