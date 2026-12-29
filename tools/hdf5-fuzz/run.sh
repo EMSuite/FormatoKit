@@ -52,9 +52,10 @@ clang -g -O1 -fsanitize=address,fuzzer-no-link "$here/closes.c" -I"$work/checked
   -lsz -laec -lz -lm -ldl -lpthread -o "$work/closes"
 ASAN_OPTIONS=detect_leaks=0 "$work/closes" 2> "$work/closes.log" || { tail -40 "$work/closes.log" >&2; exit 1; }
 
+# most_data_*.h5 are whole, and state 8 million chunks of one pixel: no reader of the kit reads them, and the library needs 20 s for them.
 while IFS= read -r file; do
   if [ "$(head -c 8 "$file" | od -An -tx1 | tr -d ' \n')" = 894844460d0a1a0a ]; then cp "$file" "$work/corpus/$(sha256sum "$file" | cut -c1-16)"; fi
-done < <(find "$root/Tests" -type f -size -400k)
+done < <(find "$root/Tests" -type f -size -400k ! -name 'most_data_*')
 python3 "$here/small-files.py" "$work/small"
 cp "$work"/small/*.h5 "$work/corpus/"
 echo "$(ls "$work/corpus" | wc -l) files to start from"

@@ -102,6 +102,10 @@ public nonisolated enum Peek {
     /// The largest `maxPixels` honoured (a frame is at most this many pixels on a side).
     public static let maximumSide = 2048
 
+    /// A picture of a Zeiss SEM or of another maker whose metadata the kit does not read is shown too, with its pixel size where the
+    /// kit reads it (FormatoKit#234).
+    private static let vendorAxes = TIFFReadOptions(vendorBranches: .readWithVendorAxes)
+
     // MARK: Thumbnail
 
     /// One frame of `url`, at most `maxPixels` on its longer side. Reads one row at a time; never the whole dataset.
@@ -121,7 +125,7 @@ public nonisolated enum Peek {
             }
             return try frame(of: try images.signal(entry).array, limit: limit, kind: .image, source: "Data/Image/\(entry.id)")
         case .tiff:
-            let tiff = try TIFFSignals(path: path)
+            let tiff = try TIFFSignals(path: path, options: vendorAxes)
             guard let n = tiff.series.firstIndex(where: { $0.axes.hasSuffix("YX") }) else {
                 throw PeekError.unsupported("This TIFF holds no greyscale image series.")
             }
@@ -157,6 +161,8 @@ public nonisolated enum Peek {
             return try frame(of: found.signal.array, limit: limit, kind: tiaKind(found.signal), source: source)
         case .empad, .merlinMIB, .arina, .blockfile, .tvips:
             throw PeekError.unsupported("\(url.lastPathComponent) is a 4D scan; Peek does not preview those yet (EMPAD, MIB, ARINA, blockfile, TVIPS).")
+        case .npy:
+            throw PeekError.unsupported("\(url.lastPathComponent) is a NumPy array file; Peek does not preview those yet (FormatoNPY reads them).")
         case .brukerEDS, .edaxEDS, .jeolEDS:
             throw PeekError.unsupported("\(url.lastPathComponent) is a SEM-EDS file; Peek does not preview those yet (FormatoEDS reads them).")
         case .unknown:
@@ -188,7 +194,7 @@ public nonisolated enum Peek {
             if s.detector == nil, !entry.detectorName.isEmpty { s.detector = entry.detectorName }
             return s
         case .tiff:
-            let tiff = try TIFFSignals(path: path)
+            let tiff = try TIFFSignals(path: path, options: vendorAxes)
             guard let n = tiff.series.firstIndex(where: { $0.axes.hasSuffix("YX") }) else {
                 throw PeekError.unsupported("This TIFF holds no greyscale image series.")
             }
@@ -266,6 +272,8 @@ public nonisolated enum Peek {
             return s
         case .empad, .merlinMIB, .arina, .blockfile, .tvips:
             throw PeekError.unsupported("\(url.lastPathComponent) is a 4D scan; Peek does not preview those yet (EMPAD, MIB, ARINA, blockfile, TVIPS).")
+        case .npy:
+            throw PeekError.unsupported("\(url.lastPathComponent) is a NumPy array file; Peek does not preview those yet (FormatoNPY reads them).")
         case .brukerEDS, .edaxEDS, .jeolEDS:
             throw PeekError.unsupported("\(url.lastPathComponent) is a SEM-EDS file; Peek does not preview those yet (FormatoEDS reads them).")
         case .unknown:

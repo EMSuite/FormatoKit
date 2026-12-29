@@ -1,0 +1,129 @@
+{
+    "metadata": {
+        ".zattrs": {
+            "file_format": "ZSpy",
+            "file_format_version": "3.3"
+        },
+        ".zgroup": {
+            "zarr_format": 2
+        },
+        "Experiments/.zgroup": {
+            "zarr_format": 2
+        },
+        "Experiments/scan/.zattrs": {
+            "package": "",
+            "package_version": ""
+        },
+        "Experiments/scan/.zgroup": {
+            "zarr_format": 2
+        },
+        "Experiments/scan/attributes/.zattrs": {
+            "_lazy": false,
+            "ragged": false
+        },
+        "Experiments/scan/attributes/.zgroup": {
+            "zarr_format": 2
+        },
+        "Experiments/scan/axis-0/.zattrs": {
+            "_type": "UniformDataAxis",
+            "is_binned": false,
+            "name": "y",
+            "navigate": true,
+            "offset": -0.0,
+            "scale": 0.1,
+            "size": 3,
+            "units": "nm"
+        },
+        "Experiments/scan/axis-0/.zgroup": {
+            "zarr_format": 2
+        },
+        "Experiments/scan/axis-1/.zattrs": {
+            "_type": "UniformDataAxis",
+            "is_binned": false,
+            "name": "x",
+            "navigate": true,
+            "offset": -0.3,
+            "scale": 0.2,
+            "size": 4,
+            "units": "nm"
+        },
+        "Experiments/scan/axis-1/.zgroup": {
+            "zarr_format": 2
+        },
+        "Experiments/scan/axis-2/.zattrs": {
+            "_type": "UniformDataAxis",
+            "is_binned": false,
+            "name": "_None_",
+            "navigate": false,
+            "offset": 0.0,
+            "scale": 0.3333333333333333,
+            "size": 16,
+            "units": "_None_"
+        },
+        "Experiments/scan/axis-2/.zgroup": {
+            "zarr_format": 2
+        },
+        "Experiments/scan/axis-3/.zattrs": {
+            "_type": "UniformDataAxis",
+            "is_binned": false,
+            "name": "_None_",
+            "navigate": false,
+            "offset": 0.0,
+            "scale": 0.3333333333333333,
+            "size": 16,
+            "units": "_None_"
+        },
+        "Experiments/scan/axis-3/.zgroup": {
+            "zarr_format": 2
+        },
+        "Experiments/scan/data/.zarray": {
+            "chunks": [
+                2,
+                2,
+                16,
+                16
+            ],
+            "compressor": {
+                "blocksize": 0,
+                "clevel": 1,
+                "cname": "zstd",
+                "id": "blosc",
+                "shuffle": 1
+            },
+            "dimension_separator": "/",
+            "dtype": "<u2",
+            "fill_value": 7,
+            "filters": null,
+            "order": "C",
+            "shape": [
+                3,
+                4,
+                16,
+                16
+            ],
+            "zarr_format": 2
+        },
+        "Experiments/scan/learning_results/.zgroup": {
+            "zarr_format": 2
+        },
+        "Experiments/scan/metadata/.zgroup": {
+            "zarr_format": 2
+        },
+        "Experiments/scan/metadata/General/.zattrs": {
+            "title": "scan"
+        },
+        "Experiments/scan/metadata/General/.zgroup": {
+            "zarr_format": 2
+        },
+        "Experiments/scan/metadata/Signal/.zattrs": {
+            "signal_type": "electron_diffraction"
+        },
+        "Experiments/scan/metadata/Signal/.zgroup": {
+            "zarr_format": 2
+        },
+        "Experiments/scan/original_metadata/.zgroup": {
+            "zarr_format": 2
+        }
+    },
+    "zarr_consolidated_format": 1
+}

@@ -104,6 +104,39 @@ private func temporary(_ name: String, _ data: Data) throws -> URL {
         #expect(s.pixelSize == signal.axes.last?.scale && s.pixelUnit == signal.axes.last?.units)
     }
 
+    /// A picture with the tags of a Zeiss SEM (34118) is shown with its pixel size, not refused (FormatoKit#234).
+    @Test func aZeissPictureIsShownWithItsPixelSize() throws {
+        // 4 columns, 3 rows, 8 bits; the fourth value of the tag is the pixel size in metres of a picture 1024 pixels wide.
+        let text = [UInt8]("0\r\n0\r\n0\r\n2.5e-006\r\nAP_MAG\r\nMag = 1.00 K X\r\n\0".utf8)
+        let pixels: [UInt8] = [0, 1, 2, 3, 10, 11, 12, 13, 20, 21, 22, 23]
+        let tags: [(code: Int, type: Int, count: Int, value: Int)] = [
+            (256, 3, 1, 4), (257, 3, 1, 3), (258, 3, 1, 8), (259, 3, 1, 1), (262, 3, 1, 1), (273, 4, 1, 8), (277, 3, 1, 1),
+            (279, 4, 1, 12), (34118, 2, text.count, 20)]
+        var file = Data([0x49, 0x49, 42, 0])
+        func add(_ v: Int, bytes n: Int) { for k in 0..<n { file.append(UInt8((v >> (8 * k)) & 0xFF)) } }
+        add(20 + text.count + text.count % 2, bytes: 4)
+        file.append(contentsOf: pixels)
+        file.append(contentsOf: text)
+        if text.count % 2 == 1 { file.append(0) }
+        add(tags.count, bytes: 2)
+        for t in tags {
+            add(t.code, bytes: 2)
+            add(t.type, bytes: 2)
+            add(t.count, bytes: 4)
+            add(t.value, bytes: 4)
+        }
+        add(0, bytes: 4)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("zeiss-\(UUID().uuidString).tif")
+        try file.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let frame = try Peek.thumbnailFrame(url: url, maxPixels: 64)
+        #expect(frame.width == 4 && frame.height == 3 && frame.pixels == pixels.map(Float.init))
+        let s = try Peek.summary(url: url)
+        #expect(s.format == "TIFF" && s.width == 4 && s.height == 3)
+        #expect(s.pixelSize == 2.5e-006 * 1024 / 4 && s.pixelUnit == "m")
+    }
+
     @Test func digitalMicrographPicksAnImageAndNamesItsFields() throws {
         let url = fixture("FormatoDMTests/Fixtures/eels-planted.dm4")
         let dm = try DMFile(path: url.path)
@@ -249,6 +282,10 @@ private func temporary(_ name: String, _ data: Data) throws -> URL {
         // exspy's example: one spectrum, its microscope.
         let tm002 = try Peek.summary(url: fixture(folder + "EDS_SEM_TM002.hspy"))
         #expect(tm002.width == 1024 && tm002.height == 1 && tm002.instrument == "Nvision40 Carl Zeiss" && tm002.highTensionKV == 10)
+        // The same layout in a Zarr store.
+        let store = fixture("FormatoHSPYTests/Fixtures/zspy/scan.zspy")
+        try check(try Peek.thumbnailFrame(url: store, maxPixels: 64), against: HSPYReader.read(url: store).array, maxPixels: 64, kind: .diffractionPattern)
+        #expect(try Peek.summary(url: store).scanWidth == 4)
         // Several experiments: the previewed one is named; a file of refusals throws the first refusal.
         #expect(try Peek.summary(url: fixture(folder + "more-types.hspy")).notes == ["3 signals in the file; \"type int64\" is previewed"])
         #expect(throws: HSPYError.complexData(experiment: "complex")) {

@@ -407,21 +407,6 @@ nonisolated extension AcquisitionMetadata {
 
     // MARK: - Dates (rule e)
 
-    /// "YYYY-MM-DDTHH:MM:SS[.fff]" (a space may stand for the T) → "YYYY-MM-DD HH:MM:SS"; nil for anything else,
-    /// a zone designator and an impossible date included.
-    private static func isoLocal(_ s: String?) -> String? {
-        guard let s, let split = s.firstIndex(where: { $0 == "T" || $0 == " " }) else { return nil }
-        let ymd = s[..<split].split(separator: "-", omittingEmptySubsequences: false)
-        let rest = s[s.index(after: split)...].split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
-        let hms = (rest.first ?? "").split(separator: ":", omittingEmptySubsequences: false)
-        guard ymd.count == 3, hms.count == 3, rest.count == 1 || digits(rest[1], length: 1...9) != nil,
-              let year = digits(ymd[0], length: 4...4), let month = digits(ymd[1], length: 2...2),
-              let day = digits(ymd[2], length: 2...2), let hour = digits(hms[0], length: 2...2),
-              let minute = digits(hms[1], length: 2...2), let second = digits(hms[2], length: 2...2)
-        else { return nil }
-        return stamp(year: year, month: month, day: day, hour: hour, minute: minute, second: second)
-    }
-
     /// FEI [User] Date + Time → the shown stamp. The registered date is month first, as the FEI INI is by format; a
     /// first field above 12 can only be a day, as dateutil reads it. The time is 12-hour with AM or PM (12 AM is hour 0,
     /// 12 PM hour 12) or, without a suffix, a 24-hour clock.
@@ -448,26 +433,6 @@ nonisolated extension AcquisitionMetadata {
             hour = hour % 12 + (afternoon ? 12 : 0)
         }
         return stamp(year: year, month: month, day: day, hour: hour, minute: minute, second: seconds)
-    }
-
-    /// `YYYY-MM-DD HH:MM:SS`, or nil for a date or a time that does not exist.
-    private static func stamp(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int) -> String? {
-        guard (1...9999).contains(year), (1...12).contains(month), (0...23).contains(hour),
-              (0...59).contains(minute), (0...59).contains(second) else { return nil }
-        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
-        let monthLength = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
-        guard (1...monthLength).contains(day) else { return nil }
-        func pad(_ v: Int, _ width: Int) -> String {
-            let s = String(v)
-            return String(repeating: "0", count: max(0, width - s.count)) + s
-        }
-        return "\(pad(year, 4))-\(pad(month, 2))-\(pad(day, 2)) \(pad(hour, 2)):\(pad(minute, 2)):\(pad(second, 2))"
-    }
-
-    /// An unsigned decimal of exactly the given digit count, or nil ("+5", " 5", "٣" and "5Z" are not digits).
-    private static func digits(_ s: Substring, length: ClosedRange<Int>) -> Int? {
-        guard length.contains(s.utf8.count), s.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) else { return nil }
-        return Int(s)
     }
 
     /// The notes of one reading, in a fixed order, joined with "; "; nil when none.

@@ -18,7 +18,9 @@ print(signal.data.shape, signal.axes.map(\.units))
 
 ``MRCAppImage`` is the named option beside it: one MRC2014 image read as Float32 pixels with an Angstrom calibration, the
 way the first consuming app reads it. `AcquisitionMetadata.mrc(path:convention:)` gives the acquisition facts of RosettaSciIO's
-128-byte FEI sections or of the FEI1/FEI2 extended-header record. The article <doc:Scope> says what is pinned.
+128-byte FEI sections or of the FEI1/FEI2 extended-header record.
+
+``DEMovieReader`` reads a 4D-STEM movie of a Direct Electron camera with the scan its `_info.txt` states. The article <doc:Scope> says what is pinned.
 
 ## Topics
 
@@ -27,6 +29,11 @@ way the first consuming app reads it. `AcquisitionMetadata.mrc(path:convention:)
 - ``MRCReader``
 - ``MRCAppImage``
 - ``MRCError``
+
+### Direct Electron's 4D-STEM movies
+
+- ``DEMovieReader``
+- ``DEMovieError``
 
 ### Scope
 

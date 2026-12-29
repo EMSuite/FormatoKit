@@ -64,6 +64,9 @@ names it. A regenerated fixture that changes is its own commit, with the reason 
 | `arina` | `make_fixtures.py` | planted DECTRIS ARINA scans (master and data files, bitshuffle+LZ4) and RosettaSciIO 0.16.0's reading of each (`truth.json`; `pip install rosettasciio==0.16.0 h5py hdf5plugin`) |
 | `blockfile` | `make_fixtures.py` | planted NanoMEGAS blockfiles and RosettaSciIO 0.16.0's reading of each (`truth.json`; `pip install rosettasciio==0.16.0`) |
 | `tvips` | `make_fixtures.py` | planted TVIPS streams and RosettaSciIO 0.16.0's reading of each (`truth.json`; `pip install rosettasciio==0.16.0`) |
+| `de-movie` | `make_fixtures.py` | planted Direct Electron movies and RosettaSciIO 0.16.0's reading of each, and of its two public ones (`truth.json`; `pip install rosettasciio==0.16.0`) |
+| `npy` | `make_fixtures.py` | planted NumPy files and NumPy 2.5.5's reading of each (`truth.json`; `pip install numpy==2.5.5 rosettasciio==0.16.0`) |
+| `zspy` | `make_fixtures.py` | planted .zspy stores and RosettaSciIO 0.16.0's reading of each (`truth.json`), Zstandard frames of the reference library (`frames.bin`; `pip install rosettasciio[zspy]==0.16.0 zarr==2.18.7 numcodecs==0.15.2 zstandard==0.26.0 numpy==2.5.5`) |
 | `hdf5-lz4` | `generate.py` | datasets compressed with DECTRIS' bitshuffle+LZ4 and LZ4 filters by hdf5plugin, and h5py's reading (`pins.json`; `pip install h5py hdf5plugin`) |
 | `ripple` | `make_fixtures.py` | the planted Ripple `.rpl`/`.raw` pairs and RosettaSciIO 0.16.0's reading of each (`ripple-truth.json`; `pip install rosettasciio==0.16.0`) |
 | `tia` | `pins.py`, `emi-pins.py` | RosettaSciIO's reading of its public TIA .ser test files (`pins.py` copies them and the .emi files; `RSCIIO_CLONE` names another clone); HyperSpy 2.5.0 loading the .emi files (`emi-pins.py`, run with `References/hspy-venv`) |
@@ -101,6 +104,7 @@ regenerated: `tools/step-1` is `dm-velox-pins` (and `units` for `pint_factors.py
 ```sh
 tools/test.sh                   # the gate: swift test -c release, warning-checked
 tools/consumer-check/run.sh     # separate packages that compile and run against the public API only
+tools/ipad-build.sh             # every library for the iPad Simulator (built, not run; needs Xcode's iOS platform)
 tools/build-docs.sh             # the DocC site
 tools/xcframework/build-hdf5.sh # Frameworks/FormatoLibHDF5.xcframework, the patched libhdf5 for Mac, iPad and Simulator (from source; needs CMake)
 tools/xcframework/build.sh      # the two compression libraries the Mac's libhdf5 loads (from the vendored dylibs)

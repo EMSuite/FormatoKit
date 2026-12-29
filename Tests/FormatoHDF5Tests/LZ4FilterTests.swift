@@ -100,6 +100,9 @@ struct LZ4FilterTests {
                 #expect(throws: HDF5FileError.self, "\(name) \(start)") { try whole.readDataset(name, start: start, count: [1, 8, 8]) }
                 #expect(throws: HDF5FileError.self, "\(name) \(start)") { try stack.read(start: start, count: [1, 8, 8]) }
             }
+            // Refused again after it was refused, also when a good chunk was read between.
+            #expect(try stack.read(start: [2, 0, 0], count: [2, 16, 16]).doubles() == last, "\(name)")
+            #expect(throws: HDF5FileError.self, "\(name)") { try stack.read(start: [0, 0, 0], count: [1, 8, 8]) }
             #expect(try whole.readDataset(name, start: [2, 0, 0], count: [2, 16, 16]).doubles() == last, "\(name)")
             #expect(try stack.read(start: [2, 0, 0], count: [2, 16, 16]).doubles() == last, "\(name)")
         }
@@ -111,6 +114,38 @@ struct LZ4FilterTests {
             #expect(throws: HDF5FileError.self) { try HDF5Reader(url: file).readDataset("/bare", start: start, count: [2, 8, 8]) }
         }
         #expect(try bare.read(start: [2, 0, 0], count: [2, 16, 16]).doubles() == last)
+    }
+
+    /// Every chunk is looked at once, however small reads go back and forth between two (a look costs as much as decoding it again).
+    @Test func testChunksFoundRightAreRemembered() throws {
+        let stack = try HDF5SlabReader(url: Self.file, path: "/shuffled_u16"), whole = try stack.read(start: [0, 0, 0], count: [1, 61, 67]).bytes
+        #expect(stack.checkedChunks == 1)
+        for _ in 0 ..< 3 {
+            _ = try stack.read(start: [2, 0, 0], count: [1, 4, 4])
+            #expect(stack.checkedChunks == 2)
+            #expect(try stack.read(start: [0, 0, 0], count: [1, 61, 67]).bytes == whole)
+        }
+        #expect(stack.checkedChunks == 2)
+        // A chunk stored in the wrong size is looked at each time.
+        let bare = try HDF5SlabReader(url: Self.folder.appendingPathComponent("short.h5"), path: "/bare")
+        _ = try? bare.read(start: [0, 0, 0], count: [1, 8, 8])
+        #expect(bare.checkedChunks == 0)
+    }
+
+    /// Chunks of 5 MiB, of which HDF5's own 8 MiB hold one: small reads that go around three of them decode each once.
+    @Test func testLargeChunksAreKeptDecoded() throws {
+        let stack = try HDF5SlabReader(url: Self.folder.appendingPathComponent("large.h5"), path: "/shuffled")
+        #expect(stack.shape == [120, 256, 256])
+        for round in 0 ..< 5 {
+            for frame in [round, 40 + round, 119 - round] {
+                let corner = try stack.read(start: [frame, 3, 4], count: [1, 1, 3])
+                #expect(corner.doubles() == [0, Double(frame + 1), 0])
+            }
+        }
+        #expect(stack.decodedChunks == 3)
+        // A consumer with many files open leaves HDF5 its own room.
+        let small = try HDF5SlabReader(url: Self.folder.appendingPathComponent("large.h5"), path: "/shuffled", keepsChunks: false)
+        #expect(try small.read(start: [0, 3, 5], count: [2, 1, 1]).doubles() == [1, 2])
     }
 
     static func block(_ bytes: [UInt8], capacity: Int) -> [UInt8]? {

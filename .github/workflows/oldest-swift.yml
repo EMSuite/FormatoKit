@@ -1,0 +1,36 @@
+# The package and its tests built with the oldest Swift the manifest allows (tools 6.2: macos-15 with Xcode 26.0). CI builds with
+# Swift 6.3 only, so a line the older compiler reads differently reached a release (#207). SpectroKit's own job covers only the
+# products it uses. Never the gate. GitHub starts the nightly run on `main` only, and only once this file is there; on any other branch the job
+# is part of a CI run started by hand (ci.yml calls it), as the evening runs on `integration` are.
+name: Oldest Swift
+
+on:
+  schedule:
+    - cron: "11 3 * * *"
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths: [".github/workflows/oldest-swift.yml", "Package.swift"]
+
+concurrency:
+  group: oldest-swift-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build with Swift 6.2
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.0.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: |
+          swift --version
+          swift --version | grep -E "Swift version 6\.2(\.|\s)" || { echo "Swift 6.2 expected: raise this job with the manifest's tools version"; exit 1; }
+      - name: Build the package and its tests (debug)
+        run: swift build --build-system native --build-tests

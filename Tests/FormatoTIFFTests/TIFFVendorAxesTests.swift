@@ -1,7 +1,7 @@
 //
 //  TIFFVendorAxesTests.swift
 //  `TIFFVendorBranches.readWithVendorAxes`: the pixel size RosettaSciIO 049e7d70 reads for Zeiss SEM, TVIPS and JEOL
-//  SightX TIFFs. RosettaSciIO's public test files (unpacked by tools/test.sh, skipped when absent) are compared with the
+//  SightX TIFFs (a TVIPS v2 record's two sizes as since 0.16.0). RosettaSciIO's public test files (unpacked by tools/test.sh, skipped when absent) are compared with the
 //  axes pinned in tiff-pins.json, bit for bit; planted files built byte by byte here cover each branch where the public
 //  files are absent.
 //

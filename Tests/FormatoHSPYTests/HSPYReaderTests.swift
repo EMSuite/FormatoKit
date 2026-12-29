@@ -115,6 +115,33 @@ enum HSPYReaderPin {
 
     /// The case's name, as the generator writes it ("complexData").
     static func caseName(_ error: HSPYError) -> String { String(String(describing: error).prefix { $0 != "(" }) }
+
+    /// The kit reads every experiment of the file at `url` as RosettaSciIO does.
+    static func expect(_ url: URL, _ entry: HSPYTruthFile) throws {
+        let file = entry.file
+        let wanted = try #require(entry.experiments)
+        let listed = try HSPYReader.experiments(url: url)
+        #expect(listed.map(\.name) == wanted.map(\.name), "\(file): the experiments, in the file's order")
+        for (want, got) in zip(wanted, listed) {
+            let at = "\(file) \(want.name)"
+            let type = try #require(HSPYGolden.dataType(want.dtype))
+            let axes = want.axes.map(\.axis)
+            #expect(got.refusal == nil && got.dataType == type && got.shape == want.shape, "\(at): \(got)")
+            #expect(got.title == want.title && got.signalType == want.signalType, "\(at)")
+            #expect(got.kind == HSPYSignalKind(signalType: want.signalType), "\(at)")
+            #expect(sameAxes(got.axes, axes), "\(at): axes \(got.axes)")
+
+            let signal = try HSPYReader.readStored(url: url, experiment: want.name)
+            #expect(signal.title == want.title && signal.signalType == want.signalType, "\(at)")
+            #expect(signal.data.dataType == type && signal.data.shape == want.shape, "\(at)")
+            #expect(HSPYGolden.sha256(signal.data.bytes) == want.dataSHA256, "\(at): the data")
+            #expect(sameAxes(signal.axes, axes), "\(at): axes \(signal.axes)")
+            #expect(signal.metadata.keys == want.metadata.map(\.key), "\(at): the metadata keys \(signal.metadata.keys)")
+            for (found, expected) in zip(signal.metadata.entries, want.metadata) where found.key == expected.key {
+                #expect(same(found.value, expected.value), "\(at): \(found.key) = \(found.value), RosettaSciIO \(expected.value)")
+            }
+        }
+    }
 }
 
 @Suite(.serialized) struct HSPYReaderTests {
@@ -150,28 +177,7 @@ enum HSPYReaderPin {
         let entry = try HSPYReaderPin.file(file)
         let url = HSPYReaderPin.folder.appendingPathComponent(file)
         #expect(HSPYGolden.sha256(try Data(contentsOf: url)) == entry.sha256, "\(file): the committed fixture")
-        let wanted = try #require(entry.experiments)
-        let listed = try HSPYReader.experiments(url: url)
-        #expect(listed.map(\.name) == wanted.map(\.name), "\(file): the experiments, in the file's order")
-        for (want, got) in zip(wanted, listed) {
-            let at = "\(file) \(want.name)"
-            let type = try #require(HSPYGolden.dataType(want.dtype))
-            let axes = want.axes.map(\.axis)
-            #expect(got.refusal == nil && got.dataType == type && got.shape == want.shape, "\(at): \(got)")
-            #expect(got.title == want.title && got.signalType == want.signalType, "\(at)")
-            #expect(got.kind == HSPYSignalKind(signalType: want.signalType), "\(at)")
-            #expect(HSPYReaderPin.sameAxes(got.axes, axes), "\(at): axes \(got.axes)")
-
-            let signal = try HSPYReader.readStored(url: url, experiment: want.name)
-            #expect(signal.title == want.title && signal.signalType == want.signalType, "\(at)")
-            #expect(signal.data.dataType == type && signal.data.shape == want.shape, "\(at)")
-            #expect(HSPYGolden.sha256(signal.data.bytes) == want.dataSHA256, "\(at): the data")
-            #expect(HSPYReaderPin.sameAxes(signal.axes, axes), "\(at): axes \(signal.axes)")
-            #expect(signal.metadata.keys == want.metadata.map(\.key), "\(at): the metadata keys \(signal.metadata.keys)")
-            for (found, expected) in zip(signal.metadata.entries, want.metadata) where found.key == expected.key {
-                #expect(HSPYReaderPin.same(found.value, expected.value), "\(at): \(found.key) = \(found.value), RosettaSciIO \(expected.value)")
-            }
-        }
+        try HSPYReaderPin.expect(url, entry)
     }
 
     @Test func exspysExampleReads() throws {

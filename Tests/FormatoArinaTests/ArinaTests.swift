@@ -81,6 +81,8 @@ struct ArinaTests {
         let series = try ArinaReader(path: Self.master("series"))
         #expect(series.signal.array.shape == [3, 3, 16, 16])
         #expect(series.scanSource == .assumedSquare)
+        // Nor of more patterns than the triggers account for.
+        #expect(try ArinaReader(path: Self.master("beyond")).scanSource == .assumedSquare)
     }
 
     /// A scan stopped after 9 of its 4 x 6 positions keeps the shape the detector stored, never the square its patterns happen to
@@ -97,15 +99,18 @@ struct ArinaTests {
             #expect(try reader.signal.array.read(start: start, count: count) == whole.slab(start: start, count: count), "\(start)")
         }
         #expect(try ArinaReader(path: Self.master("partial"), scanShape: (4, 6)).signal.load().data == whole, "reopened with its saved shape")
-        // The same with the shape in the triggers alone: nine patterns would also make a square.
+        // The same with the line in the triggers alone, of which a million were planned: nine patterns would also make a square.
         let halted = try ArinaReader(path: Self.master("halted"))
         #expect(halted.scanSource == .triggers)
         #expect(halted.storedPatterns == 9)
-        #expect(try halted.signal.load().data == whole)
+        #expect(try halted.signal.load().data == whole.slab(start: [0, 0, 0, 0], count: [2, 6, 16, 16]))
         #expect(try ArinaReader(path: Self.master("halted"), scanShape: (3, 4)).signal.array.shape == [3, 4, 16, 16], "the triggers bind nobody")
         // A larger shape than the detector's is not this scan, stopped or not.
-        #expect(throws: ArinaError.scanMismatch(rows: 5, columns: 5, patterns: 9)) { try ArinaReader(path: Self.master("partial"), scanShape: (5, 5)) }
-        #expect(throws: ArinaError.scanMismatch(rows: 6, columns: 6, patterns: 12)) { try ArinaReader(path: Self.master("wide"), scanShape: (6, 6)) }
+        #expect(throws: ArinaError.otherScan(rows: 5, columns: 5, detectorRows: 4, detectorColumns: 6)) {
+            try ArinaReader(path: Self.master("partial"), scanShape: (5, 5))
+        }
+        let other = #expect(throws: ArinaError.self) { try ArinaReader(path: Self.master("wide"), scanShape: (6, 6)) }
+        #expect(other?.localizedDescription == "The detector recorded a scan of 3 by 4 positions, not of 6 by 6.")
         #expect(try ArinaReader(path: Self.master("partial"), scanShape: (3, 3)).signal.load().data.bytes == nine)
         #expect(throws: ArinaError.scanMismatch(rows: 2, columns: 2, patterns: 5)) { try ArinaReader(path: Self.master("crowded")) }
         #expect(try ArinaReader(path: Self.master("crowded"), scanShape: (5, 1)).signal.array.shape == [5, 1, 8, 8])
@@ -125,6 +130,47 @@ struct ArinaTests {
         #expect(ArinaReader.isMaster(path: Self.master("wide", in: alone)), "without its data files too")
         #expect(throws: ArinaError.missingDataFiles(["wide_data_000002.h5"])) { try ArinaReader(path: Self.master("wide", in: alone)) }
         #expect(throws: ArinaError.notAMaster("square.h5")) { try ArinaReader(path: Self.folder.appendingPathComponent("square.h5").path) }
+    }
+
+    /// The last files of a stopped scan may never have been written: it opens when that is asked for, and names them.
+    @Test func testAScanWithoutItsLastFilesOpensWhenAsked() throws {
+        try Self.withCopies(["wide_master.h5", "wide_data_000001.h5"]) { folder in
+            let path = Self.master("wide", in: folder)
+            let reader = try ArinaReader(path: path, opensWithoutLastFiles: true), whole = try ArinaReader(path: Self.master("wide"))
+            #expect(reader.missingFiles == ["wide_data_000002.h5"])
+            #expect(reader.scanSource == .detector)
+            #expect(reader.signal.array.shape == [3, 4, 24, 40])
+            #expect(reader.storedPatterns == 7)
+            let bytes = try reader.signal.load().data.bytes, there = 7 * 24 * 40 * 2
+            #expect(try bytes.prefix(there) == whole.signal.load().data.bytes.prefix(there))
+            #expect(bytes.dropFirst(there).allSatisfy { $0 == 0 })
+            #expect(try ArinaReader(path: path, scanShape: (3, 4), opensWithoutLastFiles: true).missingFiles.count == 1)
+        }
+        #expect(try ArinaReader(path: Self.master("wide"), opensWithoutLastFiles: true).missingFiles.isEmpty)
+        // The first file missing, or all of them.
+        try Self.withCopies(["wide_master.h5", "wide_data_000002.h5"]) { folder in
+            #expect(throws: ArinaError.missingDataFiles(["wide_data_000001.h5"])) {
+                try ArinaReader(path: Self.master("wide", in: folder), opensWithoutLastFiles: true)
+            }
+            try FileManager.default.removeItem(at: folder.appendingPathComponent("wide_data_000002.h5"))
+            #expect(throws: ArinaError.missingDataFiles(["wide_data_000001.h5", "wide_data_000002.h5"])) {
+                try ArinaReader(path: Self.master("wide", in: folder), opensWithoutLastFiles: true)
+            }
+        }
+        // One missing between two that are there: which patterns it held is not known.
+        try Self.withCopies(["many_master.h5", "wide_data_000001.h5"]) { folder in
+            let data = folder.appendingPathComponent("wide_data_000001.h5")
+            for n in [1, 3] { try FileManager.default.copyItem(at: data, to: folder.appendingPathComponent("many_data_00000\(n).h5")) }
+            let missing = [2] + Array(4 ... 40)
+            #expect(throws: ArinaError.missingDataFiles(missing.map { "many_data_0000" + ($0 < 10 ? "0" : "") + "\($0).h5" })) {
+                try ArinaReader(path: Self.master("many", in: folder), scanShape: (40, 6), opensWithoutLastFiles: true)
+            }
+        }
+        // Nothing states the shape: the patterns that are left must not be taken for a square.
+        try Self.withCopies(["plain_master.h5", "plain_data_000001.h5"]) { folder in
+            let path = Self.master("plain", in: folder)
+            #expect(throws: ArinaError.missingDataFiles(["plain_data_000002.h5"])) { try ArinaReader(path: path, opensWithoutLastFiles: true) }
+        }
     }
 
     /// A folder with copies of the named fixtures, removed after `body`.

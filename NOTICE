@@ -250,6 +250,31 @@ data of a published scan is copied.
     LiberTEM - https://github.com/LiberTEM/LiberTEM, version 0.16.0
     MIT License: Licenses/LiberTEM-LICENSE.txt
 
+
+================================================================================
+NumPy (FormatoNPY)
+================================================================================
+
+The .npy reader follows the file format and the header checks of NumPy 2.5.5's numpy/lib/format.py. The fixtures are planted by
+tools/npy; no data of a published scan is copied.
+
+    NumPy - https://github.com/numpy/numpy, version 2.5.5
+    Copyright (c) 2005-2026, NumPy Developers
+    BSD 3-Clause License: Licenses/NumPy-LICENSE.txt
+
 Sources/FormatoHDF5/LZ4Filters.swift reads the chunk layouts of two registered HDF5 filters, bitshuffle (Kiyoshi Masui, MIT) and
 the HDF Group's LZ4 plugin (Michael Rissi, BSD), and the LZ4 block format (Yann Collet). It is written from their layouts; no code is
 copied.
+
+
+================================================================================
+Zarr, Blosc and Zstandard (FormatoHSPY)
+================================================================================
+
+Sources/FormatoHSPY reads HyperSpy's .zspy files as RosettaSciIO 0.16.0 does (rsciio/zspy/_api.py, rsciio/_hierarchical.py). ZarrArray.swift
+follows the Zarr storage specification, version 2; ZarrFiles.swift PKWARE's APPNOTE 6.3.10; Zstandard.swift RFC 8878; the packing of texts is
+numcodecs' VLenUTF8 (MIT). BloscChunk.swift follows the chunk layout as c-blosc 1.21's blosc_d reads it. All are written from these; no code
+is copied. The fixtures are planted by tools/zspy; no data of a published scan is copied.
+
+    c-blosc - https://github.com/Blosc/c-blosc
+    BSD 3-Clause License: Licenses/c-blosc-LICENSE.txt

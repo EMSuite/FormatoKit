@@ -15,6 +15,7 @@ import FormatoHSPY
 import FormatoMIB
 import FormatoMRC
 import FormatoMSA
+import FormatoNPY
 import FormatoTIA
 import FormatoPeek
 import FormatoRipple
@@ -238,7 +239,9 @@ do {
     let empad = tests.appendingPathComponent("FormatoEMPADTests/Fixtures")
     try inflate(empad.appendingPathComponent("scan_x3_y2.raw.gz"), to: dir.appendingPathComponent("scan_x3_y2.raw"))
     try FileManager.default.copyItem(at: empad.appendingPathComponent("modern.xml"), to: dir.appendingPathComponent("modern.xml"))
-    check(try EMPADReader(path: dir.appendingPathComponent("modern.xml").path).signal.array.shape == [2, 3, 128, 128], "EMPADReader")
+    let scan = try EMPADReader(path: dir.appendingPathComponent("modern.xml").path)
+    check(scan.signal.array.shape == [2, 3, 128, 128], "EMPADReader")
+    check(scan.acquisition.acquired?.value == "2026-01-02 03:04:05", "EMPADReader.acquisition")
     let mib = tests.appendingPathComponent("FormatoMIBTests/Fixtures")
     try inflate(mib.appendingPathComponent("processed12-trigger.mib.gz"), to: dir.appendingPathComponent("processed12-trigger.mib"))
     try FileManager.default.copyItem(at: mib.appendingPathComponent("processed12-trigger.hdr"),
@@ -272,6 +275,8 @@ do {
     check(listed.map(\.name) == ["MSA"] && listed[0].refusal == nil && back.data == spectrum.data, "HSPYReader.experiments, readStored")
     let lazy: FormatoLazySignal = try HSPYReader.read(url: streamed, experiment: "map")
     check(lazy.array.shape == [2, 4] && FormatoLoader.sniff(path: streamed.path) == .hyperSpy, "HSPYReader.read, sniff .hspy")
+    let store = tests.appendingPathComponent("FormatoHSPYTests/Fixtures/zspy/scan.zspy")
+    check(try HSPYReader.read(url: store).array.shape == [3, 4, 16, 16] && FormatoLoader.sniff(path: store.path) == .hyperSpy, "HSPYReader.read, sniff .zspy")
 } catch { check(false, "FormatoHSPY: \(error)") }
 check(FormatoLoader.sniff(path: velox) == .veloxEMD && FormatoLoader.sniff(path: msa) == .msa, "FormatoLoader.sniff")
 do {
@@ -343,7 +348,7 @@ do {
     check(try ripple.signal.load().data.shape == [3, 4, 16] && ripple.signal.axes.last?.units == "keV", "RippleFile.signal")
 } catch { check(false, "FormatoRipple: \(error)") }
 
-// The 4D-STEM scans: ARINA through the shipped libhdf5 and the kit's own LZ4 filters, a blockfile and a TVIPS stream.
+// The 4D-STEM scans: ARINA through the shipped libhdf5 and the kit's own LZ4 filters, a blockfile, a TVIPS stream and a NumPy file.
 do {
     let master = tests.appendingPathComponent("FormatoArinaTests/Fixtures/square_master.h5").path
     let arina: ArinaReader = try ArinaReader(path: master)
@@ -356,6 +361,8 @@ do {
     let stream = tests.appendingPathComponent("FormatoTVIPSTests/Fixtures/scan_000.tvips").path
     let tvips: TVIPSReader = try TVIPSReader(path: stream, scan: .fromHeaders)
     check(try TVIPSReader.series(path: stream).count == 1 && tvips.signal.array.shape.count == 4 && tvips.scan != nil, "TVIPSReader")
+    let npy: NPYReader = try NPYReader(path: tests.appendingPathComponent("FormatoNPYTests/Fixtures/stack.npy").path, scanShape: (2, 3))
+    check(npy.signal.array.shape == [2, 3, 5, 7] && npy.storedShape == [6, 5, 7] && !npy.isTransposed && npy.storedType == "<f4", "NPYReader")
 } catch { check(false, "4D-STEM scans: \(error)") }
 
 print("consumer-check summary: \(checks) checks, \(failed) failed")

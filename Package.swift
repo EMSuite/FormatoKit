@@ -70,6 +70,8 @@ let package = Package(
         .library(name: "FormatoArina", targets: ["FormatoArina"]),
         .library(name: "FormatoBlockfile", targets: ["FormatoBlockfile"]),
         .library(name: "FormatoTVIPS", targets: ["FormatoTVIPS"]),
+        // NumPy's array files (`.npy`), the usual form of a 4D-STEM scan or an image that left a Python script (FormatoKit#194).
+        .library(name: "FormatoNPY", targets: ["FormatoNPY"]),
     ],
     targets: binaryTargets + [
         .binaryTarget(name: libHDF5, path: "Frameworks/\(libHDF5).xcframework"),
@@ -94,11 +96,12 @@ let package = Package(
         .target(name: "FormatoRipple", dependencies: ["FormatoCore"], swiftSettings: settings),
         .target(name: "FormatoBlockfile", dependencies: ["FormatoCore"], swiftSettings: settings),
         .target(name: "FormatoTVIPS", dependencies: ["FormatoCore"], swiftSettings: settings),
+        .target(name: "FormatoNPY", dependencies: ["FormatoCore"], swiftSettings: settings),
         .target(name: "FormatoArina", dependencies: ["FormatoCore", "FormatoHDF5"], swiftSettings: settings),
         // HyperSpy's .hspy layout over FormatoHDF5's slab writer and reader; no numerics.
         .target(name: "FormatoHSPY", dependencies: ["FormatoCore", "FormatoHDF5"], swiftSettings: settings),
         .target(name: "Formato", dependencies: ["FormatoArina", "FormatoBlockfile", "FormatoCore", "FormatoDM", "FormatoEDS", "FormatoEMD", "FormatoHSPY",
-                                               "FormatoMRC", "FormatoMSA", "FormatoTIA", "FormatoTIFF", "FormatoTVIPS"],
+                                               "FormatoMRC", "FormatoMSA", "FormatoNPY", "FormatoTIA", "FormatoTIFF", "FormatoTVIPS"],
                 swiftSettings: settings),
         .target(name: "FormatoPeek",
                 dependencies: ["FormatoCore", "FormatoDM", "FormatoEMD", "FormatoHDF5", "FormatoHSPY", "FormatoMRC", "FormatoMSA", "FormatoTIA",
@@ -123,8 +126,9 @@ let package = Package(
         // Opens a file every way the kit can, whole and damaged, and compares very large scans with the formula they were written from
         // (tools/README.md, "Damaged and very large files"). Not products.
         .target(name: "FormatoFileCheck",
-                dependencies: ["Formato", "FormatoCore", "FormatoDM", "FormatoEBSD", "FormatoEDS", "FormatoEMD", "FormatoEMPAD", "FormatoHDF5",
-                               "FormatoHSPY", "FormatoMIB", "FormatoMRC", "FormatoMSA", "FormatoPeek", "FormatoRipple", "FormatoTIA", "FormatoTIFF"],
+                dependencies: ["Formato", "FormatoArina", "FormatoBlockfile", "FormatoCore", "FormatoDM", "FormatoEBSD", "FormatoEDS", "FormatoEMD",
+                               "FormatoEMPAD", "FormatoHDF5", "FormatoHSPY", "FormatoMIB", "FormatoMRC", "FormatoMSA", "FormatoNPY", "FormatoPeek",
+                               "FormatoRipple", "FormatoTIA", "FormatoTIFF", "FormatoTVIPS"],
                 path: "tools/file-check/FormatoFileCheck", swiftSettings: settings),
         .executableTarget(name: "formato-check", dependencies: ["FormatoFileCheck"], path: "tools/file-check/formato-check", swiftSettings: settings),
 
@@ -164,6 +168,8 @@ let package = Package(
                     swiftSettings: settings),
         .testTarget(name: "FormatoBlockfileTests", dependencies: ["FormatoBlockfile", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
         .testTarget(name: "FormatoTVIPSTests", dependencies: ["FormatoTVIPS", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
+        // The .npy reader against NumPy 2.5.5's and RosettaSciIO 0.16.0's reading of files NumPy wrote (tools/npy).
+        .testTarget(name: "FormatoNPYTests", dependencies: ["FormatoNPY", "FormatoCore"], exclude: ["Fixtures"], swiftSettings: settings),
         // The .hspy writer against the layout HyperSpy 2.5.0 writes (pin H2, tools/hspy-writer), the slab writer's footprint;
         // the reader against RosettaSciIO's reading of HyperSpy's own files (pin H4, tools/hspy-reader).
         .testTarget(name: "FormatoHSPYTests", dependencies: ["FormatoHSPY", "FormatoHDF5", "FormatoCore"], exclude: ["Fixtures"],
