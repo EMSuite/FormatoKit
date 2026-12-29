@@ -134,18 +134,21 @@ struct LZ4FilterTests {
 
     /// Chunks of 5 MiB, of which HDF5's own 8 MiB hold one: small reads that go around three of them decode each once.
     @Test func testLargeChunksAreKeptDecoded() throws {
-        let stack = try HDF5SlabReader(url: Self.folder.appendingPathComponent("large.h5"), path: "/shuffled")
-        #expect(stack.shape == [120, 256, 256])
-        for round in 0 ..< 5 {
-            for frame in [round, 40 + round, 119 - round] {
-                let corner = try stack.read(start: [frame, 3, 4], count: [1, 1, 3])
-                #expect(corner.doubles() == [0, Double(frame + 1), 0])
+        /// The chunks decoded by five rounds. One reader at a time: readers of one dataset share what HDF5 keeps.
+        func decoded(keepsChunks: Bool) throws -> Int {
+            let stack = try HDF5SlabReader(url: Self.folder.appendingPathComponent("large.h5"), path: "/shuffled", keepsChunks: keepsChunks)
+            #expect(stack.shape == [120, 256, 256])
+            for round in 0 ..< 5 {
+                for frame in [round, 40 + round, 119 - round] {
+                    let corner = try stack.read(start: [frame, 3, 4], count: [1, 1, 3])
+                    #expect(corner.doubles() == [0, Double(frame + 1), 0])
+                }
             }
+            return stack.decodedChunks
         }
-        #expect(stack.decodedChunks == 3)
+        #expect(try decoded(keepsChunks: true) == 3)
         // A consumer with many files open leaves HDF5 its own room.
-        let small = try HDF5SlabReader(url: Self.folder.appendingPathComponent("large.h5"), path: "/shuffled", keepsChunks: false)
-        #expect(try small.read(start: [0, 3, 5], count: [2, 1, 1]).doubles() == [1, 2])
+        #expect(try decoded(keepsChunks: false) == 15)
     }
 
     static func block(_ bytes: [UInt8], capacity: Int) -> [UInt8]? {

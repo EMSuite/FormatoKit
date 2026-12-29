@@ -55,6 +55,8 @@ public nonisolated struct FormatoMetadataEntry: Sendable, Equatable {
 /// An ordered list of entries, at most one per key.
 public nonisolated struct FormatoMetadata: Sendable, Equatable {
     public private(set) var entries: [FormatoMetadataEntry]
+    /// Where each key's entry is: a file can hold many thousand.
+    private var places: [String: Int] = [:]
 
     public init(_ entries: [FormatoMetadataEntry] = []) {
         self.entries = []
@@ -63,9 +65,12 @@ public nonisolated struct FormatoMetadata: Sendable, Equatable {
 
     /// Adds `entry`, replacing an entry with the same key in place.
     public mutating func set(_ entry: FormatoMetadataEntry) {
-        if let i = entries.firstIndex(where: { $0.key == entry.key }) { entries[i] = entry } else { entries.append(entry) }
+        if let place = places[entry.key] { entries[place] = entry } else {
+            places[entry.key] = entries.count
+            entries.append(entry)
+        }
     }
 
-    public subscript(key: String) -> FormatoMetadataEntry? { entries.first { $0.key == key } }
+    public subscript(key: String) -> FormatoMetadataEntry? { places[key].map { entries[$0] } }
     public var keys: [String] { entries.map(\.key) }
 }

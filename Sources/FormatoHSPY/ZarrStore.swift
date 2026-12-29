@@ -62,20 +62,30 @@ nonisolated final class ZarrStore: HSPYStore {
     }
 
     func attribute(_ name: String, of path: String) throws -> HDF5AttributeValue {
-        switch try attributes(of: path)[name] {
-        case nil: throw HDF5FileError.notFound(path + "@" + name)
-        case .null?: return .text("_None_")                             // how HyperSpy spells None
-        case .flag(let flag)?: return .integer(flag ? 1 : 0)
-        case .integer(let integer)?: return .integer(integer)
-        case .real(let real)?: return .real(real)
-        case .text(let text)?: return .text(text)
-        case .list?, .object?: throw HDF5FileError.unsupportedType(path: path + "@" + name, type: "a list or an object")
+        guard let json = try attributes(of: path)[name] else { throw HDF5FileError.notFound(path + "@" + name) }
+        guard let value = Self.value(json) else { throw HDF5FileError.unsupportedType(path: path + "@" + name, type: "a list or an object") }
+        return value
+    }
+
+    /// Nil for a list or an object.
+    private static func value(_ json: JSONValue) -> HDF5AttributeValue? {
+        switch json {
+        case .null: .text("_None_")                                     // how HyperSpy spells None
+        case .flag(let flag): .integer(flag ? 1 : 0)
+        case .integer(let integer): .integer(integer)
+        case .real(let real): .real(real)
+        case .text(let text): .text(text)
+        case .list, .object: nil
         }
     }
 
-    func isFlag(_ name: String, of path: String) throws -> Bool {
-        if case .flag? = try attributes(of: path)[name] { return true }
-        return false
+    func plainValues(of path: String, where isWanted: (String) -> Bool) throws -> [(name: String, value: FormatoValue?)] {
+        let attributes = try attributes(of: path)
+        return try attributeNames(of: path).filter(isWanted).map { name in
+            let json = attributes[name] ?? .null
+            if case .flag = json { return (name, HSPYReader.plainValue(Self.value(json), isFlag: true)) }
+            return (name, HSPYReader.plainValue(Self.value(json), isFlag: false))
+        }
     }
 
     private func header(_ path: String) throws -> ZarrArray.Header {
