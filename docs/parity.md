@@ -168,7 +168,7 @@ a shorter spectrum and an empty one (`MSAReader.parse` still gives the empty one
   their reciprocals from ImageJ's own `unit=` line. Not read: a file whose ResolutionUnit says inch or centimetre and that has no DM tags (an
   editor that re-saved it wrote a print size over the scale), and "inch", "cm", "pixel" and a bare "A". `TIFFSignals`' default is RosettaSciIO's.
 - **TIFF layouts:** JPEG and other compressions, planar 2, palettes applied (`TIFFAppImage` reads an 8-bit palette that is the plain grey
-  ramp, as SEMs write it, as grey, and so the ramp with Zeiss SmartSEM's colours at every ninth entry), YCbCr, bit depths other than 8/16/32/64. Refused by name.
+  ramp, as SEMs write it, as grey, and so the ramp with Zeiss SmartSEM's colours at every ninth entry, where a pixel is shown as the grey of its number), YCbCr, bit depths other than 8/16/32/64. Refused by name.
 - **TIFF tags tifffile drops or reads elsewhere:** unknown types are kept by the walker (tifffile drops them); pointer tags
   keep their stored field (tifffile reads the structure). The Velox XML 34683 and TIA tags are read as stored, not
   interpreted (no RosettaSciIO rule to port).

@@ -383,8 +383,9 @@ public nonisolated enum TIFFAppImage {
     /// Whether an 8-bit colour table is the grey ramp: red = green = blue, entry i holding the grey i (in 16 bits as i * 256 or
     /// i * 257, or as i itself, which some writers leave).
     ///
-    /// Zeiss SmartSEM's table is that ramp but for 27 entries, 9, 18, ... 243, the colours of what it draws on the picture: its scan holds none of
-    /// those values, and the data zone's white is 243. The stored values are the greys, as RosettaSciIO reads them, so such an entry may hold any colour.
+    /// Zeiss SmartSEM's table is the 16-bit ramp but for 27 entries, 9, 18, ... 243, the colours of what it draws on the picture. In the public file with
+    /// this table only the data zone holds two of those values, 243 for its white text and 18 for a marker. The stored values are the greys, as
+    /// RosettaSciIO reads them, so such an entry may hold any colour, and a pixel there is shown as the grey of its number.
     private static func isGreyRamp(_ table: [Int]?) -> Bool {
         guard let table, table.count == 768 else { return false }
         return (0..<256).allSatisfy { i in

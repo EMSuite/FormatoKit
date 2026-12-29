@@ -5,7 +5,7 @@ the index is rewritten in the same commit (CI runs `index.py --check`). A regene
 commit, with the reason and a CHANGELOG line.
 
 One row per tracked file under `Tests/*/Fixtures/`: its size, the script under `tools/` that writes it (or *copied*),
-and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1250 files.
+and its source: the pinned reference that wrote or read it, or where a copied file comes from. 1251 files.
 
 The generators run in the one Python environment of `tools/requirements.txt` (`tools/README.md`). The tests never run
 Python: they read these committed files, so `swift test` needs none of it.
@@ -1151,6 +1151,7 @@ others stay in SpectroKit or the first consumer, named in the rows.
 | `FormatoTIFFTests/Fixtures/layouts/tiled-packbits-u8.tif` | 2.4 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
 | `FormatoTIFFTests/Fixtures/layouts/tiled-rgb8.tif` | 9.3 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
 | `FormatoTIFFTests/Fixtures/layouts/tiled-u16.tif` | 6.2 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
+| `FormatoTIFFTests/Fixtures/layouts/zeiss-table-u8.tif` | 3.6 KB | `tools/tiff-layouts/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10; scales RosettaSciIO 0.16.0 |
 | `FormatoTIFFTests/Fixtures/lzw/f32-gms.tif` | 6.0 KB | `tools/tiff-lzw/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10 |
 | `FormatoTIFFTests/Fixtures/lzw/f32-pred3-be.tif` | 2.9 KB | `tools/tiff-lzw/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10 |
 | `FormatoTIFFTests/Fixtures/lzw/f32-pred3.tif` | 2.9 KB | `tools/tiff-lzw/generate.py` | tifffile 2026.9.20, imagecodecs 2026.10.10 |
