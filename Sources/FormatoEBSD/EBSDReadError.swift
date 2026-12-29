@@ -94,6 +94,7 @@ public nonisolated struct EBSDReadError: Error, LocalizedError, Equatable, Senda
     /// An HDF5 failure in words: what is wrong with the file, never the HDF5 call or the path inside it.
     public static func plainWords(_ error: HDF5FileError) -> (Reason, String) {
         switch error {
+        case .cannotOpen(let detail) where HDF5Unopenable.isReason(detail): return (.unreadable, detail + ".")
         case .cannotOpen: return (.unreadable, "it cannot be opened as an HDF5 file (it may be damaged, or still being written).")
         case .notPermitted: return (.notPermitted, "the system does not let this process read it.")
         case .hdf5(_, let detail) where detail.localizedCaseInsensitiveContains("filter"):

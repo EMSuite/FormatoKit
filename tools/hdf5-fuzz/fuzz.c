@@ -1,7 +1,8 @@
 // fuzz.c: read a damaged HDF5 file as FormatoKit's readers do, for libFuzzer (run.sh builds and runs it).
 //
 // Every link, object, attribute and dataset is visited and read in its own type, numbers also as Float32. With FUZZ_MODE=w the file is
-// opened for writing and changed too, as an app changes its own session file. Nothing touches the disk.
+// opened for writing and changed too, as an app changes its own session file; with FUZZ_MODE=d every attribute and link is deleted, with
+// FUZZ_MODE=c every object is copied into another file. Nothing touches the disk.
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -9,7 +10,9 @@
 
 #include "hdf5.h"
 
+#ifndef MOST_BYTES
 #define MOST_BYTES (8u << 20) // of one dataset: a larger one is read in part, from its middle
+#endif
 #define MOST_LINKS 400
 
 // The part of a large dataset to read: as many whole rows from its middle as fit. Returns the number of elements, 0 for none.
@@ -128,21 +131,74 @@ static void change(hid_t file) {
     H5Sclose(space);
 }
 
+#define MOST_NAMES 64
+typedef struct {
+    char name[MOST_NAMES][256];
+    int count;
+} Names;
+
+static herr_t onHardLink(hid_t root, const char *name, const H5L_info2_t *info, void *context) {
+    Names *names = context;
+    if (info->type == H5L_TYPE_HARD && strlen(name) < sizeof names->name[0]) strcpy(names->name[names->count++], name);
+    return names->count == MOST_NAMES;
+}
+
+// Every attribute, then every link, the last ones first, so that objects are deleted in groups and with their groups.
+static void deleteAll(hid_t file, const Names *names) {
+    for (int i = -1; i < names->count; i++) {
+        hid_t object = H5Oopen(file, i < 0 ? "/" : names->name[i], H5P_DEFAULT);
+        if (object < 0) continue;
+        for (int k = 0; k < 12; k++) {
+            char name[256];
+            hid_t attribute = H5Aopen_by_idx(object, ".", H5_INDEX_NAME, H5_ITER_INC, 0, H5P_DEFAULT, H5P_DEFAULT);
+            if (attribute < 0) break;
+            ssize_t length = H5Aget_name(attribute, sizeof name, name);
+            H5Aclose(attribute);
+            if (length <= 0 || length >= (ssize_t)sizeof name || H5Adelete(object, name) < 0) break;
+        }
+        H5Oclose(object);
+    }
+    for (int i = names->count - 1; i >= 0; i--) H5Ldelete(file, names->name[i], H5P_DEFAULT);
+}
+
+// The whole file, then objects one by one.
+static void copyAll(hid_t file, const Names *names) {
+    hid_t access = H5Pcreate(H5P_FILE_ACCESS);
+    H5Pset_fapl_core(access, 1 << 16, 0);
+    hid_t copy = H5Fcreate("copy", H5F_ACC_TRUNC, H5P_DEFAULT, access);
+    H5Pclose(access);
+    H5Ocopy(file, "/", copy, "all", H5P_DEFAULT, H5P_DEFAULT);
+    for (int i = 0; i < names->count && i < 20; i++) {
+        const char name[] = {'o', (char)('a' + i), 0};
+        H5Ocopy(file, names->name[i], copy, name, H5P_DEFAULT, H5P_DEFAULT);
+    }
+    H5Fclose(copy);
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     static int quiet;
     if (!quiet) quiet = H5Eset_auto2(H5E_DEFAULT, NULL, NULL) >= 0;
     if (size < 64) return 0;
-    const char *mode = getenv("FUZZ_MODE");
-    int write = mode && mode[0] == 'w', links = 0;
+    const char *setting = getenv("FUZZ_MODE");
+    const char mode = setting ? setting[0] : 'r';
+    int links = 0;
     hid_t access = H5Pcreate(H5P_FILE_ACCESS);
     H5Pset_fapl_core(access, 1 << 16, 0);
     H5Pset_file_image(access, (void *)data, size);
-    hid_t file = H5Fopen("fuzz", write ? H5F_ACC_RDWR : H5F_ACC_RDONLY, access);
+    hid_t file = H5Fopen("fuzz", mode == 'w' || mode == 'd' ? H5F_ACC_RDWR : H5F_ACC_RDONLY, access);
     H5Pclose(access);
     if (file >= 0) {
-        readAttributes(file);
-        H5Lvisit2(file, H5_INDEX_NAME, H5_ITER_NATIVE, onLink, &links);
-        if (write) change(file);
+        if (mode == 'd' || mode == 'c') {
+            static Names names;
+            names.count = 0;
+            H5Lvisit2(file, H5_INDEX_NAME, H5_ITER_NATIVE, onHardLink, &names);
+            if (mode == 'd') deleteAll(file, &names);
+            if (mode == 'c') copyAll(file, &names);
+        } else {
+            readAttributes(file);
+            H5Lvisit2(file, H5_INDEX_NAME, H5_ITER_NATIVE, onLink, &links);
+            if (mode == 'w') change(file);
+        }
         H5Fclose(file);
     }
     H5garbage_collect();

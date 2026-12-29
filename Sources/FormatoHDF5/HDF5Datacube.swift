@@ -4,6 +4,7 @@ import FormatoCore
 /// A failed HDF5 read, unsupported layout, or malformed calibration.
 public nonisolated enum HDF5DatacubeError: Error, Sendable, Equatable, LocalizedError {
     case libraryUnavailable(String)
+    /// The file's name, with what is wrong with the file behind it where its first bytes show it.
     case cannotOpen(String)
     case malformed(String)
     case unsupported(String)
@@ -12,7 +13,7 @@ public nonisolated enum HDF5DatacubeError: Error, Sendable, Equatable, Localized
     public var errorDescription: String? {
         switch self {
         case .libraryUnavailable(let detail): "The HDF5 library could not be loaded: \(detail)"
-        case .cannotOpen(let name): "\(formatoDisplayFileName(name)) could not be opened as an HDF5 file."
+        case .cannotOpen(let name): "HDF5 could not open \(formatoDisplayFileName(name))."
         case .malformed(let what): "The datacube is damaged or incomplete: \(what)."
         case .unsupported(let what): "The datacube is of a kind that is not read: \(what)."
         case .readFailed(let what): "The datacube could not be read: HDF5 failed on \(what)."
@@ -151,7 +152,7 @@ private nonisolated final class CubeStorage: @unchecked Sendable {
         (h5, file) = try HDF5Serial.run {
             let lib = try SharedHDF5.loadStandard()
             let id = path.withCString { lib.h5fopen($0, 0, 0) }
-            guard id >= 0 else { throw HDF5DatacubeError.cannotOpen(path) }
+            guard id >= 0 else { throw HDF5DatacubeError.cannotOpen(HDF5Unopenable.named(path: path)) }
             return (lib, id)
         }
     }

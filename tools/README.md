@@ -121,7 +121,7 @@ runs it: after a crash, the number of the last one instead of the 0 goes on behi
 one block; the formula is at the top of `ScanCheck.swift`.
 
 ```sh
-tools/hdf5-fuzz/run.sh 900                                                  # Linux: libhdf5 under AddressSanitizer on files damaged at random, and closes that fail
+tools/hdf5-fuzz/run.sh 900       # Linux, 3 hours: libhdf5 under AddressSanitizer on damaged files, and closes that fail
 ```
 
 The kit's libhdf5 is HDF5 2.1.1 with `tools/xcframework/patches/hdf5-2.1.1-damaged-files.patch` (EMSuite/FormatoKit#214); `docs/parity.md`, "Damaged

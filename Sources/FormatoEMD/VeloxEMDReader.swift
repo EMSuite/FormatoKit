@@ -29,6 +29,7 @@ import FormatoHDF5
 
 public enum VeloxEMDError: LocalizedError {
     case libraryUnavailable(String)
+    /// The file's name, with what is wrong with the file behind it where its first bytes show it.
     case cannotOpen(String)
     case notVelox(String)
     /// A pruned file (no `SpectrumStream`, or an empty one): only Velox's own
@@ -52,7 +53,7 @@ public enum VeloxEMDError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .libraryUnavailable(let detail): return "Could not load the bundled HDF5 library: \(detail)"
-        case .cannotOpen(let name): return "Could not open \(name) as an HDF5 file."
+        case .cannotOpen(let name): return "HDF5 could not open \(name)."
         case .notVelox(let name): return "\(name) is not a Velox EMD spectrum image."
         case .noSpectrumStream:
             return "This Velox file holds no spectrum stream: it has no spectrum image, or it was pruned or saved by "
@@ -137,7 +138,7 @@ nonisolated final class VeloxFile {
             let lib = try VeloxHDF5.load()
             return (lib, path.withCString { lib.h5fopen($0, veloxReadOnly, veloxDefaultProperty) })
         }
-        guard id >= 0 else { throw VeloxEMDError.cannotOpen(formatoDisplayFileName(path)) }
+        guard id >= 0 else { throw VeloxEMDError.cannotOpen(HDF5Unopenable.named(path: path)) }
         h5 = lib
         file = id
     }

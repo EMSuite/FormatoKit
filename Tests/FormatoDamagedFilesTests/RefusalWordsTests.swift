@@ -5,6 +5,8 @@
 //
 
 import Foundation
+import FormatoEBSD
+import FormatoEMD
 import FormatoFileCheck
 import FormatoHDF5
 import FormatoKitTestSupport
@@ -54,6 +56,35 @@ private let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent().
                 #expect(reason(url) == nil)
             }
         }
+    }
+
+    /// Every other way into an HDF5 file says the same, the two that write leave the damaged file as it was.
+    @Test func everyHDF5ReaderSaysWhyAFileDoesNotOpen() throws {
+        let whole = try Data(contentsOf: tests.appendingPathComponent("FormatoHDF5Tests/Fixtures/4d/uint16.h5"))
+        try inFolder { folder in
+            let url = folder.appendingPathComponent("scan.h5")
+            for (data, words) in [
+                (Data(), "it is empty (0 bytes)"),
+                (Data("a line of text".utf8), "it is not an HDF5 file"),
+                (whole.prefix(whole.count / 2), "it is cut off: it states \(whole.count) bytes and holds \(whole.count / 2)"),
+            ] {
+                try data.write(to: url)
+                let sentence = "HDF5 could not open scan.h5: \(words)."
+                #expect(message { _ = try HDF5Datacube(path: url.path, datasetPath: "data") } == sentence)
+                #expect(message { _ = try BraggVectorsEMD.read(path: url.path) } == sentence)
+                #expect(message { _ = try VeloxEMDReader(path: url.path).images() } == sentence)
+                #expect(message { _ = try EBSDH5Reader.read(url: url) } == "scan.h5: \(words).")
+                // libhdf5 writes a new file into an empty one, and nothing is lost by that.
+                for mode in data.isEmpty ? [] : [HDF5AppendMode.inPlace, .atomicCopy] {
+                    #expect(throws: HDF5FileError.cannotOpen(words)) { try HDF5AppendWriter.append(to: url, mode: mode) { _ in } }
+                }
+                #expect(try Data(contentsOf: url) == data)
+            }
+        }
+    }
+
+    private func message(_ body: () throws -> Void) -> String? {
+        do { try body(); return nil } catch { return error.localizedDescription }
     }
 
     @Test func aMerlinScanOfAnotherLengthNamesBothNumbers() throws {

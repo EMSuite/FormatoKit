@@ -15,7 +15,7 @@ import FormatoCore
 public nonisolated enum BraggVectorsEMDError: Error, Sendable, Equatable, LocalizedError {
     /// libhdf5 could not be loaded.
     case libraryUnavailable(String)
-    /// The file could not be opened as HDF5.
+    /// The file could not be opened as HDF5: its name, with what is wrong with it behind that where its first bytes show it.
     case cannotOpen(String)
     /// The file is HDF5 but is not a readable BraggVectors object (missing groups, wrong shapes, damaged data).
     case malformed(String)
@@ -33,7 +33,7 @@ public nonisolated enum BraggVectorsEMDError: Error, Sendable, Equatable, Locali
     public var errorDescription: String? {
         switch self {
         case .libraryUnavailable(let detail): "The HDF5 library could not be loaded: \(detail)"
-        case .cannotOpen(let name): "\(formatoDisplayFileName(name)) could not be opened as an HDF5 file."
+        case .cannotOpen(let name): "HDF5 could not open \(formatoDisplayFileName(name))."
         case .malformed(let what): "The file holds no Bragg peaks that can be read: \(what)."
         case .unsupported(let what): "The Bragg peaks are stored in a way that is not read: \(what)."
         case .invalidInput(let what): "The Bragg peaks cannot be saved: \(what)."
@@ -592,7 +592,7 @@ private nonisolated struct EMDReader {
             let h5 = try loadLibrary()
             _ = h5.h5eSetAuto2(0, nil, nil)
             let file = path.withCString { h5.h5fopen($0, h5ReadOnly, h5Default) }
-            guard file >= 0 else { throw BraggVectorsEMDError.cannotOpen(path) }
+            guard file >= 0 else { throw BraggVectorsEMDError.cannotOpen(HDF5Unopenable.named(path: path)) }
             defer { _ = h5.h5fclose(file) }
             return try EMDReader(h5: h5, file: file).run(groupPath: groupPath, convention: convention, attributeNames: attributeNames)
         }

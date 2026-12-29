@@ -226,9 +226,7 @@ public nonisolated enum HDF5RootAttributes {
         if probe >= 0 { _ = Darwin.close(probe) }
         if code == EPERM || code == EACCES { throw HDF5FileError.notPermitted(String(cString: strerror(code))) }
         let file = url.path.withCString { h5.h5fopen($0, 0x0000, 0) }
-        guard file >= 0 else {
-            throw HDF5FileError.cannotOpen(HDF5Unopenable.reason(path: url.path) ?? errorStack(h5) ?? "HDF5 gave no reason")
-        }
+        guard file >= 0 else { throw unopenable(url, h5) }
         return file
     }
 
@@ -304,6 +302,11 @@ public nonisolated enum HDF5RootAttributes {
         guard stored.withUnsafeBytes({ h5.h5awrite(attribute, type, $0.baseAddress) }) >= 0 else {
             throw failure("writing the \(name) attribute", h5)
         }
+    }
+
+    /// Why HDF5 did not open the file: what its first bytes show, else HDF5's own words.
+    static func unopenable(_ url: URL, _ h5: SharedHDF5) -> HDF5FileError {
+        .cannotOpen(HDF5Unopenable.reason(path: url.path) ?? errorStack(h5) ?? "HDF5 gave no reason")
     }
 
     static func hdf5Failure(_ operation: String, _ h5: SharedHDF5) -> HDF5FileError {

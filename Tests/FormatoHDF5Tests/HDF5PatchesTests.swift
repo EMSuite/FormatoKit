@@ -13,7 +13,7 @@ import Testing
 private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures")
 
 @Suite struct HDF5PatchesTests {
-    private func withDamaged<T>(_ name: String, _ damage: (inout Data) throws -> Void, _ body: (URL) throws -> T) throws -> T {
+    @discardableResult private func withDamaged<T>(_ name: String, _ damage: (inout Data) throws -> Void, _ body: (URL) throws -> T) throws -> T {
         var bytes = try Data(contentsOf: fixtures.appendingPathComponent(name))
         try damage(&bytes)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("patches-\(UUID().uuidString).h5")

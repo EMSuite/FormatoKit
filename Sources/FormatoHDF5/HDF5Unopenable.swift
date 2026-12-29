@@ -6,9 +6,19 @@
 
 import Darwin
 import Foundation
+import FormatoCore
 
-enum HDF5Unopenable {
+package nonisolated enum HDF5Unopenable {
     private static let signature: [UInt8] = [0x89, 0x48, 0x44, 0x46, 0x0D, 0x0A, 0x1A, 0x0A]
+
+    /// The file's name with the reason behind it, for a sentence that starts "HDF5 could not open".
+    package static func named(path: String) -> String {
+        let name = formatoDisplayFileName(path)
+        return reason(path: path).map { "\(name): \($0)" } ?? name
+    }
+
+    /// Whether a `HDF5FileError.cannotOpen` carries one of these reasons, not HDF5's own words.
+    package static func isReason(_ detail: String) -> Bool { detail.hasPrefix("it is ") }
 
     /// The reason, or nil when the first bytes show nothing wrong (the damage is deeper) or cannot be read.
     static func reason(path: String) -> String? {

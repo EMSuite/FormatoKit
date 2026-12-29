@@ -67,7 +67,7 @@ public nonisolated enum HDF5AppendWriter {
         let file: hid_t
         if existing {
             file = url.path.withCString { h5.h5fopen($0, 0x0001, 0) }              // H5F_ACC_RDWR
-            guard file >= 0 else { throw HDF5FileError.cannotOpen(HDF5RootAttributes.errorStack(h5) ?? "HDF5 gave no reason") }
+            guard file >= 0 else { throw HDF5RootAttributes.unopenable(url, h5) }
         } else {
             file = url.path.withCString { h5.h5fcreate($0, 0x0004, 0, 0) }          // H5F_ACC_EXCL
             guard file >= 0 else { throw HDF5RootAttributes.failure("creating the file", h5) }
@@ -95,7 +95,7 @@ public nonisolated enum HDF5AppendWriter {
                     throw HDF5FileError.cannotWrite(operation: "copying the file", detail: String(cString: strerror(errno)))
                 }
                 let file = scratch.path.withCString { h5.h5fopen($0, 0x0001, access) }
-                guard file >= 0 else { throw HDF5FileError.cannotOpen(HDF5RootAttributes.errorStack(h5) ?? "HDF5 gave no reason") }
+                guard file >= 0 else { throw HDF5RootAttributes.unopenable(scratch, h5) }
                 return file
             } else {
                 let file = scratch.path.withCString { h5.h5fcreate($0, 0x0002, 0, access) }      // H5F_ACC_TRUNC

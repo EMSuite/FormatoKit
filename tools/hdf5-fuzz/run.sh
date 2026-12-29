@@ -1,14 +1,15 @@
 #!/bin/bash
 # Damage HDF5 files at random and read them with the patched libhdf5 under AddressSanitizer (EMSuite/FormatoKit#214). Linux with clang and
-# its libFuzzer, CMake, Ninja, zlib and libaec (Ubuntu: clang libclang-rt-18-dev cmake ninja-build zlib1g-dev libaec-dev).
+# its libFuzzer, CMake, Ninja, zlib and libaec (Ubuntu: clang libclang-rt-18-dev cmake ninja-build zlib1g-dev libaec-dev), Python with h5py.
 #
 #   tools/hdf5-fuzz/run.sh <seconds> [workdir]      default workdir: /tmp/formato-hdf5-fuzz
 #
-# Run it for every new HDF5 version and every new patch. First closes.c: objects whose last write fails when they are closed. Then three
-# rounds of <seconds> each: read; read with every checksum accepted, so that damage behind a checksum is reached too; and change, as an app
-# changes its own session file. They start from the kit's own HDF5 fixtures. A file that crashes the library, or takes it longer than 5 s,
-# is kept in <workdir>/found-*, and the script then fails. Files that only need much memory under the sanitizer are kept as oom-* and
-# named, without failing.
+# Run it for every new HDF5 version and every new patch. First closes.c: objects whose last write fails when they are closed. Then eight
+# rounds of <seconds> each: read; change, as an app changes its own session file; delete everything; and copy, each once as the library is
+# and once with every checksum accepted, so that damage behind a checksum is reached too. They start from the kit's own HDF5 fixtures and 14
+# small files. A file that crashes the library, or takes it longer than 5 s, is kept in <workdir>/found-*, and the script then fails. Files
+# that only need much memory under the sanitizer are kept as oom-* and named, without failing. Last, every byte of those 14 is set to eight
+# other values (every-byte.c, small-files.py), which takes about an hour on four processors whatever <seconds> is.
 set -euo pipefail
 seconds=${1:?seconds}
 here=$(cd "$(dirname "$0")" && pwd)
@@ -37,6 +38,10 @@ build() {   # name
   ninja -C "$out" >> "$work/$1.log" 2>&1 || { tail -30 "$work/$1.log" >&2; exit 1; }
   clang -g -O1 -fsanitize=address,fuzzer "$here/fuzz.c" -I"$source/src" -I"$source/src/H5FDsubfiling" \
     -I"$(dirname "$(find "$out" -name H5pubconf.h | head -1)")" "$out/bin/libhdf5.a" -lsz -laec -lz -lm -ldl -lpthread -o "$work/$1"
+  # 64 KB of a dataset are enough to go through its index
+  clang -g -O1 -fsanitize=address,fuzzer-no-link -DMOST_BYTES=65536u "$here/every-byte.c" "$here/fuzz.c" -I"$source/src" \
+    -I"$source/src/H5FDsubfiling" -I"$(dirname "$(find "$out" -name H5pubconf.h | head -1)")" "$out/bin/libhdf5.a" \
+    -lsz -laec -lz -lm -ldl -lpthread -o "$work/every-byte-$1"
 }
 build checked
 build unchecked
@@ -50,6 +55,8 @@ ASAN_OPTIONS=detect_leaks=0 "$work/closes" 2> "$work/closes.log" || { tail -40 "
 while IFS= read -r file; do
   if [ "$(head -c 8 "$file" | od -An -tx1 | tr -d ' \n')" = 894844460d0a1a0a ]; then cp "$file" "$work/corpus/$(sha256sum "$file" | cut -c1-16)"; fi
 done < <(find "$root/Tests" -type f -size -400k)
+python3 "$here/small-files.py" "$work/small"
+cp "$work"/small/*.h5 "$work/corpus/"
 echo "$(ls "$work/corpus" | wc -l) files to start from"
 
 export ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1
@@ -64,9 +71,16 @@ round() {   # name binary mode
   if [ -z "$summary" ]; then tail -20 "$work/$1.run.log" >&2; echo "$1: the fuzzer did not run" >&2; bad=1; fi
   echo "$1: $summary"
   find "$work/found-$1" -type f
-  if find "$work/found-$1" -type f ! -name 'oom-*' | grep -q .; then bad=1; fi
+  if [ -n "$(find "$work/found-$1" -type f ! -name 'oom-*' -print -quit)" ]; then bad=1; fi
 }
-round read checked r
-round read-unchecked unchecked r
-round change checked w
+for library in checked unchecked; do
+  round "read-$library" "$library" r
+  round "change-$library" "$library" w
+  round "delete-$library" "$library" d
+  round "copy-$library" "$library" c
+done
+
+for file in "$work"/small/*.h5; do for mode in r w d c; do echo "$mode $file"; done; done |
+  xargs -P "$(nproc)" -n 2 "$work/every-byte-unchecked" 2> "$work/every-byte.log" | tee "$work/every-byte.txt" || bad=1
+if grep -qE '^(DEAD|HANG)' "$work/every-byte.txt"; then bad=1; fi
 exit $bad
