@@ -51,8 +51,12 @@ nonisolated final class EBSDPatternReaderTests: XCTestCase {
     }
 
     /// A local volume is mapped; a network volume, or one that does not say, is read.
-    func testTheStrategyMapsOnlyALocalVolume() {
+    func testTheStrategyMapsOnlyALocalVolumeAndNothingOnAnIPad() {
+        #if os(iOS)
+        XCTAssertEqual(EBSDPatternReader.recordStrategy(volumeIsLocal: true), .read)
+        #else
         XCTAssertEqual(EBSDPatternReader.recordStrategy(volumeIsLocal: true), .mapped)
+        #endif
         XCTAssertEqual(EBSDPatternReader.recordStrategy(volumeIsLocal: false), .read)
         XCTAssertEqual(EBSDPatternReader.recordStrategy(volumeIsLocal: nil), .read)
     }

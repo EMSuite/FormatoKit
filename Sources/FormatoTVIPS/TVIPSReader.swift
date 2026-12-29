@@ -96,13 +96,12 @@ public nonisolated struct TVIPSReader: Sendable {
         return out
     }
 
-    public init(path: String, scan: TVIPSScan = .frames, winding: TVIPSWinding? = nil) throws {
+    /// - Parameter storage: How the files are held: mapped on a Mac and read in pieces on an iPad unless the caller chooses.
+    public init(path: String, scan: TVIPSScan = .frames, winding: TVIPSWinding? = nil, storage: FormatoFileStorage = .standard) throws {
         let paths = try TVIPSReader.series(path: path)
-        let files = try paths.map { try FormatoMappedFile(path: $0, keepDescriptor: paths.count == 1) }
-        // `first` and the frame headers point into the mapped files without holding them.
-        defer { withExtendedLifetime(files) {} }
-        let first = files[0].bytes, name = formatoDisplayFileName(paths[0])
-        guard first.count >= TVIPSReader.seriesHeader, TVIPSReader.isFirstPart(first.prefix(8)) else { throw TVIPSError.notATVIPSFile(name) }
+        let files = try paths.map { try FormatoOpenFile(path: $0, storage: storage, keepDescriptor: paths.count == 1) }
+        let first = try files[0].block(0 ..< min(files[0].length, TVIPSReader.seriesHeader)), name = formatoDisplayFileName(paths[0])
+        guard first.count >= TVIPSReader.seriesHeader, withExtendedLifetime(first, { TVIPSReader.isFirstPart(first.bytes.prefix(8)) }) else { throw TVIPSError.notATVIPSFile(name) }
         func field(_ index: Int) -> Int { Int(first.littleEndian(UInt32.self, at: 4 * index)) }
         let version = field(1), width = field(2), height = field(3)
         let type: FormatoDataType
@@ -129,15 +128,15 @@ public nonisolated struct TVIPSReader: Sendable {
         let count = series.reduce(0) { $0 + $1.frames }
         guard count > 0 else { throw TVIPSError.malformed("there are no frames") }
 
-        /// The header of frame `index`, counted through the series.
-        func frameHeader(_ index: Int) -> UnsafeRawBufferPointer {
+        /// The start of the header of frame `index`, counted through the series: the fields that are read here.
+        func frameHeader(_ index: Int) throws -> FormatoBlock {
             var part = 0, before = 0
             while index - before >= series[part].frames { before += series[part].frames; part += 1 }
             let start = series[part].offset + (index - before) * (header + frameBytes)
-            return UnsafeRawBufferPointer(rebasing: series[part].file.bytes[start ..< start + header])
+            return try series[part].file.block(start ..< start + min(header, 76))
         }
-        func seconds(_ index: Int) -> Double {
-            let bytes = frameHeader(index)
+        func seconds(_ index: Int) throws -> Double {
+            let bytes = try frameHeader(index)
             let whole = Double(bytes.littleEndian(UInt32.self, at: 4)), milliseconds = Double(bytes.littleEndian(UInt32.self, at: 8))
             return whole + milliseconds / 1000
         }
@@ -146,7 +145,7 @@ public nonisolated struct TVIPSReader: Sendable {
         if scan == .fromHeaders {
             guard version == 2, header >= 76 else { throw TVIPSError.scanNotFound }
             found = try TVIPSReader.findScan(frames: count) { index in
-                let bytes = frameHeader(index)
+                let bytes = try frameHeader(index)
                 func position(_ at: Int) -> Int {
                     let value = Float(bitPattern: bytes.littleEndian(UInt32.self, at: at))
                     return Int(exactly: value.rounded(.towardZero)) ?? -1
@@ -155,7 +154,7 @@ public nonisolated struct TVIPSReader: Sendable {
             }
         }
         // The camera's mode, 2 for diffraction, says whether the pixel size is reciprocal.
-        let diffraction = version == 2 && frameHeader(0).littleEndian(UInt32.self, at: 24) == 2
+        let diffraction = try version == 2 && frameHeader(0).littleEndian(UInt32.self, at: 24) == 2
         let pixel = Double(field(9)), unit = diffraction ? "1/nm" : "nm"
         let detector = [FormatoAxis(name: "dy", size: height, scale: pixel, offset: Double(field(6)), units: unit, navigate: false),
                         FormatoAxis(name: "dx", size: width, scale: pixel, offset: Double(field(5)), units: unit, navigate: false)]
@@ -171,7 +170,7 @@ public nonisolated struct TVIPSReader: Sendable {
             array = try FormatoFramedArray(parts: series, header: header, dataType: type, shape: [rows, columns, height, width],
                                            order: TVIPSReader.order(rows: rows, columns: columns, firstFrame: firstFrame, winding: winding))
         } else {
-            let start = seconds(0), step: Double = count > 1 ? seconds(1) - start : 1
+            let start = try seconds(0), step: Double = count > 1 ? try seconds(1) - start : 1
             axes = [FormatoAxis(name: "time", size: count, scale: step, offset: start, units: "s", navigate: true)] + detector
             array = try FormatoFramedArray(parts: series, header: header, dataType: type, shape: [count, height, width])
         }
@@ -182,7 +181,7 @@ public nonisolated struct TVIPSReader: Sendable {
                                               provenance: FormatoProvenance(file: name, source: source, rule: "rsciio tvips file_reader")))
         }
         set("General.original_filename", .text(name), from: "the file's name")
-        let stamp = Date(timeIntervalSince1970: Double(frameHeader(0).littleEndian(UInt32.self, at: 4))).formatted(.iso8601).split(separator: "T")
+        let stamp = Date(timeIntervalSince1970: Double(try frameHeader(0).littleEndian(UInt32.self, at: 4))).formatted(.iso8601).split(separator: "T")
         if stamp.count == 2 {
             set("General.date", .text(String(stamp[0])), from: "frame 1, timestamp")
             set("General.time", .text(stamp[1].replacingOccurrences(of: "Z", with: "")), from: "frame 1, timestamp")
@@ -191,7 +190,7 @@ public nonisolated struct TVIPSReader: Sendable {
         set("Acquisition_instrument.TEM.magnification", .number(Double(field(11))), from: "series header, magtotal")
         set("Acquisition_instrument.TEM.beam_energy", .number(Double(field(10))), "kV", from: "series header, ht")
         if version == 2 {
-            let bytes = frameHeader(0)
+            let bytes = try frameHeader(0)
             let stage: [(String, Int, String)] = [("x", 28, "nm"), ("y", 32, "nm"), ("z", 36, "nm"), ("tilt_alpha", 40, "°"), ("tilt_beta", 44, "°")]
             for (axis, offset, units) in stage {
                 set("Acquisition_instrument.TEM.Stage." + axis, .number(Double(Float(bitPattern: bytes.littleEndian(UInt32.self, at: offset)))),
@@ -209,11 +208,11 @@ public nonisolated struct TVIPSReader: Sendable {
 
     /// LiberTEM's `detect_shape`: the scan starts at the frame before the first (0, 1) that follows a (0, 0), and its row ends
     /// where x goes back; the rows are as many as the frames fill. `position` gives a frame's (y, x).
-    package static func findScan(frames: Int, position: (Int) -> (y: Int, x: Int)) throws -> TVIPSScan {
+    package static func findScan(frames: Int, position: (Int) throws -> (y: Int, x: Int)) throws -> TVIPSScan {
         let limit = min(frames, searchedFrames)
         var index = 0, sawOrigin = false, start: Int?
         while index < limit, start == nil {
-            let at = position(index)
+            let at = try position(index)
             if sawOrigin, at == (0, 1) { start = index - 1; break }
             if at == (0, 0) { sawOrigin = true }
             index += 1
@@ -221,7 +220,7 @@ public nonisolated struct TVIPSReader: Sendable {
         guard let start else { throw TVIPSError.scanNotFound }
         var largest = 0
         while index < limit {
-            let x = position(index).x
+            let x = try position(index).x
             if x < largest {
                 let columns = largest + 1, rows = (frames - start) / columns
                 guard rows > 0 else { break }

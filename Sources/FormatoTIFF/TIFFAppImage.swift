@@ -115,21 +115,24 @@ public nonisolated enum TIFFAppImage {
 
     // MARK: - Reading
 
-    public static func read(path: String, acceptUnequalChannels: Bool = false, colour: ColourReading = .refuse) throws -> Image {
+    /// - Parameter memoryLimit: The most bytes the decoded pixels of a compressed or tiled image may take; one that needs more is refused.
+    public static func read(path: String, acceptUnequalChannels: Bool = false, colour: ColourReading = .refuse,
+                            memoryLimit: Int = TIFFSignals.defaultMemoryLimit) throws -> Image {
         try read(bytes: FormatoBytes(path: path, storage: .standard), fileName: formatoDisplayFileName(path),
-                 acceptUnequalChannels: acceptUnequalChannels, colour: colour)
+                 acceptUnequalChannels: acceptUnequalChannels, colour: colour, memoryLimit: memoryLimit)
     }
 
     /// `acceptUnequalChannels` exists for one caller: the negative control that must show the unequal-channel refusal is
     /// live. It reads the red channel instead of refusing. `colour` says what a colour image becomes (`ColourReading`); it
     /// wins over `acceptUnequalChannels`.
     public static func read(data: Data, fileName: String, acceptUnequalChannels: Bool = false,
-                            colour: ColourReading = .refuse) throws -> Image {
-        try read(bytes: .memory(data), fileName: fileName, acceptUnequalChannels: acceptUnequalChannels, colour: colour)
+                            colour: ColourReading = .refuse, memoryLimit: Int = TIFFSignals.defaultMemoryLimit) throws -> Image {
+        try read(bytes: .memory(data), fileName: fileName, acceptUnequalChannels: acceptUnequalChannels, colour: colour, memoryLimit: memoryLimit)
     }
 
-    static func read(bytes: FormatoBytes, fileName: String, acceptUnequalChannels: Bool, colour: ColourReading) throws -> Image {
-        let page = try decodePage(bytes, fileName: fileName)
+    static func read(bytes: FormatoBytes, fileName: String, acceptUnequalChannels: Bool, colour: ColourReading,
+                     memoryLimit: Int = TIFFSignals.defaultMemoryLimit) throws -> Image {
+        let page = try decodePage(bytes, fileName: fileName, memoryLimit: memoryLimit)
         let (width, height, bytesPerSample) = (page.width, page.height, page.bytesPerSample)
         let decode = try decoder(bits: page.bitsPerSample, format: page.format, bigEndian: page.samplesBigEndian)
         var pixels = [Float](repeating: 0, count: width * height)
@@ -183,18 +186,22 @@ public nonisolated enum TIFFAppImage {
     }
 
     /// `read(path:)` at the stored bit depth: no Float32 array is made on the way.
-    public static func readStored(path: String, colour: ColourReading = .refuse) throws -> StoredImage {
-        try readStored(bytes: FormatoBytes(path: path, storage: .standard), fileName: formatoDisplayFileName(path), colour: colour)
+    public static func readStored(path: String, colour: ColourReading = .refuse,
+                                  memoryLimit: Int = TIFFSignals.defaultMemoryLimit) throws -> StoredImage {
+        try readStored(bytes: FormatoBytes(path: path, storage: .standard), fileName: formatoDisplayFileName(path), colour: colour,
+                       memoryLimit: memoryLimit)
     }
 
     /// `read(data:fileName:)` at the stored bit depth: the samples, swapped to little-endian where the file is big-endian,
     /// in one array the size of the stored image.
-    public static func readStored(data: Data, fileName: String, colour: ColourReading = .refuse) throws -> StoredImage {
-        try readStored(bytes: .memory(data), fileName: fileName, colour: colour)
+    public static func readStored(data: Data, fileName: String, colour: ColourReading = .refuse,
+                                  memoryLimit: Int = TIFFSignals.defaultMemoryLimit) throws -> StoredImage {
+        try readStored(bytes: .memory(data), fileName: fileName, colour: colour, memoryLimit: memoryLimit)
     }
 
-    static func readStored(bytes source: FormatoBytes, fileName: String, colour: ColourReading) throws -> StoredImage {
-        let page = try decodePage(source, fileName: fileName)
+    static func readStored(bytes source: FormatoBytes, fileName: String, colour: ColourReading,
+                           memoryLimit: Int = TIFFSignals.defaultMemoryLimit) throws -> StoredImage {
+        let page = try decodePage(source, fileName: fileName, memoryLimit: memoryLimit)
         let (width, height, size) = (page.width, page.height, page.bytesPerSample)
         let count = width * height
         let type = try storedType(bits: page.bitsPerSample, format: page.format)
@@ -266,7 +273,7 @@ public nonisolated enum TIFFAppImage {
         let notes: [String]
     }
 
-    private static func decodePage(_ bytes: FormatoBytes, fileName: String) throws -> Page {
+    private static func decodePage(_ bytes: FormatoBytes, fileName: String, memoryLimit: Int) throws -> Page {
         try checkFirstDirectory(bytes)
         let file: TIFFFile
         do { file = try TIFFFile(bytes: bytes, path: fileName) } catch TIFFError.notTIFF { throw Refusal.notTIFF } catch {
@@ -363,7 +370,7 @@ public nonisolated enum TIFFAppImage {
                 raw = try TIFFCompression.decodePage(
                     compression: compression, predictor: predictor, rows: height, rowsPerStrip: rowsPerStrip, width: width,
                     samples: samples, bytesPerSample: bytesPerSample, bigEndian: file.bigEndian, strips: offsets.count,
-                    tileWidth: tile?.width) { s in
+                    tileWidth: tile?.width, memoryLimit: memoryLimit) { s in
                         guard let part = bytes.sub(offsets[s], counts[s]) else { throw Refusal.truncated }
                         return Data(part)
                     }

@@ -173,12 +173,12 @@ public nonisolated struct TIFFPageLayout: Sendable, Equatable {
     /// undone (TIFFCompression).
     /// With `rows`, only the strips that hold them are read and decoded; the bytes then start at the first row of the
     /// first of those strips, `rows.lowerBound / rowsPerStrip * rowsPerStrip`.
-    func decodedPage(fd: Int32, path: String, rows: Range<Int>? = nil) throws -> Data {
+    func decodedPage(fd: Int32, path: String, rows: Range<Int>? = nil, memoryLimit: Int) throws -> Data {
         do {
             return try TIFFCompression.decodePage(
                 compression: compression, predictor: predictor, rows: height, rowsPerStrip: rowsPerStrip, width: width,
                 samples: samples, bytesPerSample: bytesPerSample, bigEndian: bigEndian, strips: stripOffsets.count,
-                tileWidth: tileWidth, only: rows) { s in
+                tileWidth: tileWidth, only: rows, memoryLimit: memoryLimit) { s in
                     try FormatoCancellation.check(FormatoCancellation.task)
                     let count = stripByteCounts[s]
                     var strip = Data(count: count)
@@ -253,6 +253,11 @@ public nonisolated struct TIFFSignals: Sendable {
     let imageJUnits: Bool
     /// `TIFFVendorBranches.readWithVendorAxes`: the vendor branch's axes are read as RosettaSciIO reads them.
     let vendorAxes: Bool
+    let memoryLimit: Int
+
+    /// The most bytes the decoded rows of one read of a compressed or tiled page may take unless the caller says otherwise: half of the
+    /// physical memory.
+    public static var defaultMemoryLimit: Int { Int(clamping: ProcessInfo.processInfo.physicalMemory / 2) }
 
     /// Reads the file with the default options: a vendor branch that is not ported is refused by name.
     public init(path: String) throws {
@@ -262,8 +267,11 @@ public nonisolated struct TIFFSignals: Sendable {
     /// Reads the file under `options`. Layout refusals (other compressions, unsupported sample layouts) hold under every
     /// option.
     ///
-    /// - Parameter storage: How the file is held while its directories are read; the pixels are read when they are asked for.
-    public init(path: String, options: TIFFReadOptions, storage: FormatoFileStorage = .standard) throws {
+    /// - Parameters:
+    ///   - storage: How the file is held while its directories are read; the pixels are read when they are asked for.
+    ///   - memoryLimit: The most bytes the decoded rows of one read of a compressed or tiled page may take; a read that needs more throws.
+    public init(path: String, options: TIFFReadOptions, storage: FormatoFileStorage = .standard,
+                memoryLimit: Int = TIFFSignals.defaultMemoryLimit) throws {
         let file = try TIFFFile(path: path, storage: storage)
         guard let first = file.directories.first else { throw TIFFError.notTIFF(formatoDisplayFileName(path)) }
         self.file = file
@@ -279,6 +287,7 @@ public nonisolated struct TIFFSignals: Sendable {
         vendorBranch = branch
         veloxCalibration = options.veloxCalibration
         imageJUnits = options.imageJUnits
+        self.memoryLimit = memoryLimit
         vendorAxes = options.vendorBranches == .readWithVendorAxes
         series = try Self.buildSeries(file)
     }
@@ -495,7 +504,7 @@ public nonisolated struct TIFFSignals: Sendable {
                                                 : "FormatoKit policy, not RosettaSciIO's: read as a plain TIFF, the \(vendorBranch) branch is not ported")))
         }
         return FormatoLazySignal(title: "", signalType: "", axes: axes, metadata: metadata,
-                                 array: TIFFSeriesArray(path: file.path, series: s, shape: shape))
+                                 array: TIFFSeriesArray(path: file.path, series: s, shape: shape, memoryLimit: memoryLimit))
     }
 
     /// The vendor branches whose axes `readWithVendorAxes` reads (TIFFVendorAxes.swift).
@@ -814,7 +823,10 @@ public nonisolated struct TIFFSeriesArray: FormatoLazyArray {
     /// ones): the read goes by image and row. Otherwise it goes by run of the last dimension through the flat element order.
     let rowsAndColumns: Bool
 
-    init(path: String, series: TIFFSeries, shape: [Int]) {
+    private let memoryLimit: Int
+
+    init(path: String, series: TIFFSeries, shape: [Int], memoryLimit: Int = TIFFSignals.defaultMemoryLimit) {
+        self.memoryLimit = memoryLimit
         self.path = path
         self.series = series
         self.shape = shape
@@ -855,7 +867,7 @@ public nonisolated struct TIFFSeriesArray: FormatoLazyArray {
             if src.layout.isCompressed {
                 guard nx > 0, ny > 0 else { continue }
                 // Only the strips that hold the slab's rows are decoded, not the whole page.
-                let page = try src.layout.decodedPage(fd: fd, path: path, rows: y0 ..< (y0 + ny))
+                let page = try src.layout.decodedPage(fd: fd, path: path, rows: y0 ..< (y0 + ny), memoryLimit: memoryLimit)
                 let rowBytes = src.layout.rowBytes
                 let firstRow = y0 / src.layout.rowsPerStrip * src.layout.rowsPerStrip
                 for y in y0..<(y0 + ny) {
@@ -908,7 +920,7 @@ public nonisolated struct TIFFSeriesArray: FormatoLazyArray {
                 let take = min(remaining, width - x)
                 let src = series.source(image)
                 if src.layout.isCompressed {
-                    if decoded?.image != image { decoded = (image, try src.layout.decodedPage(fd: fd, path: path)) }
+                    if decoded?.image != image { decoded = (image, try src.layout.decodedPage(fd: fd, path: path, memoryLimit: memoryLimit)) }
                     let at = y * src.layout.rowBytes + x * el
                     out.append(decoded!.page.subdata(in: at ..< at + take * el))
                     flat += take; remaining -= take

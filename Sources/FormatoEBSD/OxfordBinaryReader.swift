@@ -73,26 +73,28 @@ public nonisolated enum OxfordBinaryReader {
         public var mapY: [Int]?
     }
 
-    /// The scan the file at `url` holds, its patterns left in the file. The whole file is mapped, not read: the header and the first
+    /// The scan the file at `url` holds, its patterns left in the file. Of the file only this is read: the header and the first
     /// pattern's header and footer decide the layout, the footers of the first, second and last patterns the map.
     public static func read(url: URL) throws -> EBSDDataset {
-        let data = try Data(contentsOf: url, options: .alwaysMapped)
-        return try read(data: data, url: url)
+        try read(FormatoBytes(contentsOf: url.path, storage: .standard), url: url)
     }
 
-    public static func read(data: Data, url: URL) throws -> EBSDDataset {
-        let layout = try Layout(data: data)
-        return try layout.dataset(data: data, url: url)
+    public static func read(data: Data, url: URL) throws -> EBSDDataset { try read(.memory(data), url: url) }
+
+    static func read(_ bytes: FormatoBytes, url: URL) throws -> EBSDDataset {
+        let data = FormatoBytesReader(bytes)
+        return try Layout(data: data).dataset(data: data, url: url)
     }
 
     public static func metadata(data: Data) throws -> Metadata {
+        let data = FormatoBytesReader(.memory(data))
         let layout = try Layout(data: data)
         return try layout.metadata(data: data)
     }
 
     /// The number of patterns the header's start table names (kikuchipy's `n_patterns`), without reading a pattern.
     public static func patternCountInHeader(data: Data) throws -> Int {
-        try Layout(data: data).patternsInHeader
+        try Layout(data: FormatoBytesReader(.memory(data))).patternsInHeader
     }
 
     // MARK: - Layout
@@ -120,9 +122,9 @@ public nonisolated enum OxfordBinaryReader {
         var presentCount: Int { patternStarts.filter { $0 != 0 }.count }
         var allPresent: Bool { presentCount == patternsInHeader }
 
-        init(data: Data) throws {
+        init(data: FormatoBytesReader) throws {
             guard data.count >= 8 else { throw Refusal.tooShort }
-            let word = data.int64(at: 0)
+            let word = try data.int64(at: 0)
             // Int64.min has no positive counterpart: it names no version, and negating it would trap.
             guard word != .min else { throw Refusal.version(word) }
             // Locals first: a closure below cannot read a stored constant before every one is set.
@@ -137,7 +139,7 @@ public nonisolated enum OxfordBinaryReader {
             let minimumPixels = 1600
             let maximumRecords = data.count / (minimumPixels + headerSize)
             let available = max(0, (data.count - tablePosition) / 8)
-            let assumed = (0..<min(maximumRecords, available)).map { data.int64(at: tablePosition + $0 * 8) }
+            let assumed = try (0..<min(maximumRecords, available)).map { try data.int64(at: tablePosition + $0 * 8) }
             let maximumPatternSize = Int64(1024 * 1344 * 2 + headerSize)
             var jump: Int?
             if assumed.count > 1 {
@@ -149,16 +151,16 @@ public nonisolated enum OxfordBinaryReader {
             let count = version < 5 ? jump + 1 : jump
             guard count > 0 else { throw Refusal.noPatternTable }
             patternsInHeader = count
-            patternStarts = (0..<count).map { data.int64(at: tablePosition + $0 * 8) }
+            patternStarts = try (0..<count).map { try data.int64(at: tablePosition + $0 * 8) }
 
             // The first pattern's header fixes shape, pixel type and footer layout.
             let first = tablePosition + count * 8
             guard first + headerSize <= data.count else { throw Refusal.tooShort }
             let fixed = first + (version < 5 ? 0 : 8)
-            let compressed = data.int32(at: fixed)
-            let rows = Int(data.int32(at: fixed + 4))
-            let columns = Int(data.int32(at: fixed + 8))
-            let bytes = Int(data.int32(at: fixed + 12))
+            let compressed = try data.int32(at: fixed)
+            let rows = Int(try data.int32(at: fixed + 4))
+            let columns = Int(try data.int32(at: fixed + 8))
+            let bytes = Int(try data.int32(at: fixed + 12))
             if compressed != 0 { throw Refusal.compressed }
             guard rows > 0, columns > 0, bytes == rows * columns || bytes == 2 * rows * columns else {
                 throw Refusal.patternShape(rows: rows, columns: columns, bytes: bytes)
@@ -179,7 +181,7 @@ public nonisolated enum OxfordBinaryReader {
                 guard footer + 1 <= data.count else { throw Refusal.tooShort }
                 var size = 2
                 var cursor = footer
-                let flagX = data[data.startIndex + cursor] != 0
+                let flagX = try data.byte(at: cursor) != 0
                 cursor += 1
                 var xOffset: Int?
                 var yOffset: Int?
@@ -189,7 +191,7 @@ public nonisolated enum OxfordBinaryReader {
                     cursor += 8
                 }
                 guard cursor + 1 <= data.count else { throw Refusal.tooShort }
-                let flagY = data[data.startIndex + cursor] != 0
+                let flagY = try data.byte(at: cursor) != 0
                 cursor += 1
                 if flagY {
                     yOffset = cursor - footer
@@ -206,9 +208,9 @@ public nonisolated enum OxfordBinaryReader {
 
         func recordStart(_ record: Int) -> Int { firstPatternPosition + record * bytesPerRecord }
 
-        func beamX(data: Data, record: Int) -> Double? {
+        func beamX(data: FormatoBytesReader, record: Int) throws -> Double? {
             guard let beamXOffset else { return nil }
-            return data.float64(at: recordStart(record) + headerSize + patternBytes + beamXOffset)
+            return try data.float64(at: recordStart(record) + headerSize + patternBytes + beamXOffset)
         }
 
         /// A beam position that is there, or `.beamPositions` (a footer past its record).
@@ -217,9 +219,9 @@ public nonisolated enum OxfordBinaryReader {
             return value
         }
 
-        func beamY(data: Data, record: Int) -> Double? {
+        func beamY(data: FormatoBytesReader, record: Int) throws -> Double? {
             guard let beamYOffset else { return nil }
-            return data.float64(at: recordStart(record) + headerSize + patternBytes + beamYOffset)
+            return try data.float64(at: recordStart(record) + headerSize + patternBytes + beamYOffset)
         }
 
         /// The present patterns in map order, and the map they make (or the 1D list in pixels).
@@ -232,7 +234,7 @@ public nonisolated enum OxfordBinaryReader {
             var scanUnit: String
         }
 
-        func order(data: Data) throws -> Order {
+        func order(data: FormatoBytesReader) throws -> Order {
             let present = patternStarts.map { $0 != 0 }
             let n = presentCount
             let needed = firstPatternPosition + n * bytesPerRecord
@@ -248,9 +250,9 @@ public nonisolated enum OxfordBinaryReader {
             if allPresent, footerSize > 0, hasBeamX, hasBeamY, n >= 2 {
                 let firstRecord = fileOrder[0], secondRecord = fileOrder[1], lastRecord = fileOrder[n - 1]
                 // A footer whose beam position lies past the record (a damaged file) gives no map.
-                guard let firstX = beamX(data: data, record: firstRecord), let secondX = beamX(data: data, record: secondRecord),
-                      let lastX = beamX(data: data, record: lastRecord),
-                      let firstY = beamY(data: data, record: firstRecord), let lastY = beamY(data: data, record: lastRecord) else {
+                guard let firstX = try beamX(data: data, record: firstRecord), let secondX = try beamX(data: data, record: secondRecord),
+                      let lastX = try beamX(data: data, record: lastRecord),
+                      let firstY = try beamY(data: data, record: firstRecord), let lastY = try beamY(data: data, record: lastRecord) else {
                     throw Refusal.beamPositions
                 }
                 let step = secondX - firstX
@@ -270,7 +272,7 @@ public nonisolated enum OxfordBinaryReader {
         /// The dataset: patterns in map order through `fileIndexByPosition` (nil when the records are already in map order, as
         /// kikuchipy leaves a consecutive file unsorted), kikuchipy's default detector (projection centre 0.5, 0.5, 0.5 in the
         /// Bruker convention, sample tilt 70°) and no map of its own.
-        func dataset(data: Data, url: URL) throws -> EBSDDataset {
+        func dataset(data: FormatoBytesReader, url: URL) throws -> EBSDDataset {
             let found = try order(data: data)
             let n = found.fileOrder.count
             let consecutive = found.fileOrder == Array(0..<n)
@@ -284,16 +286,16 @@ public nonisolated enum OxfordBinaryReader {
                                dataType: source.dataType, stepY: found.step, stepX: found.step, scanUnit: found.scanUnit, detector: detector, patterns: source)
         }
 
-        func metadata(data: Data) throws -> Metadata {
+        func metadata(data: FormatoBytesReader) throws -> Metadata {
             let found = try order(data: data)
             let fileOrder = found.fileOrder
-            let beamXs: [Double]? = hasBeamX ? try fileOrder.map { try beam(beamX(data: data, record: $0)) } : nil
-            let beamYs: [Double]? = hasBeamY ? try fileOrder.map { try beam(beamY(data: data, record: $0)) } : nil
+            let beamXs: [Double]? = hasBeamX ? try fileOrder.map { try beam(try beamX(data: data, record: $0)) } : nil
+            let beamYs: [Double]? = hasBeamY ? try fileOrder.map { try beam(try beamY(data: data, record: $0)) } : nil
             var mapX: [Int]?
             var mapY: [Int]?
             if version >= 5 {
-                mapX = fileOrder.map { Int(data.int32(at: recordStart($0))) }
-                mapY = fileOrder.map { Int(data.int32(at: recordStart($0) + 4)) }
+                mapX = try fileOrder.map { Int(try data.int32(at: recordStart($0))) }
+                mapY = try fileOrder.map { Int(try data.int32(at: recordStart($0) + 4)) }
             }
             return Metadata(map1DIDs: found.map1DIDs, fileOrder: fileOrder, beamX: beamXs, beamY: beamYs, mapX: mapX, mapY: mapY)
         }
@@ -302,17 +304,14 @@ public nonisolated enum OxfordBinaryReader {
 
 // MARK: - Little-endian words
 
-fileprivate extension Data {
-    /// Little-endian loads at an offset from the data's start (the file's byte positions), unaligned.
-    func int64(at offset: Int) -> Int64 {
-        Int64(littleEndian: withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: Int64.self) })
+fileprivate extension FormatoBytesReader {
+    /// A little-endian word at a byte of the file; the callers have checked that it lies inside, so nil means the file cannot be read.
+    private func word<T: FixedWidthInteger>(_ offset: Int, _: T.Type) throws -> T {
+        guard let word = load(offset, as: T.self) else { throw OxfordBinaryReader.Refusal.tooShort }
+        return T(littleEndian: word)
     }
-
-    func int32(at offset: Int) -> Int32 {
-        Int32(littleEndian: withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: Int32.self) })
-    }
-
-    func float64(at offset: Int) -> Double {
-        Double(bitPattern: UInt64(littleEndian: withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt64.self) }))
-    }
+    func int64(at offset: Int) throws -> Int64 { try word(offset, Int64.self) }
+    func int32(at offset: Int) throws -> Int32 { try word(offset, Int32.self) }
+    func float64(at offset: Int) throws -> Double { Double(bitPattern: try word(offset, UInt64.self)) }
+    func byte(at offset: Int) throws -> UInt8 { try word(offset, UInt8.self) }
 }

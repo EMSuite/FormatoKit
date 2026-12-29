@@ -30,33 +30,36 @@ import FormatoCore
 extension TIAReader {
     /// The series of the .emi file at `url`, one lazy signal per `<name>_<digit>.ser` beside it, each with the metadata the
     /// .emi gives it, as HyperSpy loads an .emi.
-    /// - Parameter onlyValidData: as in `read(url:onlyValidData:)`.
+    /// - Parameters:
+    ///   - onlyValidData: as in `read(url:onlyValidData:storage:)`.
+    ///   - storage: as in `read(url:onlyValidData:storage:)`, for the .emi and for its series.
     /// - Throws: ``TIAError/emi(_:)`` when the .emi holds no metadata document, a document cannot be read, or no series is
-    ///   beside it; what `read(url:onlyValidData:)` throws for a series; `FormatoReadError.cannotOpen`.
-    public static func readEMI(url: URL, onlyValidData: Bool = true) throws -> [FormatoLazySignal] {
-        let data: Data
-        do { data = try Data(contentsOf: url, options: .alwaysMapped) } catch {
-            throw FormatoReadError.cannotOpen(formatoDisplayFileName(url.path), error.localizedDescription)
+    ///   beside it; what `read(url:onlyValidData:storage:)` throws for a series; `FormatoReadError.cannotOpen`.
+    public static func readEMI(url: URL, onlyValidData: Bool = true, storage: FormatoFileStorage = .standard) throws -> [FormatoLazySignal] {
+        let file = try FormatoBytes(path: url.path, storage: storage)
+        func document(_ range: Range<Int>) throws -> Data {
+            guard let bytes = file.sub(range.lowerBound, range.count) else { throw FormatoReadError.truncated(formatoDisplayFileName(url.path)) }
+            return bytes
         }
-        let objects = try EMIObjects.ranges(in: data)
+        guard let objects = try EMIObjects.ranges(in: file) else { throw FormatoReadError.truncated(formatoDisplayFileName(url.path)) }
         let series = try seriesFiles(beside: url)
         guard !series.isEmpty else {
             throw TIAError.emi("no \(url.deletingPathExtension().lastPathComponent)_<digit>.ser file beside it can be read: the data is in "
                 + "those files, and an app that was given the .emi alone needs their folder too")
         }
         guard !objects.isEmpty else { throw TIAError.emi("no <ObjectInfo> document") }
-        let first = try EMIObjectInfo(data[objects[0]])
+        let first = try EMIObjectInfo(document(objects[0]))
         var signals: [FormatoLazySignal] = []
         for (digit, serURL) in series {
             let signal: FormatoLazySignal
             do {
-                signal = try read(url: serURL, onlyValidData: onlyValidData, imageUnits: { first.imageUnits(header: $0) })
+                signal = try read(url: serURL, onlyValidData: onlyValidData, storage: storage, imageUnits: { first.imageUnits(header: $0) })
             } catch TIAError.noValidData {
                 continue
             }
             let index = digit - 1 < 0 ? objects.count - 1 : digit - 1
             var own: EMIObjectInfo?
-            if index == 0 { own = first } else if index < objects.count { own = try EMIObjectInfo(data[objects[index]]) }
+            if index == 0 { own = first } else if index < objects.count { own = try EMIObjectInfo(document(objects[index])) }
             var metadata = signal.metadata
             let emiName = formatoDisplayFileName(url.path)
             if let stamp = first.dateAndTime {
@@ -125,19 +128,30 @@ nonisolated enum EMIObjects {
 
     /// `get_xml_info_from_emi`: each start searched from one byte past the last start (the first from byte 1), each end
     /// from its start; a start with no end refuses the file (RosettaSciIO would hand an empty document to the parser).
-    static func ranges(in data: Data) throws -> [Range<Data.Index>] {
-        var out: [Range<Data.Index>] = []
-        var from = data.startIndex
-        while true {
-            from += 1
-            guard from < data.endIndex, let start = data.range(of: open, in: from..<data.endIndex)?.lowerBound else { break }
-            guard let end = data.range(of: close, in: start..<data.endIndex)?.upperBound else {
-                throw TIAError.emi("an <ObjectInfo> with no </ObjectInfo>")
+    /// Nil when the file got shorter. It is searched `window` bytes at a time, so a file read in pieces is never in memory whole.
+    static func ranges(in file: FormatoBytes, window: Int = 4 << 20) throws -> [Range<Int>]? {
+        var starts: [Int] = [], ends: [Int] = [], at = 0
+        while at < file.count {
+            // Past the window as far as a name that starts in its last byte reaches.
+            guard let bytes = file.sub(at, min(window + close.count - 1, file.count - at)) else { return nil }
+            func places(_ name: Data) -> [Int] {
+                var out: [Int] = [], from = bytes.startIndex
+                while let found = bytes.range(of: name, in: from ..< bytes.endIndex)?.lowerBound, found - bytes.startIndex < window {
+                    out.append(at + found - bytes.startIndex)
+                    from = found + 1
+                }
+                return out
             }
-            out.append(start..<end)
-            from = start
+            starts += places(open)
+            ends += places(close)
+            at += window
         }
-        return out
+        var end = 0
+        return try starts.filter { $0 > 0 }.map { start in
+            while end < ends.count, ends[end] < start { end += 1 }
+            guard end < ends.count else { throw TIAError.emi("an <ObjectInfo> with no </ObjectInfo>") }
+            return start ..< ends[end] + close.count
+        }
     }
 }
 

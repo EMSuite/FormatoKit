@@ -55,11 +55,13 @@ public nonisolated struct NPYReader: Sendable {
     /// - Parameters:
     ///   - path: The `.npy` file.
     ///   - scanShape: Rows and columns of the scan, for a stack of three dimensions whose images are its patterns, row by row.
-    public init(path: String, scanShape: (rows: Int, columns: Int)? = nil) throws {
+    ///   - storage: How the file is held: mapped on a Mac and read in pieces on an iPad unless the caller chooses.
+    public init(path: String, scanShape: (rows: Int, columns: Int)? = nil, storage: FormatoFileStorage = .standard) throws {
         let name = formatoDisplayFileName(path)
-        let file = try FormatoMappedFile(path: path)
-        // `bytes` points into the mapped file without holding it.
-        let (header, offset) = try withExtendedLifetime(file) { try NPYReader.header(file.bytes, name: name) }
+        let file = try FormatoOpenFile(path: path, storage: storage)
+        let head = try file.block(0 ..< min(file.length, 12 + NPYReader.longestHeader))
+        // `bytes` points into the block without holding it.
+        let (header, offset) = try withExtendedLifetime(head) { try NPYReader.header(head.bytes, name: name) }
         let (element, swapped) = try NPYReader.element(header.descr)
         guard header.shape.count >= 2 else { throw NPYError.unsupported("a list of numbers, no image") }
         guard !header.shape.contains(0) else { throw NPYError.unsupported("an array without values") }
