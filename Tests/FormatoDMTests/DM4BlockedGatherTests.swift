@@ -8,7 +8,7 @@
 import Foundation
 import Testing
 import FormatoCore
-import FormatoDM
+@testable import FormatoDM
 
 @Suite struct DM4BlockedGatherTests {
     enum Stored: CaseIterable { case float32, uint16, int8 }
@@ -89,6 +89,7 @@ import FormatoDM
         defer { try? FileManager.default.removeItem(at: URL(fileURLWithPath: path).deletingLastPathComponent()) }
         for convention in [DM4GatherConvention.rosettaSciIO, .appCalibratedAxes] {
             let cube = try DM4Datacube(path: path, convention: convention)
+            let pieces = try DM4Datacube(path: path, convention: convention, storage: .readInPieces)
             let app = convention == .appCalibratedAxes
             #expect(cube.layout.permutation == (app && scanFirst ? [2, 3, 1, 0] : [0, 1, 2, 3]))
             let shape = cube.signal.array.shape
@@ -99,6 +100,54 @@ import FormatoDM
                                          start: start, count: count)
                 let got = Self.floats(slab, as: slab.dataType)
                 #expect(got.map(\.bitPattern) == want.map(\.bitPattern), "\(type) scanFirst \(scanFirst) \(convention) \(start) \(count)")
+                #expect(try pieces.signal.array.read(start: start, count: count) == slab, "in pieces: \(type) \(scanFirst) \(convention) \(start) \(count)")
+            }
+        }
+    }
+
+    /// How much a slab reads: never much more than lies between its first and its last scan position, and in few reads where the
+    /// scan is small.
+    @Test func theReadsInPiecesFitTheSlab() {
+        /// The reads and their bytes for a scan [y, x] and a detector [qy, qx] of uint16, stored scan-first.
+        func reads(scan: [Int], detector: [Int], count: [Int]) -> (number: Int, bytes: Int, held: Int) {
+            let strides = [scan[1], 1, scan[0] * scan[1], detector[0] * scan[0] * scan[1]]
+            let plan = DM4Pieces(outStrides: strides, count: count, storedSize: 2, tile: 16)
+            var number = 0, bytes = 0
+            for y in stride(from: 0, to: count[0], by: plan.rows) {
+                for q in stride(from: 0, to: count[2], by: plan.run) {
+                    number += count[3]
+                    bytes += count[3] * plan.bytes(rows: min(plan.rows, count[0] - y), pixels: min(plan.run, count[2] - q))
+                }
+            }
+            return (number, bytes, plan.columnBytes * plan.tile)
+        }
+        // One pattern of a small scan: the file once, in a read or two per detector column.
+        for scan in [[16, 16], [2, 4], [1, 4]] {
+            let one = reads(scan: scan, detector: [1024, 1024], count: [1, 1, 1024, 1024])
+            #expect(one.number <= 2 * 1024 && one.bytes <= 1024 * 1024 * scan[0] * scan[1] * 2 && one.held <= 4 << 20, "\(scan) \(one)")
+        }
+        // One pattern of a large scan: a read and two bytes per detector pixel.
+        let pattern = reads(scan: [512, 512], detector: [128, 128], count: [1, 1, 128, 128])
+        #expect(pattern.number == 128 * 128 && pattern.bytes == 128 * 128 * 2)
+        // The whole scan: every byte once.
+        for scan in [[16, 16], [512, 512], [2000, 3000]] {
+            let all = reads(scan: scan, detector: [128, 128], count: scan + [128, 128])
+            #expect(all.bytes == 128 * 128 * scan[0] * scan[1] * 2 && all.held <= 4 << 20, "\(scan) \(all)")
+        }
+    }
+
+    /// A larger scan, whose detector pixels lie further apart than `gapBytes` unless a slab takes most of it.
+    @Test(arguments: Stored.allCases)
+    func aLargeScanReadInPiecesEqualsTheMappedOne(type: Stored) throws {
+        let path = try Self.file(type, dims: [210, 130, 3, 18], scanFirst: true)
+        defer { try? FileManager.default.removeItem(at: URL(fileURLWithPath: path).deletingLastPathComponent()) }
+        for keep in [true, false] {
+            let mapped = try DM4Datacube(path: path, convention: .appCalibratedAxes, storage: .mapped, keepStoredType: keep).signal.array
+            let pieces = try DM4Datacube(path: path, convention: .appCalibratedAxes, storage: .readInPieces, keepStoredType: keep).signal.array
+            #expect(mapped.shape == [130, 210, 3, 18])
+            for (start, count) in [([0, 0, 0, 0], [130, 210, 3, 18]), ([129, 209, 0, 0], [1, 1, 3, 18]), ([64, 7, 1, 1], [1, 1, 2, 17]),
+                                   ([3, 5, 0, 15], [2, 200, 3, 3]), ([10, 0, 1, 0], [100, 210, 1, 17]), ([1, 3, 0, 0], [128, 205, 3, 18]), ([0, 209, 2, 17], [130, 1, 1, 1])] {
+                #expect(try pieces.read(start: start, count: count) == mapped.read(start: start, count: count), "\(type) \(keep) \(start) \(count)")
             }
         }
     }

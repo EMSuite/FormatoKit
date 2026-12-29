@@ -118,11 +118,13 @@ import FormatoCore
 extension AcquisitionMetadata {
     /// The FEI1/FEI2 record under the consumer's rules; empty when the file carries none. Throws `MRCError` when the
     /// header is not an MRC header.
-    static func mrcApp(data: Data) throws -> AcquisitionMetadata {
-        guard data.count >= 1024 else {
-            throw MRCError.notMRC("\(data.count) bytes, shorter than an MRC header")
+    static func mrcApp(data: Data) throws -> AcquisitionMetadata { try mrcApp(.memory(data)) }
+
+    private static func mrcApp(_ file: FormatoBytes) throws -> AcquisitionMetadata {
+        guard let first = file.sub(0, 1024) else {
+            throw MRCError.notMRC("\(file.count) bytes, shorter than an MRC header")
         }
-        let header = [UInt8](data.prefix(1024))
+        let header = [UInt8](first)
         guard header[208..<212].elementsEqual(Array("MAP ".utf8)) else {
             throw MRCError.notMRC("no \"MAP \" id")
         }
@@ -135,7 +137,7 @@ extension AcquisitionMetadata {
         }
         // NSYMBT, word 23 (bytes 92..<96), in the header's byte order.
         let extended = Int(Int32(bitPattern: FEIRecord.word(header, at: 92, bigEndian: bigEndian)))
-        guard extended >= 0, extended <= data.count - 1024 else { throw MRCError.truncated }
+        guard extended >= 0, extended <= file.count - 1024 else { throw MRCError.truncated }
 
         // Only the FEI1/FEI2 extended headers are read (mrcfile's two supported types); the size comes from the type.
         let exttyp = Array(header[104..<108])
@@ -147,9 +149,8 @@ extension AcquisitionMetadata {
         } else {
             return AcquisitionMetadata()
         }
-        guard extended >= recordSize else { return AcquisitionMetadata() }
-        let start = data.startIndex + 1024
-        let record = FEIRecord(bytes: [UInt8](data[start ..< start + recordSize]), bigEndian: bigEndian)
+        guard extended >= recordSize, let bytes = file.sub(1024, recordSize) else { return AcquisitionMetadata() }
+        let record = FEIRecord(bytes: [UInt8](bytes), bigEndian: bigEndian)
         // mrcfile's own test that the extended header is that type: the record states its own size.
         guard record.int32(at: 0) == Int32(recordSize) else { return AcquisitionMetadata() }
 
@@ -307,31 +308,30 @@ extension AcquisitionMetadata {
     /// The acquisition values an MRC file records: see the conventions above. Throws `MRCError` for bytes that are not
     /// an MRC header.
     public static func mrc(data: Data, convention: AcquisitionMetadataConvention = .rosettaSciIO) throws -> AcquisitionMetadata {
+        try mrc(.memory(data), convention: convention)
+    }
+
+    static func mrc(_ file: FormatoBytes, convention: AcquisitionMetadataConvention) throws -> AcquisitionMetadata {
         switch convention {
-        case .app: return try mrcApp(data: data)
-        case .rosettaSciIO: return try mrcReference(data: data)
+        case .app: return try mrcApp(file)
+        case .rosettaSciIO: return try mrcReference(file)
         }
     }
 
-    /// The file at `path`, memory-mapped.
+    /// The file at `path`: its header alone is looked at.
     public static func mrc(path: String, convention: AcquisitionMetadataConvention = .rosettaSciIO) throws -> AcquisitionMetadata {
-        let data: Data
-        do { data = try Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) } catch {
-            throw FormatoReadError.cannotOpen(formatoDisplayFileName(path), error.localizedDescription)
-        }
-        return try mrc(data: data, convention: convention)
+        try mrc(FormatoBytes(path: path, storage: .standard), convention: convention)
     }
 
-    private static func mrcReference(data: Data) throws -> AcquisitionMetadata {
-        guard data.count >= 1024 else {
-            throw MRCError.notMRC("\(data.count) bytes, shorter than an MRC header")
+    private static func mrcReference(_ file: FormatoBytes) throws -> AcquisitionMetadata {
+        guard let first = file.sub(0, 1024) else {
+            throw MRCError.notMRC("\(file.count) bytes, shorter than an MRC header")
         }
         var out = AcquisitionMetadata()
-        let next = Int(FEIRecord.word([UInt8](data.prefix(1024)), at: 92, bigEndian: false))
+        let next = Int(FEIRecord.word([UInt8](first), at: 92, bigEndian: false))
         // `std_header["NEXT"] / 1024 == 128`, and the 1024 records must fit (else `f.tell()` differs and the header is dropped).
-        guard next == 128 * 1024, data.count >= 1024 + next else { return out }
-        let start = data.startIndex + 1024
-        let record = [UInt8](data[start ..< start + 128])
+        guard next == 128 * 1024, file.count >= 1024 + next, let bytes = file.sub(1024, 128) else { return out }
+        let record = [UInt8](bytes)
         func float(at offset: Int) -> Double { Double(Float(bitPattern: FEIRecord.word(record, at: offset, bigEndian: false))) }
         // `fei_header` a_tilt, b_tilt, x_stage, y_stage, z_stage (offsets 0 ... 16, float32; mapping :711-716): as stored, no conversion.
         let stored = "as stored in the FEI header (float32), no conversion"

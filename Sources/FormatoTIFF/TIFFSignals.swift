@@ -261,8 +261,10 @@ public nonisolated struct TIFFSignals: Sendable {
 
     /// Reads the file under `options`. Layout refusals (other compressions, unsupported sample layouts) hold under every
     /// option.
-    public init(path: String, options: TIFFReadOptions) throws {
-        let file = try TIFFFile(path: path)
+    ///
+    /// - Parameter storage: How the file is held while its directories are read; the pixels are read when they are asked for.
+    public init(path: String, options: TIFFReadOptions, storage: FormatoFileStorage = .standard) throws {
+        let file = try TIFFFile(path: path, storage: storage)
         guard let first = file.directories.first else { throw TIFFError.notTIFF(formatoDisplayFileName(path)) }
         self.file = file
         var branch: String?
@@ -313,7 +315,7 @@ public nonisolated struct TIFFSignals: Sendable {
     }
 
     static func buildSeries(_ file: TIFFFile) throws -> [TIFFSeries] {
-        let size = file.data.count
+        let size = file.bytes.count
         let first = file.directories[0]
         let name = formatoDisplayFileName(file.path)
         let layout0 = try TIFFPageLayout.of(first, bigEndian: file.bigEndian, fileSize: size)
@@ -388,7 +390,7 @@ public nonisolated struct TIFFSignals: Sendable {
         if images == 1 && pages > 1 { images = pages }
         let nbytes = try mul(images, page.pageBytes)
         // A compressed page's data are smaller than its pixels; the check holds for uncompressed pages only.
-        guard page.isCompressed || page.stripOffsets[0] <= file.data.count - nbytes else { return nil }   // "metadata invalid or corrupted": None
+        guard page.isCompressed || page.stripOffsets[0] <= file.bytes.count - nbytes else { return nil }   // "metadata invalid or corrupted": None
         let order: String
         switch meta["order"] { case .string(let s)?: order = s.lowercased(); default: order = "czt" }
         var axes: [Character], shape: [Int]
@@ -419,7 +421,7 @@ public nonisolated struct TIFFSignals: Sendable {
         } else {
             guard pages >= images else { throw TIFFError.unsupportedSeries(file: name, series: "an ImageJ stack that counts \(images) images over \(pages) pages") }
             layouts = try file.directories.prefix(images).map {
-                let l = try TIFFPageLayout.of($0, bigEndian: file.bigEndian, fileSize: file.data.count)
+                let l = try TIFFPageLayout.of($0, bigEndian: file.bigEndian, fileSize: file.bytes.count)
                 guard l.width == page.width, l.height == page.height, l.dataType == page.dataType else {
                     throw TIFFError.unsupportedSeries(file: name, series: "an ImageJ stack whose pages differ from the first")
                 }

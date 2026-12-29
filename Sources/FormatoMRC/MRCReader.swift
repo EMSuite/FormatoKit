@@ -29,11 +29,9 @@ public nonisolated struct MRCReader: Sendable {
     ///   header claims; `FormatoReadError` when it cannot be opened.
     public init(path: String) throws {
         let name = formatoDisplayFileName(path)
-        let file: Data
-        do { file = try Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) } catch {
-            throw FormatoReadError.cannotOpen(name, error.localizedDescription)
-        }
-        guard file.count >= 1024 else { throw MRCError.notMRC("\(file.count) bytes, shorter than an MRC header") }
+        // The header and FEI's first extended record, never the pixels: a map of the whole file takes address space an iPad may not have.
+        let source = try FormatoBytes(path: path, storage: .standard), length = source.count
+        guard length >= 1024, let file = source.sub(0, min(length, 2048)) else { throw MRCError.notMRC("\(length) bytes, shorter than an MRC header") }
         let h = MRCHeaderBytes(file)
         let nx = Int(h.u32(0)), ny = Int(h.u32(4)), nz = Int(h.u32(8)), mode = Int(h.u32(12))
         guard nx > 0, ny > 0, nz > 0 else { throw MRCError.notMRC("its header states \(nx) x \(ny) x \(nz) pixels") }
@@ -57,9 +55,9 @@ public nonisolated struct MRCReader: Sendable {
             count = p
         }
         let (bytes, o2) = count.multipliedReportingOverflow(by: type.byteSize)
-        guard !o2, offset <= file.count, bytes <= file.count - offset else { throw MRCError.truncated }
+        guard !o2, offset <= length, bytes <= length - offset else { throw MRCError.truncated }
 
-        let isFEI = next == 128 * 1024 && file.count >= offset
+        let isFEI = next == 128 * 1024 && length >= offset
         var scales: [Double], offsets: [Double]
         if isFEI {
             let pixel = Float(bitPattern: MRCHeaderBytes(file, base: 1024).u32(44))

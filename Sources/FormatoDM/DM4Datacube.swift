@@ -13,14 +13,8 @@ public nonisolated enum DM4GatherConvention: Sendable {
     case appCalibratedAxes
 }
 
-/// How the pixel bytes are held while the reader lives.
-public nonisolated enum DM4DatacubeStorage: Sendable {
-    /// Read-only `mmap` of the file (default). The file must stay unchanged while the reader or its signal exists.
-    case mapped
-    /// The object's pixel bytes are read into memory once, at open. Use for files on network or removable volumes, where a
-    /// mapping can fault or change under the reader. Needs as much memory as the object; the file may change afterwards.
-    case readIntoMemory
-}
+/// How the pixel bytes are held while the reader lives: the choice every reader of large scans has.
+public typealias DM4DatacubeStorage = FormatoFileStorage
 
 /// The storage layout `DM4Datacube` chose: what the unit-domain rule decided, so a consumer need not repeat it.
 public nonisolated struct DM4DatacubeLayout: Sendable, Equatable {
@@ -38,7 +32,7 @@ public nonisolated struct DM4DatacubeLayout: Sendable, Equatable {
     public let outputType: FormatoDataType
 }
 
-/// A lazy mapped 4D image, parsed through `DM4Experiment`'s tag tree without a second DM parser.
+/// A lazy 4D image, parsed through `DM4Experiment`'s tag tree without a second DM parser.
 /// The default signal preserves RosettaSciIO's stored array. The app option gathers scan-fastest storage.
 /// Only requested slabs are copied. Keep the file unchanged while this reader or its signal exists.
 public nonisolated struct DM4Datacube: Sendable {
@@ -52,7 +46,7 @@ public nonisolated struct DM4Datacube: Sendable {
     /// The storage layout the convention chose.
     public let layout: DM4DatacubeLayout
 
-    /// Opens a rank-four real-valued DM4 image with a read-only mapping.
+    /// Opens a rank-four real-valued DM4 image; its pixels are read when they are asked for.
     ///
     /// A rank-three object `(N, Qy, Qx)` is read as the four-dimensional `[scanY, scanX, Qy, Qx]` when the file's
     /// "Scan shape X" and "Scan shape Y" tags multiply to `N` (py4DSTEM's NCEM TitanX reshape, without its two-pixel roll):
@@ -63,13 +57,13 @@ public nonisolated struct DM4Datacube: Sendable {
     ///   - objectIndex: The `DM4ImageObject.index` to use, or nil to select the first datacube.
     ///   - convention: Stored reference order by default, or the separately pinned app layout.
     ///   - options: Existing tag-walk string limits.
-    ///   - storage: `.mapped` (default) or `.readIntoMemory`.
+    ///   - storage: How the file is held: mapped on a Mac and read in pieces on an iPad unless the caller chooses.
     ///   - keepStoredType: In the app convention, return the stored element type instead of Float32: the same layout and
     ///     axes, each value the file's own bytes (FormatoKit#115 part 2). The reference convention keeps it always.
     /// - Throws: `DM4Error` for malformed data, unsupported types or absence of a datacube; `.cannotOpen` with a sentence
     ///   for an object of more than four dimensions.
     public init(path: String, objectIndex: Int? = nil, convention: DM4GatherConvention = .rosettaSciIO,
-                options: DMReadOptions = DMReadOptions(), storage: DM4DatacubeStorage = .mapped,
+                options: DMReadOptions = DMReadOptions(), storage: DM4DatacubeStorage = .standard,
                 keepStoredType: Bool = false) throws {
         let file = try DMFile(path: path, options: options)
         let tree = try DM4Experiment.tagTree(path: path, options: options)
@@ -109,7 +103,7 @@ public nonisolated struct DM4Datacube: Sendable {
         do { n = try FormatoArray.elementCount(shape + [type.byteSize]) } catch { throw DM4Error.truncated }
         // A declared data length of 0 is tolerated (the tag says nothing): the dimensions give the length.
         guard object.dataOffset >= 0, object.dataByteCount == n || object.dataByteCount == 0 else { throw DM4Error.truncated }
-        let mapping = try DM4Mapping(path: path, storage: storage, dataOffset: object.dataOffset, dataBytes: n)
+        let pixels = try Self.pixels(path: path, storage: storage, dataOffset: object.dataOffset, dataBytes: n)
         var permutation = [0,1,2,3]
         var note: String?
         var axes = DMFile.axes(of: object)
@@ -155,10 +149,24 @@ public nonisolated struct DM4Datacube: Sendable {
         }
         let outputType: FormatoDataType = app && !keepStoredType ? .float32 : type
         layout = DM4DatacubeLayout(storedShape: shape, permutation: permutation, storedType: type, outputType: outputType)
-        let array = DM4GatherArray(mapping: mapping, offset: mapping.dataStart, storedType: type, dataType: outputType,
+        let array = DM4GatherArray(file: pixels, offset: object.dataOffset, storedType: type, dataType: outputType,
                                   storedShape: shape, shape: outputShape, permutation: permutation)
         signal = FormatoLazySignal(title: object.name, signalType: DMFile.signalType(of: object), axes: axes,
                                   metadata: file.metadata(of: object), array: array)
+    }
+
+    /// The file, checked to be a DM file that holds the object's `dataBytes`.
+    private static func pixels(path: String, storage: DM4DatacubeStorage, dataOffset: Int, dataBytes: Int) throws -> FormatoFileBytes {
+        do {
+            return try FormatoFileBytes(path: path, storage: storage) { file, length in
+                var version: UInt32 = 0
+                guard length >= 4, pread(file, &version, 4, 0) == 4, [3, 4].contains(UInt32(bigEndian: version)),
+                      dataOffset <= length, dataBytes <= length - dataOffset else { throw DM4Error.truncated }
+                return dataOffset ..< dataOffset + dataBytes
+            }
+        } catch FormatoFileBytes.Failure.cutOff { throw DM4Error.truncated } catch is FormatoFileBytes.Failure {
+            throw DM4Error.cannotOpen(URL(fileURLWithPath: path).lastPathComponent)
+        }
     }
 
     /// One frame as a `[1,1,Qy,Qx]` array, indexed in this convention's first two dimensions.
@@ -172,56 +180,11 @@ private func axisDomain(_ units: String?) -> Int? {
     if normalized == "mrad" || normalized.contains("1/") || normalized.contains("^-1") || normalized.contains("⁻¹") { return 1 }
     return ["nm","µm","um","å","angstrom","angstroms"].contains(normalized) ? 0 : nil
 }
-private final class DM4Mapping: @unchecked Sendable {
-    /// Where the pixel bytes start, relative to `pointer`.
-    let dataStart: Int
-    let pointer: UnsafeMutableRawPointer
-    private let mapped: Bool
-    private let fd: Int32
-    private let length: Int
-    init(path: String, storage: DM4DatacubeStorage, dataOffset: Int, dataBytes: Int) throws {
-        let name = URL(fileURLWithPath: path).lastPathComponent
-        let descriptor = open(path, O_RDONLY)
-        guard descriptor >= 0 else { throw DM4Error.cannotOpen(name) }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_size > 0, info.st_size <= Int.max else { close(descriptor); throw DM4Error.truncated }
-        let fileLength = Int(info.st_size)
-        var version: UInt32 = 0
-        guard fileLength >= 4, pread(descriptor, &version, 4, 0) == 4, [3, 4].contains(UInt32(bigEndian: version)),
-              dataOffset <= fileLength, dataBytes <= fileLength - dataOffset else { close(descriptor); throw DM4Error.truncated }
-        switch storage {
-        case .mapped:
-            guard let p = mmap(nil, fileLength, PROT_READ, MAP_PRIVATE, descriptor, 0), p != MAP_FAILED else { close(descriptor); throw DM4Error.cannotOpen(name) }
-            fd = descriptor; length = fileLength; pointer = p; dataStart = dataOffset; mapped = true
-        case .readIntoMemory:
-            guard let buffer = malloc(max(dataBytes, 1)) else { close(descriptor); throw DM4Error.truncated }
-            var done = 0
-            while done < dataBytes {
-                // One ask per 64 MiB read (#106): a cancelled open frees what it read and stops.
-                if FormatoCancellation.task() { free(buffer); close(descriptor); throw FormatoCancelled() }
-                let got = pread(descriptor, buffer + done, min(dataBytes - done, 1 << 26), off_t(dataOffset + done))
-                if got < 0 && errno == EINTR { continue }
-                if got <= 0 { free(buffer); close(descriptor); throw DM4Error.truncated }
-                done += got
-            }
-            close(descriptor)
-            fd = -1; length = dataBytes; pointer = buffer; dataStart = 0; mapped = false
-        }
-    }
-    deinit {
-        if mapped { munmap(pointer, length); close(fd) } else { free(pointer) }
-    }
-    func checkSize() throws {
-        guard mapped else { return }
-        var info = stat()
-        guard fstat(fd, &info) == 0, info.st_size == length else { throw DM4Error.truncated }
-    }
-}
 private struct DM4GatherArray: FormatoLazyArray {
-    let mapping: DM4Mapping; let offset: Int; let storedType: FormatoDataType; let dataType: FormatoDataType
+    let file: FormatoFileBytes; let offset: Int; let storedType: FormatoDataType; let dataType: FormatoDataType
     let storedShape: [Int]; let shape: [Int]; let permutation: [Int]
     func read(start: [Int], count: [Int]) throws -> FormatoArray {
-        try FormatoArray.validateSlab(start: start, count: count, shape: shape); try mapping.checkSize()
+        try FormatoArray.validateSlab(start: start, count: count, shape: shape); guard file.isUnchanged else { throw DM4Error.truncated }
         let elements = try FormatoArray.elementCount(count)
         let total = try FormatoArray.elementCount(count + [dataType.byteSize])
         var out = Data(count: total)
@@ -232,22 +195,33 @@ private struct DM4GatherArray: FormatoLazyArray {
         let outStrides = (0..<4).map { storedStrides[permutation[$0]] }
         let inner = shape[3], innerStride = outStrides[3]
         let storedSize = storedType.byteSize, outSize = dataType.byteSize
-        let base = mapping.pointer + offset
         // Permuted, with more than one step along the leading axis of smallest file stride: tile (see blockedGather).
         let fast = (0..<3).min { outStrides[$0] < outStrides[$1] }!
-        if innerStride != 1 && count[fast] > 1 {
+        let base = file.pointer(at: offset)
+        if innerStride != 1, base == nil {
+            try out.withUnsafeMutableBytes { raw in
+                try gatherInPieces(outStrides: outStrides, start: start, count: count, into: raw.baseAddress!)
+            }
+            return try FormatoArray(dataType: dataType, shape: count, bytes: out)
+        }
+        if innerStride != 1 && count[fast] > 1, let base {
             try out.withUnsafeMutableBytes { raw in
                 try blockedGather(base: base, fast: fast, outStrides: outStrides, start: start, count: count, into: raw.baseAddress!)
             }
             return try FormatoArray(dataType: dataType, shape: count, bytes: out)
         }
+        // Read in pieces (in stored order, so a slab's element is the file's), a frame's rows come in one go.
+        let frame = shape[2] * inner
+        let top = start[2] * inner + start[3], bottom = top + (count[2] - 1) * inner + count[3]
+        let reader = file.reader()
+        var failure: (any Error)?
         try out.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in
             var dst = raw.baseAddress!
             // Rows of the last output axis, left to right in the slab: one source start per row, then a constant stride
             // (one element in stored order; a single pattern of a permuted file has no neighbours to tile with).
             try FormatoArray.forEachContiguousRun(start: start, count: count, shape: shape, cancelled: FormatoCancellation.task) { first, length in
                 var element = first, remaining = length
-                while remaining > 0 {
+                while remaining > 0, failure == nil {
                     let column = element % inner
                     let n = min(remaining, inner - column)
                     var rest = element - column, source = column * innerStride
@@ -256,7 +230,14 @@ private struct DM4GatherArray: FormatoLazyArray {
                     for axis in stride(from: 2, through: 0, by: -1) {
                         source += (rest % shape[axis]) * outStrides[axis]; rest /= shape[axis]
                     }
-                    let from = base + source * storedSize
+                    let from: UnsafeRawPointer
+                    if let base { from = base + source * storedSize } else {
+                        let origin = element / frame * frame
+                        do {
+                            from = try reader.bytes(at: offset + element * storedSize, count: n * storedSize,
+                                                    within: offset + (origin + top) * storedSize ..< offset + (origin + bottom) * storedSize)
+                        } catch { failure = error; return }
+                    }
                     if dataType == storedType {
                         if innerStride == 1 { memcpy(dst, from, n * storedSize) }
                         else { for k in 0..<n { memcpy(dst + k * outSize, from + k * innerStride * storedSize, storedSize) } }
@@ -267,6 +248,7 @@ private struct DM4GatherArray: FormatoLazyArray {
                 }
             }
         }
+        if failure != nil { throw DM4Error.truncated }
         return try FormatoArray(dataType: dataType, shape: count, bytes: out)
     }
     /// Tile of the permuted gather, in elements: along the fast-source axis and along the last output axis. Measured on a
@@ -310,6 +292,41 @@ private struct DM4GatherArray: FormatoLazyArray {
             }
         } }
     }
+    /// The permuted gather with the file read in pieces, as `DM4Pieces` cuts the slab; the columns held at once are written as rows.
+    private func gatherInPieces(outStrides: [Int], start: [Int], count: [Int], into dst: UnsafeMutableRawPointer) throws {
+        let storedSize = storedType.byteSize, outSize = dataType.byteSize
+        let plan = DM4Pieces(outStrides: outStrides, count: count, storedSize: storedSize, tile: Self.rowTile)
+        let tile = plan.tile, run = plan.run, rowsAtOnce = plan.rows, pixelStride = plan.pixelStride, columnBytes = plan.columnBytes
+        let pieces = UnsafeMutableRawPointer.allocate(byteCount: columnBytes * tile, alignment: 16)
+        defer { pieces.deallocate() }
+        let rowBytes = count[3] * outSize, patternBytes = count[2] * rowBytes
+        let row = rowCopier(), reader = file.reader()
+        for y0 in stride(from: 0, to: count[0], by: rowsAtOnce) {
+            let rows = min(rowsAtOnce, count[0] - y0)
+            for q0 in stride(from: 0, to: count[2], by: run) {
+                try FormatoCancellation.check(FormatoCancellation.task)   // one ask per run of detector rows (#106)
+                let pixels = min(run, count[2] - q0), bytes = plan.bytes(rows: rows, pixels: pixels)
+                for j0 in stride(from: 0, to: count[3], by: tile) {
+                    let n = min(tile, count[3] - j0)
+                    for j in 0..<n {
+                        let element = (start[0] + y0) * outStrides[0] + start[1] * outStrides[1] + (start[2] + q0) * outStrides[2]
+                            + (start[3] + j0 + j) * outStrides[3]
+                        do { try reader.read(at: offset + element * storedSize, count: bytes, into: pieces + j * columnBytes) } catch {
+                            throw DM4Error.truncated
+                        }
+                    }
+                    for q in 0..<pixels {
+                        for y in 0..<rows {
+                            for x in 0..<count[1] {
+                                row(pieces + q * pixelStride + (y * outStrides[0] + x * outStrides[1]) * storedSize, columnBytes, n,
+                                    dst + ((y0 + y) * count[1] + x) * patternBytes + (q0 + q) * rowBytes + j0 * outSize)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     /// One output row of `count` elements from source elements `strideBytes` apart: a typed copy of the stored bytes, or
     /// the Float32 conversion.
     private func rowCopier() -> (UnsafeRawPointer, Int, Int, UnsafeMutableRawPointer) -> Void {
@@ -325,6 +342,39 @@ private struct DM4GatherArray: FormatoLazyArray {
         }
     }
 }
+/// How a slab of a scan-fastest file is read in pieces. The scan positions of one detector pixel lie side by side in the file, and the
+/// detector pixels of one column (output axis 2) follow each other. Each read is what the slab asks of a run of such a column: many
+/// pixels where little lies between them (a small scan, or a slab of most of the scan), else one. A single pattern of a large scan
+/// takes one read per detector pixel: the file is laid out for images.
+nonisolated struct DM4Pieces {
+    /// The most bytes held beside the slab (more only when one scan row takes more).
+    static let mostBytes = 4 << 20
+    /// Neighbouring detector pixels with at most this much between them are read in one go: skipping it costs more than reading it.
+    static let gapBytes = 16 << 10
+
+    /// The scan rows, the detector pixels of a column and the columns held at once.
+    let rows: Int, run: Int, tile: Int
+    /// From one detector pixel of a column to the next, in the file and in memory.
+    let pixelStride: Int
+    private let rowStride: Int, scanRowBytes: Int
+
+    init(outStrides: [Int], count: [Int], storedSize: Int, tile most: Int) {
+        rowStride = outStrides[0] * storedSize
+        scanRowBytes = ((count[1] - 1) * outStrides[1] + 1) * storedSize
+        pixelStride = outStrides[2] * storedSize
+        tile = min(most, count[3])
+        var rows = count[0]
+        while rows > 1, (rows - 1) * rowStride + scanRowBytes > Self.mostBytes / tile { rows = (rows + 1) / 2 }
+        self.rows = rows
+        let gap = pixelStride - ((rows - 1) * rowStride + scanRowBytes)
+        run = (0 ... Self.gapBytes).contains(gap) ? min(count[2], max(1, Self.mostBytes / tile / pixelStride)) : 1
+    }
+
+    /// The bytes of one read.
+    func bytes(rows: Int, pixels: Int) -> Int { (pixels - 1) * pixelStride + (rows - 1) * rowStride + scanRowBytes }
+    var columnBytes: Int { bytes(rows: rows, pixels: run) }
+}
+
 /// Stored bytes as they are (integer loads, so a float NaN payload is never touched); the source may be unaligned.
 @inline(__always)
 private func stridedCopy<T: FixedWidthInteger>(_: T.Type, from: UnsafeRawPointer, strideBytes: Int, count: Int, into dst: UnsafeMutableRawPointer) {

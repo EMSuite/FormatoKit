@@ -168,7 +168,7 @@ extension TIFFSignals {
     /// where the series is outside what this reader takes (SubIFDs, pyramids, pages that disagree, data it cannot place).
     static func shapedSeries(_ file: TIFFFile) throws -> [TIFFSeries]? {
         let dirs = file.directories
-        let size = file.data.count
+        let size = file.bytes.count
         var series: [TIFFSeries] = []
         var reducedKeyframes: [Bool] = []
         let name = formatoDisplayFileName(file.path)

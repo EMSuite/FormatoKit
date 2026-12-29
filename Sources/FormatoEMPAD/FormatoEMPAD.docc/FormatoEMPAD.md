@@ -1,6 +1,6 @@
 # ``FormatoEMPAD``
 
-Reads EMPAD XML headers and memory-mapped raw frames as FormatoCore signals.
+Reads EMPAD XML headers and raw frames, mapped or read in pieces, as FormatoCore signals.
 
 ## Overview
 

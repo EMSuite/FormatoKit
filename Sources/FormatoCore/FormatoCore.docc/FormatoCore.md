@@ -35,6 +35,7 @@ The article "The data model" describes the types and how they fit together.
 - ``FormatoLazyArray``
 - ``FormatoInMemoryArray``
 - ``FormatoFileArray``
+- ``FormatoFileStorage``
 
 ### Errors and cancellation
 
