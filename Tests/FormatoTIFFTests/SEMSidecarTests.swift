@@ -152,6 +152,13 @@ struct SEMSidecarTests {
         }
     }
 
+    @Test func everyRefusalIsASentence() {
+        for (refusal, words) in [(SEMSidecar.Refusal.notASidecar, "it is not the text file of a Hitachi or JEOL SEM."),
+                                 (.tooLarge(bytes: 9), "it is 9 bytes, more than the text file of an SEM holds.")] {
+            #expect((refusal as any Error).localizedDescription == "The text file beside the picture cannot be read: " + words)
+        }
+    }
+
     /// Cut anywhere, and any byte changed: refused or read, never a crash, and a scale it gives is a positive number.
     @Test func aDamagedFileNeverCrashes() throws {
         for text in [Self.hitachi, Self.jeol, Self.oldJEOL] {

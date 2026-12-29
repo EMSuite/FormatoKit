@@ -15,6 +15,7 @@ import FormatoHSPY
 import FormatoMIB
 import FormatoMRC
 import FormatoMSA
+import FormatoNPY
 import FormatoTIA
 import FormatoPeek
 import FormatoRipple
@@ -274,6 +275,8 @@ do {
     check(listed.map(\.name) == ["MSA"] && listed[0].refusal == nil && back.data == spectrum.data, "HSPYReader.experiments, readStored")
     let lazy: FormatoLazySignal = try HSPYReader.read(url: streamed, experiment: "map")
     check(lazy.array.shape == [2, 4] && FormatoLoader.sniff(path: streamed.path) == .hyperSpy, "HSPYReader.read, sniff .hspy")
+    let store = tests.appendingPathComponent("FormatoHSPYTests/Fixtures/zspy/scan.zspy")
+    check(try HSPYReader.read(url: store).array.shape == [3, 4, 16, 16] && FormatoLoader.sniff(path: store.path) == .hyperSpy, "HSPYReader.read, sniff .zspy")
 } catch { check(false, "FormatoHSPY: \(error)") }
 check(FormatoLoader.sniff(path: velox) == .veloxEMD && FormatoLoader.sniff(path: msa) == .msa, "FormatoLoader.sniff")
 do {
@@ -345,7 +348,7 @@ do {
     check(try ripple.signal.load().data.shape == [3, 4, 16] && ripple.signal.axes.last?.units == "keV", "RippleFile.signal")
 } catch { check(false, "FormatoRipple: \(error)") }
 
-// The 4D-STEM scans: ARINA through the shipped libhdf5 and the kit's own LZ4 filters, a blockfile and a TVIPS stream.
+// The 4D-STEM scans: ARINA through the shipped libhdf5 and the kit's own LZ4 filters, a blockfile, a TVIPS stream and a NumPy file.
 do {
     let master = tests.appendingPathComponent("FormatoArinaTests/Fixtures/square_master.h5").path
     let arina: ArinaReader = try ArinaReader(path: master)
@@ -358,6 +361,8 @@ do {
     let stream = tests.appendingPathComponent("FormatoTVIPSTests/Fixtures/scan_000.tvips").path
     let tvips: TVIPSReader = try TVIPSReader(path: stream, scan: .fromHeaders)
     check(try TVIPSReader.series(path: stream).count == 1 && tvips.signal.array.shape.count == 4 && tvips.scan != nil, "TVIPSReader")
+    let npy: NPYReader = try NPYReader(path: tests.appendingPathComponent("FormatoNPYTests/Fixtures/stack.npy").path, scanShape: (2, 3))
+    check(npy.signal.array.shape == [2, 3, 5, 7] && npy.storedShape == [6, 5, 7] && !npy.isTransposed && npy.storedType == "<f4", "NPYReader")
 } catch { check(false, "4D-STEM scans: \(error)") }
 
 print("consumer-check summary: \(checks) checks, \(failed) failed")

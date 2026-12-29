@@ -1,7 +1,8 @@
 # ``FormatoHSPY``
 
 Writes a signal as a HyperSpy file (`.hspy`, layout 3.3), the way HyperSpy 2.5.0 and RosettaSciIO 0.14.0 write it, and reads
-HyperSpy's files of one to four dimensions the way RosettaSciIO 0.14.0 reads them.
+HyperSpy's files of one to four dimensions the way RosettaSciIO 0.14.0 reads them. A `.zspy` file, the same layout in a Zarr store, is
+read by the same calls, the way RosettaSciIO 0.16.0 reads it.
 
 ## Overview
 
@@ -24,6 +25,10 @@ takes back. Gzip-compressed and chunked files, as HyperSpy writes them, read as 
 comes back with dotted keys (`Acquisition_instrument.TEM.beam_energy`, `Sample.elements` as a list of text). Refused by
 name: ragged signals, complex data, other non-numeric types, more than four dimensions, non-uniform axes, layouts older
 than 1.2.
+
+A `.zspy` is a zip archive or a folder of many small files. Its data is packed by Blosc in blocks, and a read decodes only the blocks it
+touches, side by side on every core, so one pattern of a large scan opens at once. Zstandard (HyperSpy's default) and LZ4 inside Blosc are
+read, and data stored as it is; other compressors, filters and Zarr's format 3 are refused by name. `.zspy` files are not written.
 
 ## Topics
 

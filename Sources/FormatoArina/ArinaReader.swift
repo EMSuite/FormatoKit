@@ -5,7 +5,7 @@
 //        a square scan when no shape is known, counts stored as uint32 read as uint16, and the scan step from the companion
 //        `<name>.h5`'s "STEM Metadata". The compressed chunks decode in FormatoHDF5 (LZ4Filters.swift).
 //        BEYOND THE REFERENCE: the scan shape the detector stored (`entry/instrument/scanning`, newer firmware), also when the scan
-//        was stopped and the files hold fewer patterns (the rest are zeros), else a trigger per scan line (`ntrigger` x `nimages`),
+//        was stopped and the files hold fewer patterns (the rest are zeros), else a trigger per scan line (`ntrigger`, `nimages`),
 //        the beam energy, the date and the pixel mask.
 //        DEVIATIONS: uint32 counts stay uint32 when the detector's saturation value does not fit uint16 (or is not stated), where
 //        RosettaSciIO's cast wraps them; the axes are named slow scan first (y, x, qy, qx), the order the frames are stored in; a
@@ -31,6 +31,8 @@ public nonisolated enum ArinaError: Error, Sendable, Equatable, LocalizedError {
     case unknownScan(patterns: Int)
     /// The scan shape, given or stored by the detector, has fewer positions than there are patterns.
     case scanMismatch(rows: Int, columns: Int, patterns: Int)
+    /// The given shape is larger than the scan, and the detector stored another one.
+    case otherScan(rows: Int, columns: Int, detectorRows: Int, detectorColumns: Int)
 
     public var errorDescription: String? {
         switch self {
@@ -43,6 +45,8 @@ public nonisolated enum ArinaError: Error, Sendable, Equatable, LocalizedError {
         case .unknownScan(let patterns): return "The file does not say how its \(patterns) patterns make a scan."
         case .scanMismatch(let rows, let columns, let patterns):
             return "A scan of \(rows) by \(columns) positions does not match the \(patterns) patterns in the files."
+        case .otherScan(let rows, let columns, let detectorRows, let detectorColumns):
+            return "The detector recorded a scan of \(detectorRows) by \(detectorColumns) positions, not of \(rows) by \(columns)."
         }
     }
 }
@@ -55,7 +59,8 @@ public nonisolated struct ArinaReader: Sendable {
     public enum ScanSource: Sendable, Equatable {
         /// The detector stored the scan's rows and columns.
         case detector
-        /// Taken from the detector's triggers, as one per scan line with the images after each. The file does not say what the triggers
+        /// Taken from the detector's triggers, as one per scan line with the images after each: as many lines as the files state
+        /// patterns for, because more triggers can have been planned than the scan has lines. The file does not say what the triggers
         /// were for: they can also be repeats of one position, or whole scans.
         case triggers
         /// Assumed square, as RosettaSciIO does: right for a square scan only.
@@ -66,6 +71,8 @@ public nonisolated struct ArinaReader: Sendable {
     /// Scan rows, scan columns, pattern rows, pattern columns.
     public let signal: FormatoLazySignal
     public let scanSource: ScanSource
+    /// The data files at the scan's end that are not there; empty unless `opensWithoutLastFiles` was asked for. Their patterns read as zeros.
+    public let missingFiles: [String]
     /// The patterns recorded before the scan ended: the ones written to the files, not the length the files state, which can be the
     /// whole scan's from the start. Fewer than the scan has positions when it was stopped: the rest read as zeros. The patterns
     /// are taken to be written in order, one chunk each, as the detector does: after a gap, or with several to a chunk, the
@@ -101,25 +108,36 @@ public nonisolated struct ArinaReader: Sendable {
     ///   - path: The `_master.h5` file.
     ///   - scanShape: Rows and columns of the scan, for a file that does not state them and is not square. With more positions than
     ///     there are patterns it is a scan that was stopped, and refused when the detector stored another shape.
-    public init(path: String, scanShape: (rows: Int, columns: Int)? = nil) throws {
+    ///   - opensWithoutLastFiles: Open a scan whose last data files are not there. The master names every file that was planned, and
+    ///     a scan that was stopped may never have written the last ones. The same is true of a scan that was not copied whole, and of a
+    ///     folder the app may not look into: the files do not tell these apart, so ask first. A file missing before the last one
+    ///     that is there stays an error, and so does a scan whose shape would have to be guessed from the patterns that are left.
+    public init(path: String, scanShape: (rows: Int, columns: Int)? = nil, opensWithoutLastFiles: Bool = false) throws {
         let url = URL(fileURLWithPath: path)
         let name = formatoDisplayFileName(path)
         let master = try ArinaReader.open(path)
         let sets = try ArinaReader.dataSets(master)
         guard !sets.isEmpty else { throw ArinaError.notAMaster(name) }
         // Every missing file is named at once, before any is opened.
-        var sources: [(url: URL, path: String)] = [], missing: [String] = []
+        var sources: [(url: URL, path: String)] = [], missing: [String] = [], isBeginning = true
         for set in sets {
             guard let link = try master.externalLink(ArinaReader.dataGroup + "/" + set) else {
+                isBeginning = isBeginning && missing.isEmpty
                 sources.append((url, ArinaReader.dataGroup + "/" + set))
                 continue
             }
             guard !link.file.contains("/") else { throw ArinaError.malformed("\(set) points to \(link.file), outside the scan's folder") }
             let file = url.deletingLastPathComponent().appendingPathComponent(link.file)
-            if !FileManager.default.fileExists(atPath: file.path) { missing.append(link.file) }
-            sources.append((file, link.object))
+            if FileManager.default.fileExists(atPath: file.path) {
+                // Only the last files may be missing: what is left is the scan's beginning.
+                isBeginning = isBeginning && missing.isEmpty
+                sources.append((file, link.object))
+            } else {
+                missing.append(link.file)
+            }
         }
-        guard missing.isEmpty else { throw ArinaError.missingDataFiles(missing) }
+        missingFiles = missing
+        guard missing.isEmpty || opensWithoutLastFiles && isBeginning && !sources.isEmpty else { throw ArinaError.missingDataFiles(missing) }
         let stacks = try ArinaStacks(sources)
         guard let first = stacks.all.first, first.shape.count == 3, first.shape[1] > 0, first.shape[2] > 0 else {
             throw ArinaError.malformed("\(sets[0]) is not a stack of patterns")
@@ -152,10 +170,10 @@ public nonisolated struct ArinaReader: Sendable {
         }
         func positions(_ path: String) -> Int? { number(path).flatMap(Int.init(exactly:)).flatMap { $0 > 0 ? $0 : nil } }
         let specific = ArinaReader.detector + "/detectorSpecific"
-        /// `shape` when it has a position for every pattern: exactly as many, or more.
-        func holdingAll(_ shape: (rows: Int, columns: Int), exactly: Bool = false) throws -> (rows: Int, columns: Int) {
+        /// `shape` when it has a position for every pattern.
+        func holdingAll(_ shape: (rows: Int, columns: Int)) throws -> (rows: Int, columns: Int) {
             let (all, overflow) = shape.rows.multipliedReportingOverflow(by: shape.columns)
-            guard shape.rows > 0, shape.columns > 0, !overflow, all == patterns || all > patterns && !exactly else {
+            guard shape.rows > 0, shape.columns > 0, !overflow, all >= patterns else {
                 throw ArinaError.scanMismatch(rows: shape.rows, columns: shape.columns, patterns: patterns)
             }
             return shape
@@ -167,13 +185,18 @@ public nonisolated struct ArinaReader: Sendable {
         let scan: (rows: Int, columns: Int)
         let side = Int(Double(patterns).squareRoot().rounded())
         if let scanShape {
-            (scan, scanSource) = (try holdingAll(scanShape, exactly: stored.map { $0 != scanShape } ?? false), .given)
+            (scan, scanSource) = (try holdingAll(scanShape), .given)
+            if let stored, stored != scan, scan.rows * scan.columns > patterns {
+                throw ArinaError.otherScan(rows: scan.rows, columns: scan.columns, detectorRows: stored.rows, detectorColumns: stored.columns)
+            }
         } else if let stored {
             (scan, scanSource) = (try holdingAll(stored), .detector)
         } else if let lines = positions(specific + "/ntrigger"), let images = positions(specific + "/nimages"), lines > 1, images > 1,
-                  patterns > images, let shape = try? holdingAll((lines, images)) {
-            // More than one series was recorded: with a trigger per pattern, or with one series, the triggers name no line.
-            (scan, scanSource) = (shape, .triggers)
+                  patterns > images, (try? holdingAll((lines, images))) != nil {
+            // The files are more than one series long: with a trigger per pattern, or with one series, the triggers name no line.
+            (scan, scanSource) = (((patterns - 1) / images + 1, images), .triggers)
+        } else if !missing.isEmpty {
+            throw ArinaError.missingDataFiles(missing)
         } else if side.multipliedReportingOverflow(by: side) == (patterns, false) {
             (scan, scanSource) = ((side, side), .assumedSquare)
         } else {
@@ -271,7 +294,8 @@ package nonisolated final class ArinaStacks: @unchecked Sendable {
     package init(_ sources: [(url: URL, path: String)]) throws {
         var all: [Stack] = []
         for (index, source) in sources.enumerated() {
-            let reader = try HDF5SlabReader(url: source.url, path: source.path)
+            // The detector stores a pattern per chunk; up to 32 files are open.
+            let reader = try HDF5SlabReader(url: source.url, path: source.path, keepsChunks: false)
             all.append(Stack(url: source.url, path: source.path, shape: reader.shape, dataType: reader.dataType,
                              written: reader.writtenFrames(), compression: reader.frameCompression(), isInItsFile: reader.isInOpenedFile))
             if index < ArinaStacks.mostOpen { open.append((index, reader)) }
@@ -285,7 +309,7 @@ package nonisolated final class ArinaStacks: @unchecked Sendable {
                 open.append(open.remove(at: at))
                 return open[open.count - 1].reader
             }
-            let reader = try HDF5SlabReader(url: all[index].url, path: all[index].path)
+            let reader = try HDF5SlabReader(url: all[index].url, path: all[index].path, keepsChunks: false)
             guard reader.shape == all[index].shape, reader.dataType == all[index].dataType, reader.frameCompression() == all[index].compression,
                   reader.isInOpenedFile else {
                 throw ArinaError.malformed("\(all[index].url.lastPathComponent) changed while it was in use")

@@ -115,6 +115,10 @@ package nonisolated struct SharedHDF5: @unchecked Sendable {
     package typealias H5PgetChunkOpts = @convention(c) (hid_t, UnsafeMutablePointer<UInt32>?) -> herr_t
     package typealias H5FgetName = @convention(c) (hid_t, UnsafeMutablePointer<CChar>?, Int) -> Int
     package let h5dreadChunk: H5DreadChunk?, h5pgetFilter: H5PgetFilter?, h5pgetChunkOpts: H5PgetChunkOpts?, h5fgetName: H5FgetName?
+    // The room HDF5 keeps for a dataset's decoded chunks (HDF5SlabReader), and `H5P_CLS_DATASET_ACCESS_ID_g`'s value. Nil when the
+    // library lacks them.
+    package typealias H5PsetChunkCache = @convention(c) (hid_t, Int, Int, Double) -> herr_t
+    package let h5psetChunkCache: H5PsetChunkCache?, datasetAccessClass: hid_t?
     // Enumeration types read back (FormatoKit#141: the writers' tests compare a boolean attribute's type with h5py's).
     package typealias H5TgetSuper = @convention(c) (hid_t) -> hid_t
     package typealias H5TgetNmembers = @convention(c) (hid_t) -> Int32
@@ -290,6 +294,8 @@ package nonisolated struct SharedHDF5: @unchecked Sendable {
             h5pgetFilter: dlsym(handle, "H5Pget_filter2").map { unsafeBitCast($0, to: H5PgetFilter.self) },
             h5pgetChunkOpts: dlsym(handle, "H5Pget_chunk_opts").map { unsafeBitCast($0, to: H5PgetChunkOpts.self) },
             h5fgetName: dlsym(handle, "H5Fget_name").map { unsafeBitCast($0, to: H5FgetName.self) },
+            h5psetChunkCache: dlsym(handle, "H5Pset_chunk_cache").map { unsafeBitCast($0, to: H5PsetChunkCache.self) },
+            datasetAccessClass: dlsym(handle, "H5P_CLS_DATASET_ACCESS_ID_g").map { $0.assumingMemoryBound(to: hid_t.self).pointee },
             h5tgetSuper: try symbol("H5Tget_super", as: H5TgetSuper.self),
             h5tgetNmembers: try symbol("H5Tget_nmembers", as: H5TgetNmembers.self),
             h5tgetMemberName: try symbol("H5Tget_member_name", as: H5TgetMemberName.self),

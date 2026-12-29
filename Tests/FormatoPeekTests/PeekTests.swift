@@ -249,6 +249,10 @@ private func temporary(_ name: String, _ data: Data) throws -> URL {
         // exspy's example: one spectrum, its microscope.
         let tm002 = try Peek.summary(url: fixture(folder + "EDS_SEM_TM002.hspy"))
         #expect(tm002.width == 1024 && tm002.height == 1 && tm002.instrument == "Nvision40 Carl Zeiss" && tm002.highTensionKV == 10)
+        // The same layout in a Zarr store.
+        let store = fixture("FormatoHSPYTests/Fixtures/zspy/scan.zspy")
+        try check(try Peek.thumbnailFrame(url: store, maxPixels: 64), against: HSPYReader.read(url: store).array, maxPixels: 64, kind: .diffractionPattern)
+        #expect(try Peek.summary(url: store).scanWidth == 4)
         // Several experiments: the previewed one is named; a file of refusals throws the first refusal.
         #expect(try Peek.summary(url: fixture(folder + "more-types.hspy")).notes == ["3 signals in the file; \"type int64\" is previewed"])
         #expect(throws: HSPYError.complexData(experiment: "complex")) {
