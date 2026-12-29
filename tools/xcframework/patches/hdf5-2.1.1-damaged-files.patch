@@ -16,6 +16,17 @@
  /*-------------------------------------------------------------------------
   * Function:    H5get_libversion
   *
+--- a/src/H5AC.c
++++ b/src/H5AC.c
+@@ -1293,6 +1293,8 @@
+     /* Check for invalid access request */
+     if ((0 == (H5F_INTENT(f) & H5F_ACC_RDWR)) && (0 == (flags & H5C__READ_ONLY_FLAG)))
+         HGOTO_ERROR(H5E_CACHE, H5E_BADVALUE, NULL, "no write intent on file");
++    if (!H5_addr_defined(addr)) /* The address comes from the file */
++        HGOTO_ERROR(H5E_CACHE, H5E_BADVALUE, NULL, "undefined address");
+ 
+ #if H5AC_DO_TAGGING_SANITY_CHECKS
+     if (!H5C_get_ignore_tags(f->shared->cache) && H5AC__verify_tag(type) < 0)
 --- a/src/H5Adense.c
 +++ b/src/H5Adense.c
 @@ -338,7 +338,7 @@
@@ -394,6 +405,251 @@
              H5MM_memcpy(attr_dst->shared->data, attr_src->shared->data, attr_src->shared->data_size);
          } /* end else */
      }     /* end if(attr_src->shared->data) */
+--- a/src/H5B.c
++++ b/src/H5B.c
+@@ -150,6 +150,7 @@
+ static herr_t H5B__split(H5F_t *f, H5B_ins_ud_t *bt_ud, unsigned idx, void *udata,
+                          H5B_ins_ud_t *split_bt_ud /*out*/);
+ static H5B_t *H5B__copy(const H5B_t *old_bt);
++static H5B_t *H5B__protect(H5F_t *f, haddr_t addr, H5B_cache_ud_t *cache_udata, unsigned flags);
+ 
+ /*********************/
+ /* Package Variables */
+@@ -185,6 +186,48 @@
+ H5FL_SEQ_DEFINE_STATIC(size_t);
+ 
+ /*-------------------------------------------------------------------------
++ * Function:    H5B__protect
++ *
++ * Purpose:     Protect a node of a B-tree. A node that is in the cache
++ *              already was read for the tree that asked first. A damaged
++ *              file can name it in another kind of tree, in the tree of a
++ *              dataset with other dimensions, or on another level, and its
++ *              keys are then not the ones that the caller works with.
++ *
++ * Return:      Success:    The node
++ *              Failure:    NULL
++ *
++ *-------------------------------------------------------------------------
++ */
++static H5B_t *
++H5B__protect(H5F_t *f, haddr_t addr, H5B_cache_ud_t *cache_udata, unsigned flags)
++{
++    H5B_t              *bt = NULL;
++    const H5B_shared_t *has, *wanted;
++    H5B_t              *ret_value = NULL;
++
++    FUNC_ENTER_PACKAGE
++
++    if (NULL == (bt = (H5B_t *)H5AC_protect(f, H5AC_BT, addr, cache_udata, flags)))
++        HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, NULL, "unable to protect B-tree node");
++
++    has    = (const H5B_shared_t *)H5UC_GET_OBJ(bt->rc_shared);
++    wanted = (const H5B_shared_t *)H5UC_GET_OBJ(cache_udata->rc_shared);
++    if (has->type != wanted->type || has->two_k != wanted->two_k || has->sizeof_rkey != wanted->sizeof_rkey)
++        HGOTO_ERROR(H5E_BTREE, H5E_BADTYPE, NULL, "B-tree node belongs to another tree");
++    if (cache_udata->exp_level != H5B_UNKNOWN_NODELEVEL && bt->level != (unsigned)cache_udata->exp_level)
++        HGOTO_ERROR(H5E_BTREE, H5E_BADVALUE, NULL, "level is not as expected, possibly corrupted");
++
++    ret_value = bt;
++
++done:
++    if (!ret_value && bt && H5AC_unprotect(f, H5AC_BT, addr, bt, H5AC__NO_FLAGS_SET) < 0)
++        HDONE_ERROR(H5E_BTREE, H5E_CANTUNPROTECT, NULL, "unable to release B-tree node");
++
++    FUNC_LEAVE_NOAPI(ret_value)
++} /* end H5B__protect() */
++
++/*-------------------------------------------------------------------------
+  * Function:	H5B_create
+  *
+  * Purpose:	Creates a new empty B-tree leaf node.  The UDATA pointer is
+@@ -353,7 +396,7 @@
+     cache_udata.type      = type;
+     cache_udata.rc_shared = rc_shared;
+     cache_udata.exp_level = exp_level;
+-    if (NULL == (bt = (H5B_t *)H5AC_protect(f, H5AC_BT, addr, &cache_udata, H5AC__READ_ONLY_FLAG)))
++    if (NULL == (bt = H5B__protect(f, addr, &cache_udata, H5AC__READ_ONLY_FLAG)))
+         HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, FAIL, "unable to load B-tree node");
+ 
+     rt = bt->nchildren;
+@@ -484,7 +527,7 @@
+     cache_udata.rc_shared = bt_ud->bt->rc_shared;
+     cache_udata.exp_level = H5B_UNKNOWN_NODELEVEL;
+     if (NULL == (split_bt_ud->bt =
+-                     (H5B_t *)H5AC_protect(f, H5AC_BT, split_bt_ud->addr, &cache_udata, H5AC__NO_FLAGS_SET)))
++                     H5B__protect(f, split_bt_ud->addr, &cache_udata, H5AC__NO_FLAGS_SET)))
+         HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, FAIL, "unable to protect B-tree");
+     split_bt_ud->bt->level = bt_ud->bt->level;
+ 
+@@ -515,7 +558,7 @@
+         H5B_t *tmp_bt;
+ 
+         if (NULL ==
+-            (tmp_bt = (H5B_t *)H5AC_protect(f, H5AC_BT, bt_ud->bt->right, &cache_udata, H5AC__NO_FLAGS_SET)))
++            (tmp_bt = H5B__protect(f, bt_ud->bt->right, &cache_udata, H5AC__NO_FLAGS_SET)))
+             HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, FAIL, "unable to load right sibling");
+ 
+         tmp_bt->left = split_bt_ud->addr;
+@@ -592,7 +635,7 @@
+     cache_udata.rc_shared = rc_shared;
+     cache_udata.exp_level = H5B_UNKNOWN_NODELEVEL;
+     bt_ud.addr            = addr;
+-    if (NULL == (bt_ud.bt = (H5B_t *)H5AC_protect(f, H5AC_BT, addr, &cache_udata, H5AC__NO_FLAGS_SET)))
++    if (NULL == (bt_ud.bt = H5B__protect(f, addr, &cache_udata, H5AC__NO_FLAGS_SET)))
+         HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, FAIL, "unable to locate root of B-tree");
+ 
+     /* Insert the object */
+@@ -855,7 +898,8 @@
+          * The value being inserted will be the only value in this tree. We
+          * must necessarily be at level zero.
+          */
+-        assert(0 == bt->level);
++        if (bt->level != 0)
++            HGOTO_ERROR(H5E_BTREE, H5E_BADVALUE, H5B_INS_ERROR, "empty node above the leaves");
+         if ((type->new_node)(f, H5B_INS_FIRST, H5B_NKEY(bt, shared, 0), udata, H5B_NKEY(bt, shared, 1),
+                              bt->child + 0 /*out*/) < 0)
+             HGOTO_ERROR(H5E_BTREE, H5E_CANTINIT, H5B_INS_ERROR, "unable to create leaf node");
+@@ -879,8 +923,7 @@
+              * Follow the minimum branch out of this node to a subtree.
+              */
+             child_bt_ud.addr = bt->child[idx];
+-            if (NULL == (child_bt_ud.bt = (H5B_t *)H5AC_protect(f, H5AC_BT, child_bt_ud.addr, &cache_udata,
+-                                                                H5AC__NO_FLAGS_SET)))
++            if (NULL == (child_bt_ud.bt = H5B__protect(f, child_bt_ud.addr, &cache_udata, H5AC__NO_FLAGS_SET)))
+                 HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, H5B_INS_ERROR, "unable to load node");
+ 
+             if ((int)(my_ins = H5B__insert_helper(
+@@ -928,8 +971,7 @@
+              */
+             idx              = bt->nchildren - 1;
+             child_bt_ud.addr = bt->child[idx];
+-            if (NULL == (child_bt_ud.bt = (H5B_t *)H5AC_protect(f, H5AC_BT, child_bt_ud.addr, &cache_udata,
+-                                                                H5AC__NO_FLAGS_SET)))
++            if (NULL == (child_bt_ud.bt = H5B__protect(f, child_bt_ud.addr, &cache_udata, H5AC__NO_FLAGS_SET)))
+                 HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, H5B_INS_ERROR, "unable to load node");
+ 
+             if ((int)(my_ins = H5B__insert_helper(
+@@ -982,8 +1024,7 @@
+          */
+         assert(idx < bt->nchildren);
+         child_bt_ud.addr = bt->child[idx];
+-        if (NULL == (child_bt_ud.bt = (H5B_t *)H5AC_protect(f, H5AC_BT, child_bt_ud.addr, &cache_udata,
+-                                                            H5AC__NO_FLAGS_SET)))
++        if (NULL == (child_bt_ud.bt = H5B__protect(f, child_bt_ud.addr, &cache_udata, H5AC__NO_FLAGS_SET)))
+             HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, H5B_INS_ERROR, "unable to load node");
+ 
+         if ((int)(my_ins = H5B__insert_helper(f, &child_bt_ud, type, H5B_NKEY(bt, shared, idx),
+@@ -1137,7 +1178,7 @@
+     cache_udata.type      = type;
+     cache_udata.rc_shared = rc_shared;
+     cache_udata.exp_level = exp_level;
+-    if (NULL == (bt = (H5B_t *)H5AC_protect(f, H5AC_BT, addr, &cache_udata, H5AC__READ_ONLY_FLAG)))
++    if (NULL == (bt = H5B__protect(f, addr, &cache_udata, H5AC__READ_ONLY_FLAG)))
+         HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, H5_ITER_ERROR, "unable to load B-tree node");
+ 
+     /* Iterate over node's children */
+@@ -1251,7 +1292,7 @@
+     cache_udata.type      = type;
+     cache_udata.rc_shared = rc_shared;
+     cache_udata.exp_level = H5B_UNKNOWN_NODELEVEL;
+-    if (NULL == (bt = (H5B_t *)H5AC_protect(f, H5AC_BT, addr, &cache_udata, H5AC__NO_FLAGS_SET)))
++    if (NULL == (bt = H5B__protect(f, addr, &cache_udata, H5AC__NO_FLAGS_SET)))
+         HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, H5B_INS_ERROR, "unable to load B-tree node");
+ 
+     rt = bt->nchildren;
+@@ -1352,8 +1393,7 @@
+                  * "critical" for any child in its node to maintain this
+                  * consistency (and avoid breaking key/child consistency) */
+                 if (H5_addr_defined(bt->left)) {
+-                    if (NULL == (sibling = (H5B_t *)H5AC_protect(f, H5AC_BT, bt->left, &cache_udata,
+-                                                                 H5AC__NO_FLAGS_SET)))
++                    if (NULL == (sibling = H5B__protect(f, bt->left, &cache_udata, H5AC__NO_FLAGS_SET)))
+                         HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, H5B_INS_ERROR,
+                                     "unable to load node from tree");
+ 
+@@ -1372,8 +1412,7 @@
+                     sibling = NULL; /* Make certain future references will be caught */
+                 }                   /* end if */
+                 if (H5_addr_defined(bt->right)) {
+-                    if (NULL == (sibling = (H5B_t *)H5AC_protect(f, H5AC_BT, bt->right, &cache_udata,
+-                                                                 H5AC__NO_FLAGS_SET)))
++                    if (NULL == (sibling = H5B__protect(f, bt->right, &cache_udata, H5AC__NO_FLAGS_SET)))
+                         HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, H5B_INS_ERROR,
+                                     "unable to unlink node from tree");
+ 
+@@ -1492,7 +1531,7 @@
+         assert(level > 0);
+ 
+         /* Update the rightmost key in the left sibling */
+-        if (NULL == (sibling = (H5B_t *)H5AC_protect(f, H5AC_BT, bt->left, &cache_udata, H5AC__NO_FLAGS_SET)))
++        if (NULL == (sibling = H5B__protect(f, bt->left, &cache_udata, H5AC__NO_FLAGS_SET)))
+             HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, H5B_INS_ERROR, "unable to protect node");
+ 
+         H5MM_memcpy(H5B_NKEY(sibling, shared, sibling->nchildren), H5B_NKEY(bt, shared, 0),
+@@ -1508,7 +1547,7 @@
+ 
+         /* Update the lefttmost key in the right sibling */
+         if (NULL ==
+-            (sibling = (H5B_t *)H5AC_protect(f, H5AC_BT, bt->right, &cache_udata, H5AC__NO_FLAGS_SET)))
++            (sibling = H5B__protect(f, bt->right, &cache_udata, H5AC__NO_FLAGS_SET)))
+             HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, H5B_INS_ERROR, "unable to protect node");
+ 
+         H5MM_memcpy(H5B_NKEY(sibling, shared, 0), H5B_NKEY(bt, shared, bt->nchildren), type->sizeof_nkey);
+@@ -1604,7 +1643,7 @@
+     cache_udata.type      = type;
+     cache_udata.rc_shared = rc_shared;
+     cache_udata.exp_level = H5B_UNKNOWN_NODELEVEL;
+-    if (NULL == (bt = (H5B_t *)H5AC_protect(f, H5AC_BT, addr, &cache_udata, H5AC__NO_FLAGS_SET)))
++    if (NULL == (bt = H5B__protect(f, addr, &cache_udata, H5AC__NO_FLAGS_SET)))
+         HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, FAIL, "unable to load B-tree node");
+ 
+     /* Iterate over all children in tree, deleting them */
+@@ -1845,7 +1884,7 @@
+     cache_udata.type      = type;
+     cache_udata.rc_shared = rc_shared;
+     cache_udata.exp_level = H5B_UNKNOWN_NODELEVEL;
+-    if (NULL == (bt = (H5B_t *)H5AC_protect(f, H5AC_BT, addr, &cache_udata, H5AC__READ_ONLY_FLAG)))
++    if (NULL == (bt = H5B__protect(f, addr, &cache_udata, H5AC__READ_ONLY_FLAG)))
+         HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, FAIL, "unable to load B-tree node");
+ 
+     /* Cache information from this node */
+@@ -1856,6 +1895,8 @@
+     /* Update B-tree info */
+     info_udata->bt_info->size += sizeof_rnode;
+     info_udata->bt_info->num_nodes++;
++    if (info_udata->bt_info->size > H5F_get_eoa(f, H5FD_MEM_BTREE)) /* The nodes point in a circle */
++        HGOTO_ERROR(H5E_BTREE, H5E_BADVALUE, FAIL, "B-tree is larger than its file");
+ 
+     /* Release current node */
+     if (H5AC_unprotect(f, H5AC_BT, addr, bt, H5AC__NO_FLAGS_SET) < 0)
+@@ -1869,7 +1910,7 @@
+     while (H5_addr_defined(next_addr)) {
+         /* Protect the next node to the right */
+         addr = next_addr;
+-        if (NULL == (bt = (H5B_t *)H5AC_protect(f, H5AC_BT, addr, &cache_udata, H5AC__READ_ONLY_FLAG)))
++        if (NULL == (bt = H5B__protect(f, addr, &cache_udata, H5AC__READ_ONLY_FLAG)))
+             HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, FAIL, "B-tree node");
+ 
+         /* Cache information from this node */
+@@ -1878,6 +1919,8 @@
+         /* Update B-tree info */
+         info_udata->bt_info->size += sizeof_rnode;
+         info_udata->bt_info->num_nodes++;
++        if (info_udata->bt_info->size > H5F_get_eoa(f, H5FD_MEM_BTREE)) /* The nodes point in a circle */
++            HGOTO_ERROR(H5E_BTREE, H5E_BADVALUE, FAIL, "B-tree is larger than its file");
+ 
+         /* Unprotect node */
+         if (H5AC_unprotect(f, H5AC_BT, addr, bt, H5AC__NO_FLAGS_SET) < 0)
+@@ -1987,7 +2030,7 @@
+     cache_udata.type      = type;
+     cache_udata.rc_shared = rc_shared;
+     cache_udata.exp_level = H5B_UNKNOWN_NODELEVEL;
+-    if (NULL == (bt = (H5B_t *)H5AC_protect(f, H5AC_BT, addr, &cache_udata, H5AC__READ_ONLY_FLAG)))
++    if (NULL == (bt = H5B__protect(f, addr, &cache_udata, H5AC__READ_ONLY_FLAG)))
+         HGOTO_ERROR(H5E_BTREE, H5E_CANTPROTECT, FAIL, "unable to protect B-tree node");
+ 
+ done:
 --- a/src/H5B2.c
 +++ b/src/H5B2.c
 @@ -146,7 +146,7 @@
@@ -541,7 +797,16 @@
  
      /* Node size (in bytes) */
      UINT32DECODE(image, cparam.node_size);
-@@ -283,6 +287,48 @@
+@@ -274,6 +278,8 @@
+     H5F_addr_decode(udata->f, (const uint8_t **)&image, &(hdr->root.addr));
+     UINT16DECODE(image, hdr->root.node_nrec);
+     H5F_DECODE_LENGTH(udata->f, image, hdr->root.all_nrec);
++    if (hdr->root.all_nrec < hdr->root.node_nrec || (depth == 0 && hdr->root.all_nrec != hdr->root.node_nrec))
++        HGOTO_ERROR(H5E_BTREE, H5E_BADVALUE, NULL, "B-tree does not hold as many records as it states");
+ 
+     /* checksum verification already done in verify_chksum cb */
+ 
+@@ -283,6 +289,48 @@
      /* Sanity check */
      assert((size_t)(image - (const uint8_t *)_image) == hdr->hdr_size);
  
@@ -590,7 +855,7 @@
      /* Initialize B-tree header info */
      cparam.cls = H5B2_client_class_g[id];
      if (H5B2__hdr_init(hdr, &cparam, udata->ctx_udata, depth) < 0)
-@@ -569,6 +615,10 @@
+@@ -569,6 +617,10 @@
      chk_size = H5B2_INT_PREFIX_SIZE + (udata->nrec * udata->hdr->rrec_size) +
                 ((size_t)(udata->nrec + 1) * H5B2_INT_POINTER_SIZE(udata->hdr, udata->depth));
  
@@ -601,7 +866,7 @@
      /* Get stored and computed checksums */
      if (H5F_get_checksums(image, chk_size, &stored_chksum, &computed_chksum) < 0)
          HGOTO_ERROR(H5E_BTREE, H5E_CANTGET, FAIL, "can't get checksums");
-@@ -969,6 +1019,10 @@
+@@ -969,6 +1021,10 @@
      /* Leaf node prefix header + records: size with checksum at the end */
      chk_size = H5B2_LEAF_PREFIX_SIZE + (udata->nrec * udata->hdr->rrec_size);
  
@@ -643,7 +908,7 @@
      /* Set file pointer for this B-tree operation */
 --- a/src/H5B2hdr.c
 +++ b/src/H5B2hdr.c
-@@ -127,13 +127,21 @@
+@@ -127,13 +127,22 @@
      /* Assign common type information */
      hdr->cls = cparam->cls;
  
@@ -652,6 +917,7 @@
 +        HGOTO_ERROR(H5E_BTREE, H5E_BADVALUE, FAIL, "bad percentages for splitting and merging nodes");
 +    if (hdr->rrec_size == 0 || hdr->node_size > H5B2_MAX_NODE_SIZE ||
 +        hdr->node_size < H5B2_LEAF_PREFIX_SIZE + (size_t)hdr->rrec_size ||
++        H5B2_NUM_LEAF_REC(hdr->node_size, hdr->rrec_size) < 3 || /* a full one is split around its middle one */
 +        H5B2_NUM_LEAF_REC(hdr->node_size, hdr->rrec_size) > UINT16_MAX)
 +        HGOTO_ERROR(H5E_BTREE, H5E_BADVALUE, FAIL, "bad size of nodes or records");
 +
@@ -666,7 +932,7 @@
          HGOTO_ERROR(H5E_BTREE, H5E_NOSPACE, FAIL, "memory allocation failed");
  
      /* Initialize leaf node info */
-@@ -167,6 +175,14 @@
+@@ -167,6 +176,14 @@
      /* Initialize internal node info */
      if (depth > 0) {
          for (u = 1; u < (unsigned)(depth + 1); u++) {
@@ -681,7 +947,7 @@
              sz_max_nrec = H5B2_NUM_INT_REC(hdr, u);
              H5_CHECKED_ASSIGN(hdr->node_info[u].max_nrec, unsigned, sz_max_nrec, size_t);
              assert(hdr->node_info[u].max_nrec <= hdr->node_info[u - 1].max_nrec);
-@@ -204,10 +220,7 @@
+@@ -204,10 +221,7 @@
                          "unable to create v2 B-tree client callback context");
  
  done:
@@ -693,7 +959,7 @@
      FUNC_LEAVE_NOAPI(ret_value)
  } /* end H5B2__hdr_init() */
  
-@@ -239,6 +252,7 @@
+@@ -239,6 +253,7 @@
  
      /* Assign non-zero information */
      hdr->f           = f;
@@ -701,7 +967,7 @@
      hdr->sizeof_addr = H5F_SIZEOF_ADDR(f);
      hdr->sizeof_size = H5F_SIZEOF_SIZE(f);
      hdr->hdr_size    = H5B2_HEADER_SIZE_HDR(hdr);
-@@ -476,7 +490,7 @@
+@@ -476,7 +491,7 @@
   *-------------------------------------------------------------------------
   */
  H5B2_hdr_t *
@@ -710,7 +976,7 @@
  {
      H5B2_hdr_cache_ud_t udata;            /* User data for cache callbacks */
      H5B2_hdr_t         *hdr       = NULL; /* v2 B-tree header */
-@@ -495,6 +509,7 @@
+@@ -495,6 +510,7 @@
      udata.f         = f;
      udata.addr      = hdr_addr;
      udata.ctx_udata = ctx_udata;
@@ -718,7 +984,7 @@
  
      /* Protect the header */
      if (NULL == (hdr = (H5B2_hdr_t *)H5AC_protect(f, H5AC_BT2_HDR, hdr_addr, &udata, flags)))
-@@ -502,6 +517,10 @@
+@@ -502,6 +518,10 @@
                      (unsigned long long)hdr_addr);
      hdr->f = f; /* (Must be set again here, in case the header was already in the cache -QAK) */
  
@@ -888,7 +1154,20 @@
      if (NULL == (dapl = (H5P_genplist_t *)H5I_object(dapl_id)))
          HGOTO_ERROR(H5E_ID, H5E_BADID, FAIL, "can't find object for fapl ID");
  
-@@ -2034,6 +2039,10 @@
+@@ -1194,6 +1199,12 @@
+     if (open_op && (H5D__chunk_set_sizes(dset) < 0))
+         HGOTO_ERROR(H5E_DATASET, H5E_BADVALUE, FAIL, "unable to set chunk sizes");
+ 
++    /* The index and what it can hold come from different messages of the file too */
++    if (open_op && sc->idx_type == H5D_CHUNK_IDX_SINGLE && dset->shared->layout.u.chunk.max_nchunks != 1)
++        HGOTO_ERROR(H5E_DATASET, H5E_BADVALUE, FAIL, "index of a single chunk for a dataset of several");
++    if (open_op && sc->idx_type == H5D_CHUNK_IDX_NONE && H5D__none_idx_check(&idx_info) < 0)
++        HGOTO_ERROR(H5E_DATASET, H5E_BADVALUE, FAIL, "chunks without an index are not all in the file");
++
+     /* Check for chunk larger than can be represented in 32-bits encoded as v1 b-tree. We don't allow creation
+      * of files with layout version < 5 with 64 bit chunks but we'll try to open them if they exist because
+      * they're not disallowed by the file format. */
+@@ -2034,6 +2045,10 @@
                  } while (curr_dim >= 0 && (coords[curr_dim] >= file_dims[curr_dim]));
              } /* end if */
  
@@ -899,7 +1178,16 @@
              /* Check for valid current dim */
              if (curr_dim >= 0) {
                  /* Check for partial chunk in this dimension */
-@@ -4616,6 +4625,7 @@
+@@ -4161,6 +4176,8 @@
+             /* Go get the chunk information */
+             if ((sc->ops->get_addr)(&idx_info, udata) < 0)
+                 HGOTO_ERROR(H5E_DATASET, H5E_CANTGET, FAIL, "can't query chunk address");
++            if (H5_addr_defined(udata->chunk_block.offset) && udata->chunk_block.length == 0)
++                HGOTO_ERROR(H5E_DATASET, H5E_BADVALUE, FAIL, "chunk without any data");
+ 
+                 /*
+                  * Cache the information retrieved.
+@@ -4616,6 +4633,7 @@
      H5D_rdcc_ent_t     *ent;                     /*cache entry        */
      size_t              chunk_size;              /*size of a chunk    */
      bool                disable_filters = false; /* Whether to disable filters (when adding to cache) */
@@ -907,7 +1195,7 @@
      void               *chunk           = NULL;  /*the file chunk    */
      void               *ret_value       = NULL;  /* Return value         */
  
-@@ -4832,6 +4842,7 @@
+@@ -4832,6 +4850,7 @@
                      (chunk = H5D__chunk_mem_alloc(buf_alloc, (udata->new_unfilt_chunk ? old_pline : pline))))
                      HGOTO_ERROR(H5E_RESOURCE, H5E_NOSPACE, NULL,
                                  "memory allocation failed for raw data chunk");
@@ -915,7 +1203,7 @@
  
                  /* Read chunk from disk */
                  if (H5F_shared_block_read(H5F_SHARED(dset->oloc.file), H5FD_MEM_DRAW, chunk_addr,
-@@ -4854,17 +4865,52 @@
+@@ -4854,17 +4873,52 @@
                                       filter_cb, &chunk_nbytes, &buf_alloc, &chunk) < 0)
                          HGOTO_ERROR(H5E_DATASET, H5E_CANTFILTER, NULL, "data pipeline read failed");
  
@@ -968,7 +1256,7 @@
                      } /* end if */
                  }     /* end if */
  
-@@ -5000,7 +5046,7 @@
+@@ -5000,7 +5054,7 @@
      /* Release the chunk allocated, on error */
      if (!ret_value)
          if (chunk)
@@ -977,7 +1265,7 @@
  
      FUNC_LEAVE_NOAPI(ret_value)
  } /* end H5D__chunk_lock() */
-@@ -6922,10 +6968,11 @@
+@@ -6922,10 +6976,11 @@
                  HGOTO_ERROR(H5E_RESOURCE, H5E_NOSPACE, H5_ITER_ERROR,
                              "memory allocation failed for raw data chunk");
              udata->bkg = new_buf;
@@ -992,17 +1280,17 @@
          } /* end if */
  
          buf             = udata->buf;
-@@ -6985,12 +7032,47 @@
+@@ -6985,12 +7040,47 @@
       */
      if (must_filter && (is_vlen || fix_ref) && !udata->chunk_in_cache) {
          unsigned filter_mask = chunk_rec->filter_mask;
 +        herr_t   status;
++
++        status = H5Z_pipeline(pline, H5Z_FLAG_REVERSE, &filter_mask, H5Z_NO_EDC, filter_cb, &nbytes, &buf_size,
++                              &buf);
  
 -        if (H5Z_pipeline(pline, H5Z_FLAG_REVERSE, &filter_mask, H5Z_NO_EDC, filter_cb, &nbytes, &buf_size,
 -                         &buf) < 0)
-+        status = H5Z_pipeline(pline, H5Z_FLAG_REVERSE, &filter_mask, H5Z_NO_EDC, filter_cb, &nbytes, &buf_size,
-+                              &buf);
-+
 +        /* A filter replaces the buffer, also when the next one fails */
 +        udata->buf      = buf;
 +        udata->buf_size = buf_size;
@@ -1042,7 +1330,7 @@
      /* Perform datatype conversion, if necessary */
      if (is_vlen) {
          H5T_path_t  *tpath_src_mem    = udata->tpath_src_mem;
-@@ -7044,13 +7126,15 @@
+@@ -7044,13 +7134,15 @@
      /* Need to compress variable-length or reference data elements or a chunk found in cache before writing to
       * file */
      if (must_filter && (is_vlen || fix_ref || udata->chunk_in_cache)) {
@@ -1062,7 +1350,7 @@
      } /* end if */
  
      udata->chunk_in_cache = false;
-@@ -7272,6 +7356,8 @@
+@@ -7272,6 +7364,8 @@
      udata.file_src         = f_src;
      udata.idx_info_dst     = &idx_info_dst;
      udata.buf_size         = buf_size;
@@ -1132,6 +1420,97 @@
      /* Check for SWMR writes to the file */
      if (H5F_INTENT(idx_info->f) & H5F_ACC_SWMR_WRITE)
          if (H5D__farray_idx_depend(idx_info) < 0)
+--- a/src/H5Dnone.c
++++ b/src/H5Dnone.c
+@@ -104,6 +104,41 @@
+ /*******************/
+ 
+ /*-------------------------------------------------------------------------
++ * Function:    H5D__none_idx_check
++ *
++ * Purpose:     Check that all chunks lie inside the file. They are allocated
++ *              together when the dataset is created, but their number comes
++ *              from other messages of the file than their address.
++ *
++ * Return:      Non-negative on success/Negative on failure
++ *
++ *-------------------------------------------------------------------------
++ */
++herr_t
++H5D__none_idx_check(const H5D_chk_idx_info_t *idx_info)
++{
++    haddr_t addr      = idx_info->layout->storage.u.chunk.idx_addr;
++    hsize_t size      = idx_info->layout->u.chunk.size;
++    haddr_t eoa;                 /* End of the file */
++    herr_t  ret_value = SUCCEED; /* Return value */
++
++    FUNC_ENTER_PACKAGE
++
++    if (idx_info->pline->nused > 0)
++        HGOTO_ERROR(H5E_DATASET, H5E_BADVALUE, FAIL, "filtered chunks without an index");
++    if (H5_addr_defined(addr)) {
++        if (HADDR_UNDEF == (eoa = H5F_get_eoa(idx_info->f, H5FD_MEM_DRAW)))
++            HGOTO_ERROR(H5E_DATASET, H5E_CANTGET, FAIL, "unable to determine file size");
++        if (size == 0 || addr > eoa || idx_info->layout->u.chunk.max_nchunks > (eoa - addr) / size ||
++            idx_info->layout->u.chunk.nchunks > idx_info->layout->u.chunk.max_nchunks)
++            HGOTO_ERROR(H5E_DATASET, H5E_BADVALUE, FAIL, "chunks lie outside the file");
++    }
++
++done:
++    FUNC_LEAVE_NOAPI(ret_value)
++} /* end H5D__none_idx_check() */
++
++/*-------------------------------------------------------------------------
+  * Function:    H5D__none_idx_create
+  *
+  * Purpose:     Allocate memory for the maximum # of chunks in the dataset.
+@@ -328,6 +363,10 @@
+     ndims = idx_info->layout->u.chunk.ndims - 1;
+     assert(ndims > 0);
+ 
++    /* A copy into the same file makes it longer, and so would never come to the end of chunks that are not there */
++    if (H5D__none_idx_check(idx_info) < 0)
++        HGOTO_ERROR(H5E_DATASET, H5E_BADVALUE, H5_ITER_ERROR, "chunks without an index are not all in the file");
++
+     /* Iterate over all the chunks in the dataset's dataspace */
+     for (u = 0; u < idx_info->layout->u.chunk.nchunks && ret_value == H5_ITER_CONT; u++) {
+         /* Calculate the index of this chunk */
+@@ -455,6 +494,10 @@
+     assert(!idx_info_dst->pline->nused);
+     assert(idx_info_dst->layout);
+ 
++    /* The copy gets as much space as the chunks of the source are said to take */
++    if (H5D__none_idx_check(idx_info_src) < 0)
++        HGOTO_ERROR(H5E_DATASET, H5E_BADVALUE, FAIL, "chunks without an index are not all in the file");
++
+     /* Set copied metadata tag */
+     H5_BEGIN_TAG(H5AC__COPIED_TAG)
+ 
+--- a/src/H5Dpkg.h
++++ b/src/H5Dpkg.h
+@@ -861,6 +861,9 @@
+ /* Free a piece (chunk or contiguous dataset data block) info struct */
+ H5_DLL herr_t H5D__free_piece_info(void *item, void *key, void *opdata);
+ 
++/* Functions for chunks without an index */
++H5_DLL herr_t H5D__none_idx_check(const H5D_chk_idx_info_t *idx_info);
++
+ /* Testing functions */
+ #ifdef H5D_TESTING
+ H5_DLL herr_t H5D__layout_version_test(hid_t did, unsigned *version);
+--- a/src/H5Dvirtual.c
++++ b/src/H5Dvirtual.c
+@@ -706,6 +706,10 @@
+             HGOTO_ERROR(H5E_OHDR, H5E_OVERFLOW, FAIL, "ran off end of input buffer while decoding");
+         H5F_DECODE_LENGTH(f, heap_block_p, tmp_hsize);
+ 
++        /* An entry takes more than a byte of the block, so a larger number is damaged and would not fit in memory's sizes */
++        if (tmp_hsize > (hsize_t)block_size)
++            HGOTO_ERROR(H5E_OHDR, H5E_BADVALUE, FAIL, "more VDS mappings than the heap block can hold");
++
+         /* Allocate entry list */
+         if (tmp_hsize > 0) {
+             if (NULL == (layout->storage.u.virt.list = (H5O_storage_virtual_ent_t *)H5MM_calloc(
 --- a/src/H5EA.c
 +++ b/src/H5EA.c
 @@ -271,6 +271,26 @@
@@ -1419,7 +1798,18 @@
  H5_DLL herr_t  H5FA_get(const H5FA_t *fa, hsize_t idx, void *elmt);
 --- a/src/H5FScache.c
 +++ b/src/H5FScache.c
-@@ -929,8 +929,11 @@
+@@ -292,6 +292,10 @@
+ 
+     /* Allocated size of serialized free space sections */
+     H5F_DECODE_LENGTH(udata->f, image, fspace->alloc_sect_size);
++    if (H5_addr_defined(fspace->sect_addr)
++            ? (fspace->sect_size == 0 || fspace->sect_size > fspace->alloc_sect_size)
++            : fspace->alloc_sect_size > 0)
++        HGOTO_ERROR(H5E_FSPACE, H5E_BADVALUE, NULL, "bad size of the free space sections");
+ 
+     /* checksum verification already done in verify_chksum cb */
+ 
+@@ -929,8 +933,11 @@
      size_t                 old_sect_size;                           /* Old section size */
      const uint8_t         *image = (const uint8_t *)_image;         /* Pointer into raw data buffer */
      const uint8_t         *chksum_image;                            /* Points to chksum location */
@@ -1432,7 +1822,7 @@
  
      FUNC_ENTER_PACKAGE
  
-@@ -948,6 +951,9 @@
+@@ -948,6 +955,9 @@
  
      /* initialize old_sect_size */
      H5_CHECKED_ASSIGN(old_sect_size, size_t, fspace->sect_size, hsize_t);
@@ -1442,7 +1832,7 @@
  
      /* Magic number */
      if (memcmp(image, H5FS_SINFO_MAGIC, (size_t)H5_SIZEOF_MAGIC) != 0)
-@@ -980,6 +986,11 @@
+@@ -980,6 +990,11 @@
          old_serial_sect_count     = fspace->serial_sect_count;
          old_ghost_sect_count      = fspace->ghost_sect_count;
          old_tot_space             = fspace->tot_space;
@@ -1454,7 +1844,7 @@
          fspace->tot_sect_count    = 0;
          fspace->serial_sect_count = 0;
          fspace->ghost_sect_count  = 0;
-@@ -992,12 +1003,14 @@
+@@ -992,12 +1007,14 @@
              size_t  u;              /* Local index variable */
  
              /* The number of sections of this node's size */
@@ -1471,7 +1861,7 @@
  
              /* Loop over nodes of this size */
              for (u = 0; u < node_count; u++) {
-@@ -1007,14 +1020,18 @@
+@@ -1007,14 +1024,18 @@
                  unsigned             des_flags;     /* Flags from deserialize callback */
  
                  /* The address of the section */
@@ -1491,18 +1881,19 @@
                  if (NULL == (new_sect = (*fspace->sect_cls[sect_type].deserialize)(
                                   &fspace->sect_cls[sect_type], image, sect_addr, sect_size, &des_flags)))
                      HGOTO_ERROR(H5E_FSPACE, H5E_CANTDECODE, NULL, "can't deserialize section");
-@@ -1032,7 +1049,9 @@
+@@ -1032,7 +1053,10 @@
              if (fspace->tot_sect_count == old_tot_sect_count)
                  break;
  
 -        } while (image < (((const uint8_t *)_image + old_sect_size) - H5FS_SIZEOF_CHKSUM));
 +        } while (image < image_end);
-+        if (old_tot_sect_count != fspace->tot_sect_count || old_counts[1] != fspace->serial_sect_count)
++        if (old_tot_sect_count != fspace->tot_sect_count || old_counts[1] != fspace->serial_sect_count ||
++            old_counts[2] != fspace->ghost_sect_count || old_counts[3] != fspace->tot_space)
 +            HGOTO_ERROR(H5E_FSPACE, H5E_CANTDECODE, NULL, "free space sections are not as many as stated");
  
          /* Sanity check */
          assert((size_t)(image - (const uint8_t *)_image) <= (old_sect_size - H5FS_SIZEOF_CHKSUM));
-@@ -1058,6 +1077,13 @@
+@@ -1058,6 +1082,13 @@
      ret_value = sinfo;
  
  done:
@@ -1575,6 +1966,28 @@
      alignment = fspace->alignment;
      if (!((alignment > 1) && (request >= fspace->align_thres)))
          alignment = 0; /* no alignment */
+--- a/src/H5Fsuper.c
++++ b/src/H5Fsuper.c
+@@ -1504,7 +1504,8 @@
+     /* Sanity check */
+     assert(f);
+     assert(f->shared);
+-    assert(f->shared->sblock);
++    if (NULL == f->shared->sblock) /* A file that could not be opened is closed, and its superblock went first */
++        HGOTO_ERROR(H5E_FILE, H5E_CANTMARKDIRTY, FAIL, "no superblock to mark as dirty");
+ 
+     /* Mark superblock dirty in cache, so change to EOA will get encoded */
+     if (H5F_super_dirty(f) < 0)
+@@ -1548,7 +1549,8 @@
+     /* Sanity check */
+     assert(f);
+     assert(f->shared);
+-    assert(f->shared->sblock);
++    if (NULL == f->shared->sblock) /* A file that could not be opened is closed, and its superblock went first */
++        HGOTO_ERROR(H5E_FILE, H5E_CANTMARKDIRTY, FAIL, "no superblock to mark as dirty");
+ 
+     /* Mark superblock dirty in cache, so change to EOA will get encoded */
+     if (H5AC_mark_entry_dirty(f->shared->sblock) < 0)
 --- a/src/H5Gcompact.c
 +++ b/src/H5Gcompact.c
 @@ -82,7 +82,10 @@
@@ -2084,6 +2497,15 @@
      /* Set the fractal heap header's 'base' size */
      hdr->heap_size = (size_t)H5HF_HEADER_SIZE(hdr);
  
+@@ -985,6 +1004,8 @@
+ 
+     /* Offset of heap within the heap's address space */
+     UINT64DECODE_VAR(image, iblock->block_off, hdr->heap_off_size);
++    if (iblock->block_off == 0 && udata->par_info->iblock) /* Only the root starts at 0, and it is kept track of by that */
++        HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, NULL, "indirect block is not the root");
+ 
+     /* Allocate & decode child block entry tables */
+     assert(iblock->nrows > 0);
 --- a/src/H5HFhdr.c
 +++ b/src/H5HFhdr.c
 @@ -225,6 +225,10 @@
@@ -2173,7 +2595,20 @@
  done:
 --- a/src/H5HFman.c
 +++ b/src/H5HFman.c
-@@ -624,8 +624,11 @@
+@@ -147,6 +147,12 @@
+ 
+     /* Insert object into block */
+ 
++    /* The list of free space can name a place outside the block in a damaged file */
++    if (sec_node->sect_info.addr < dblock->block_off || sec_node->sect_info.size < obj_size ||
++        sec_node->sect_info.addr - dblock->block_off > dblock->size ||
++        sec_node->sect_info.size > dblock->size - (sec_node->sect_info.addr - dblock->block_off))
++        HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, FAIL, "free space section is not inside its direct block");
++
+     /* Get the offset of the object within the block */
+     H5_CHECK_OVERFLOW((sec_node->sect_info.addr - dblock->block_off), hsize_t, size_t);
+     blk_off = (size_t)(sec_node->sect_info.addr - dblock->block_off);
+@@ -624,8 +630,11 @@
      hdr->man_nobjs--;
  
      /* Return free space to the heap's list of space */
@@ -2239,6 +2674,79 @@
              /* Object
               *
               * Points to beginning of object, INCLUDING the header.
+--- a/src/H5HL.c
++++ b/src/H5HL.c
+@@ -272,13 +272,13 @@
+     if (new_heap_size != heap->dblk_size) {
+         assert(new_heap_size < heap->dblk_size);
+ 
++        /* Reallocate data block in file, first because the heap keeps its size when that fails */
++        if (FAIL == H5HL__dblk_realloc(f, heap, new_heap_size))
++            HGOTO_ERROR(H5E_HEAP, H5E_CANTRESIZE, FAIL, "reallocating data block failed");
++
+         /* Resize the memory buffer */
+         if (NULL == (heap->dblk_image = H5FL_BLK_REALLOC(lheap_chunk, heap->dblk_image, new_heap_size)))
+             HGOTO_ERROR(H5E_HEAP, H5E_CANTALLOC, FAIL, "memory allocation failed");
+-
+-        /* Reallocate data block in file */
+-        if (FAIL == H5HL__dblk_realloc(f, heap, new_heap_size))
+-            HGOTO_ERROR(H5E_HEAP, H5E_CANTRESIZE, FAIL, "reallocating data block failed");
+     }
+ 
+ done:
+@@ -340,6 +340,8 @@
+             if (NULL ==
+                 (dblk = (H5HL_dblk_t *)H5AC_protect(f, H5AC_LHEAP_DBLK, heap->dblk_addr, heap, flags)))
+                 HGOTO_ERROR(H5E_HEAP, H5E_CANTPROTECT, NULL, "unable to load heap data block");
++            if (dblk->heap != heap)
++                HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, NULL, "data block of another heap");
+ 
+             /* Pin data block */
+             pin_obj = dblk;
+@@ -731,8 +733,11 @@
+ 
+     size = H5HL_ALIGN(size);
+ 
+-    assert(offset < heap->dblk_size);
+-    assert(offset + size <= heap->dblk_size);
++    /* The offset comes from the file, and so does a size of the heap that is not aligned */
++    if (offset >= heap->dblk_size)
++        HGOTO_ERROR(H5E_HEAP, H5E_BADRANGE, FAIL, "object to remove lies outside the heap");
++    if (size > heap->dblk_size - offset)
++        size = heap->dblk_size - offset;
+ 
+     /* Mark heap as dirty in cache
+      *
+@@ -874,11 +879,14 @@
+     heap = prfx->heap;
+ 
+     /* Check if heap has separate data block */
+-    if (!heap->single_cache_obj)
++    if (!heap->single_cache_obj) {
+         /* Protect the local heap data block */
+         if (NULL == (dblk = (H5HL_dblk_t *)H5AC_protect(f, H5AC_LHEAP_DBLK, heap->dblk_addr, heap,
+                                                         H5AC__NO_FLAGS_SET)))
+             HGOTO_ERROR(H5E_HEAP, H5E_CANTPROTECT, FAIL, "unable to load heap data block");
++        if (dblk->heap != heap)
++            HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, FAIL, "data block of another heap");
++    }
+ 
+     /* Set the flags for releasing the prefix and data block */
+     cache_flags |= H5AC__DIRTIED_FLAG | H5AC__DELETED_FLAG | H5AC__FREE_FILE_SPACE_FLAG;
+--- a/src/H5HLcache.c
++++ b/src/H5HLcache.c
+@@ -463,6 +463,11 @@
+              */
+             heap->single_cache_obj = false;
+     }
++    else {
++        /* Without data there is no block to load, as in a heap just made */
++        heap->single_cache_obj = true;
++        heap->dblk_addr        = heap->prfx_addr + (hsize_t)heap->prfx_size;
++    }
+ 
+     /* Set return value */
+     ret_value = prfx;
 --- a/src/H5Iint.c
 +++ b/src/H5Iint.c
 @@ -73,6 +73,7 @@
@@ -2347,7 +2855,17 @@
          } /* end else */
      }     /* end if */
  
-@@ -1071,7 +1068,10 @@
+@@ -759,7 +756,8 @@
+     assert(f);
+     assert(f->shared);
+     assert(f->shared->lf);
+-    assert(size > 0);
++    if (size == 0) /* The size can come from the file */
++        HGOTO_ERROR(H5E_RESOURCE, H5E_BADVALUE, HADDR_UNDEF, "no size to allocate");
+ 
+     H5MF__alloc_to_fs_type(f->shared, alloc_type, size, &fs_type);
+ 
+@@ -1071,7 +1069,10 @@
      assert(f);
      if (!H5_addr_defined(addr) || 0 == size)
          HGOTO_DONE(SUCCEED);
@@ -2359,7 +2877,7 @@
  
      H5MF__alloc_to_fs_type(f->shared, alloc_type, size, &fs_type);
  
-@@ -1178,8 +1178,8 @@
+@@ -1178,8 +1179,8 @@
  
          /* Add to the free space for the file */
          if (H5MF__add_sect(f, alloc_type, f->shared->fs_man[fs_type], node, &section_merged_or_shrunk) < 0) {
@@ -2370,7 +2888,7 @@
              HGOTO_ERROR(H5E_RESOURCE, H5E_CANTINSERT, FAIL, "can't add section to file free space");
          }
  
-@@ -1201,8 +1201,10 @@
+@@ -1201,8 +1202,10 @@
  
          /* Try to merge the section that is smaller than threshold */
          if ((merged = H5FS_sect_try_merge(f, f->shared->fs_man[fs_type], (H5FS_section_info_t *)node,
@@ -2448,9 +2966,35 @@
          /* Increment count of null messages */
          if (H5O_NULL_ID == id)
              nullcnt++;
+--- a/src/H5Ocopy.c
++++ b/src/H5Ocopy.c
+@@ -233,8 +233,12 @@
+         HGOTO_ERROR(H5E_OHDR, H5E_CANTPROTECT, FAIL, "unable to load object header");
+ 
+     /* Retrieve user data for particular type of object to copy */
+-    if (obj_class->get_copy_file_udata && (NULL == (cpy_udata = (obj_class->get_copy_file_udata)())))
+-        HGOTO_ERROR(H5E_OHDR, H5E_CANTINIT, FAIL, "unable to retrieve copy user data");
++    if (obj_class->get_copy_file_udata) {
++        if (NULL == (cpy_udata = (obj_class->get_copy_file_udata)()))
++            HGOTO_ERROR(H5E_OHDR, H5E_CANTINIT, FAIL, "unable to retrieve copy user data");
++        /* In a damaged file an object can hold messages of another kind of object */
++        ((H5O_copy_file_ud_common_t *)cpy_udata)->obj_type = (int)obj_class->type;
++    }
+ 
+     /* If we are merging committed datatypes, check for a match in the destination
+      * file now */
 --- a/src/H5Odtype.c
 +++ b/src/H5Odtype.c
-@@ -684,6 +684,9 @@
+@@ -232,6 +232,8 @@
+                 HGOTO_ERROR(H5E_OHDR, H5E_OVERFLOW, FAIL, "ran off end of input buffer while decoding");
+             dt->shared->u.atomic.u.f.epos  = *(*pp)++;
+             dt->shared->u.atomic.u.f.esize = *(*pp)++;
++            if (dt->shared->u.atomic.u.f.esize > 8 * sizeof(uint64_t)) /* read as one integer */
++                HGOTO_ERROR(H5E_DATATYPE, H5E_BADVALUE, FAIL, "exponent size too large");
+             if (dt->shared->u.atomic.u.f.esize == 0)
+                 HGOTO_ERROR(H5E_DATATYPE, H5E_BADVALUE, FAIL, "exponent size can't be zero");
+             if (dt->shared->u.atomic.u.f.epos >= (dt->shared->size * 8))
+@@ -684,6 +686,9 @@
                  HGOTO_ERROR(H5E_DATATYPE, H5E_CANTDECODE, FAIL, "unable to decode parent datatype");
              if (dt->shared->parent->shared->size != dt->shared->size)
                  HGOTO_ERROR(H5E_DATATYPE, H5E_BADSIZE, FAIL, "ENUM datatype size does not match parent");
@@ -2460,7 +3004,7 @@
  
              /* Check if the parent of this enum has a version greater than the
               * enum itself. */
-@@ -760,6 +763,8 @@
+@@ -760,6 +765,8 @@
               */
              /* Set the type of VL information, either sequence or string */
              dt->shared->u.vlen.type = (H5T_vlen_type_t)(flags & 0x0f);
@@ -2469,7 +3013,7 @@
              if (dt->shared->u.vlen.type == H5T_VLEN_STRING) {
                  dt->shared->u.vlen.pad  = (H5T_str_t)((flags >> 4) & 0x0f);
                  dt->shared->u.vlen.cset = (H5T_cset_t)((flags >> 8) & 0x0f);
-@@ -890,6 +895,9 @@
+@@ -890,6 +897,9 @@
              if (H5O__dtype_decode_helper(ioflags, pp, dt->shared->parent, skip, p_end) < 0)
                  HGOTO_ERROR(H5E_DATATYPE, H5E_CANTDECODE, FAIL,
                              "unable to decode complex number base datatype");
@@ -2479,6 +3023,15 @@
  
              /* Check if the parent of this complex number type has a version greater
               * than the type itself.
+@@ -1937,7 +1947,7 @@
+      * message is an early version, but since the layout information isn't
+      * available here, we just make a copy in all situations)
+      */
+-    if (udata) {
++    if (udata && udata->common.obj_type == (int)H5O_TYPE_DATASET) {
+         /* Create a memory copy of the variable-length datatype */
+         if (NULL == (udata->src_dtype = H5T_copy(dt_src, H5T_COPY_TRANSIENT)))
+             HGOTO_ERROR(H5E_DATATYPE, H5E_CANTINIT, FAIL, "unable to copy");
 --- a/src/H5Olayout.c
 +++ b/src/H5Olayout.c
 @@ -336,6 +336,8 @@
@@ -2490,17 +3043,29 @@
  
                      /* Encoded # of bytes for each chunk dimension */
                      if (H5_IS_BUFFER_OVERFLOW(p, 1, p_end))
-@@ -1026,6 +1028,10 @@
+@@ -1026,6 +1028,11 @@
      assert(layout_src);
      assert(file_dst);
  
 +    /* In a damaged file an object that is no dataset can hold a layout, too */
-+    if (!udata || !udata->src_dtype || !udata->src_space_extent)
++    if (!udata || udata->common.obj_type != (int)H5O_TYPE_DATASET || !udata->src_dtype ||
++        !udata->src_space_extent)
 +        HGOTO_ERROR(H5E_OHDR, H5E_BADVALUE, NULL, "layout without the dataset it belongs to");
 +
      if (layout_src->type == H5D_VIRTUAL)
          if (H5D__virtual_load_layout(file_src, layout_src) < 0)
              HGOTO_ERROR(H5E_DATASET, H5E_CANTLOAD, NULL, "unable to load virtual layout information");
+--- a/src/H5Olinfo.c
++++ b/src/H5Olinfo.c
+@@ -374,6 +374,8 @@
+     /* check args */
+     assert(linfo_src);
+     assert(cpy_info);
++    if (!udata || udata->common.obj_type != (int)H5O_TYPE_GROUP)
++        HGOTO_ERROR(H5E_OHDR, H5E_BADVALUE, NULL, "links without the group they belong to");
+ 
+     /* Copy the source message */
+     if (NULL == (linfo_dst = (H5O_linfo_t *)H5O__linfo_copy(linfo_src, NULL)))
 --- a/src/H5Omessage.c
 +++ b/src/H5Omessage.c
 @@ -1942,6 +1942,12 @@
@@ -2536,6 +3101,26 @@
  
          assert(mesg->type->encode);
          if ((mesg->type->encode)(f, false, mesg->raw_size, mesg->raw, mesg->native) < 0)
+--- a/src/H5Osdspace.c
++++ b/src/H5Osdspace.c
+@@ -148,6 +148,8 @@
+             HGOTO_ERROR(H5E_OHDR, H5E_OVERFLOW, NULL, "ran off end of input buffer while decoding");
+         sdim->type = (H5S_class_t)*p++;
+ 
++        if (sdim->type != H5S_SIMPLE && sdim->type != H5S_SCALAR && sdim->type != H5S_NULL)
++            HGOTO_ERROR(H5E_OHDR, H5E_BADVALUE, NULL, "unknown type of dataspace");
+         if (sdim->type != H5S_SIMPLE && sdim->rank > 0)
+             HGOTO_ERROR(H5E_OHDR, H5E_BADVALUE, NULL, "invalid rank for scalar or NULL dataspace");
+     }
+@@ -465,7 +467,7 @@
+      * if the layout is an early version, but that information isn't
+      * available here, so we just make a copy of it in all cases)
+      */
+-    if (udata) {
++    if (udata && udata->common.obj_type == (int)H5O_TYPE_DATASET) {
+         /* Allocate copy of dataspace extent */
+         if (NULL == (udata->src_space_extent = H5FL_CALLOC(H5S_extent_t)))
+             HGOTO_ERROR(H5E_DATASPACE, H5E_NOSPACE, FAIL, "dataspace extent allocation failed");
 --- a/src/H5Oshared.c
 +++ b/src/H5Oshared.c
 @@ -124,7 +124,7 @@
@@ -2547,6 +3132,53 @@
              HGOTO_ERROR(H5E_OHDR, H5E_CANTOPENOBJ, NULL, "unable to open fractal heap");
  
          /* Get the size of the message in the heap */
+@@ -341,6 +341,9 @@
+         H5F_addr_decode(f, &buf, &(sh_mesg.u.loc.oh_addr));
+     } /* end if */
+     else if (version >= H5O_SHARED_VERSION_2) {
++        if (version >= H5O_SHARED_VERSION_3 && !H5O_IS_STORED_SHARED(sh_mesg.type))
++            HGOTO_ERROR(H5E_OHDR, H5E_BADVALUE, NULL, "unknown kind of shared message");
++
+         /* If this message is in the heap, copy a heap ID.
+          * Otherwise, it is a named datatype, so copy an H5O_loc_t.
+          */
+--- a/src/H5Oshmesg.c
++++ b/src/H5Oshmesg.c
+@@ -94,6 +94,14 @@
+         HGOTO_ERROR(H5E_OHDR, H5E_OVERFLOW, NULL, "ran off end of input buffer while decoding");
+     mesg->nindexes = *p++;
+ 
++    /* The table is read with these */
++    if (mesg->version != HDF5_SHAREDHEADER_VERSION)
++        HGOTO_ERROR(H5E_OHDR, H5E_BADVALUE, NULL, "bad version of the shared message table");
++    if (!H5_addr_defined(mesg->addr))
++        HGOTO_ERROR(H5E_OHDR, H5E_BADVALUE, NULL, "bad address of the shared message table");
++    if (mesg->nindexes == 0 || mesg->nindexes > H5O_SHMESG_MAX_NINDEXES)
++        HGOTO_ERROR(H5E_OHDR, H5E_BADVALUE, NULL, "bad number of shared message indexes");
++
+     /* Set return value */
+     ret_value = (void *)mesg;
+ 
+--- a/src/H5Ostab.c
++++ b/src/H5Ostab.c
+@@ -280,6 +280,8 @@
+     /* check args */
+     assert(stab_src);
+     assert(file_dst);
++    if (!udata || udata->common.obj_type != (int)H5O_TYPE_GROUP)
++        HGOTO_ERROR(H5E_SYM, H5E_BADVALUE, NULL, "symbol table without the group it belongs to");
+ 
+     /* Allocate space for the destination stab */
+     if (NULL == (stab_dst = H5FL_MALLOC(H5O_stab_t)))
+@@ -288,6 +290,8 @@
+     /* Get the old local heap's size and use that as the hint for the new heap */
+     if (H5HL_get_size(file_src, stab_src->heap_addr, &size_hint) < 0)
+         HGOTO_ERROR(H5E_SYM, H5E_CANTGETSIZE, NULL, "can't query local heap size");
++    if (size_hint > H5F_get_eoa(file_src, H5FD_MEM_LHEAP))
++        HGOTO_ERROR(H5E_SYM, H5E_BADVALUE, NULL, "local heap is larger than its file");
+ 
+     /* Set copy metadata tag */
+     H5_BEGIN_TAG(H5AC__COPIED_TAG)
 --- a/src/H5Otest.c
 +++ b/src/H5Otest.c
 @@ -199,7 +199,7 @@
@@ -2585,6 +3217,36 @@
              HGOTO_ERROR_TAG(H5E_OHDR, H5E_CANTOPENOBJ, FAIL,
                              "unable to open v2 B-tree for creation order index");
  
+--- a/src/H5Rint.c
++++ b/src/H5Rint.c
+@@ -1125,6 +1125,8 @@
+     *token_size = *p++;
+     if (*token_size > sizeof(H5O_token_t))
+         HGOTO_ERROR(H5E_REFERENCE, H5E_CANTDECODE, FAIL, "Invalid token size (%u)", *token_size);
++    if (*nbytes < sizeof(uint8_t) + *token_size)
++        HGOTO_ERROR(H5E_REFERENCE, H5E_CANTDECODE, FAIL, "Buffer size is too small");
+ 
+     /* Make sure that token is initialized */
+     memset(obj_token, 0, sizeof(H5O_token_t));
+@@ -1223,6 +1225,8 @@
+     /* Decode the extent rank */
+     UINT32DECODE(p, rank);
+     buf_size += sizeof(uint32_t);
++    if (rank > H5S_MAX_RANK)
++        HGOTO_ERROR(H5E_REFERENCE, H5E_CANTDECODE, FAIL, "bad extent rank for selection");
+ 
+     /* Don't decode if buffer size isn't big enough */
+     if (*nbytes < buf_size)
+@@ -1321,7 +1325,8 @@
+ 
+     /* Get the string length */
+     UINT16DECODE(p, string_len);
+-    assert(string_len <= H5R_MAX_STRING_LEN);
++    if (string_len > H5R_MAX_STRING_LEN || string_len > *nbytes - sizeof(uint16_t))
++        HGOTO_ERROR(H5E_REFERENCE, H5E_CANTDECODE, FAIL, "string is longer than its reference");
+ 
+     /* Allocate the string */
+     if (NULL == (string = (char *)H5MM_malloc(string_len + 1)))
 --- a/src/H5SM.c
 +++ b/src/H5SM.c
 @@ -571,7 +571,7 @@
@@ -2706,7 +3368,23 @@
              /* Get heap storage size */
 --- a/src/H5SMcache.c
 +++ b/src/H5SMcache.c
-@@ -492,6 +492,10 @@
+@@ -267,6 +267,15 @@
+         /* Address of the index's heap */
+         H5F_addr_decode(f, &image, &(table->indexes[u].heap_addr));
+ 
++        /* A list has room for as many messages as its cutoff says, and an index is a list or a tree */
++        if (table->indexes[u].index_type != H5SM_LIST && table->indexes[u].index_type != H5SM_BTREE)
++            HGOTO_ERROR(H5E_SOHM, H5E_BADVALUE, NULL, "bad type of shared message index");
++        if (table->indexes[u].index_type == H5SM_LIST &&
++            table->indexes[u].num_messages > table->indexes[u].list_max)
++            HGOTO_ERROR(H5E_SOHM, H5E_BADVALUE, NULL, "more shared messages than their list holds");
++        if (table->indexes[u].btree_min > table->indexes[u].list_max + 1)
++            HGOTO_ERROR(H5E_SOHM, H5E_BADVALUE, NULL, "bad cutoffs of a shared message index");
++
+         /* Compute the size of a list index for this SOHM index */
+         table->indexes[u].list_size = H5SM_LIST_SIZE(f, table->indexes[u].list_max);
+     } /* end for */
+@@ -492,6 +501,10 @@
      /* Exact size with checksum at the end */
      chk_size = H5SM_LIST_SIZE(udata->f, udata->header->num_messages);
  
@@ -2717,6 +3395,95 @@
      /* Get stored and computed checksums */
      if (H5F_get_checksums(image, chk_size, &stored_chksum, &computed_chksum) < 0)
          HGOTO_ERROR(H5E_SOHM, H5E_CANTGET, FAIL, "can't get checksums");
+--- a/src/H5SMmessage.c
++++ b/src/H5SMmessage.c
+@@ -306,8 +306,9 @@
+ {
+     H5SM_bt2_ctx_t *ctx     = (H5SM_bt2_ctx_t *)_ctx; /* Callback context structure */
+     H5SM_sohm_t    *message = (H5SM_sohm_t *)_nrecord;
++    herr_t          ret_value = SUCCEED;
+ 
+-    FUNC_ENTER_PACKAGE_NOERR
++    FUNC_ENTER_PACKAGE
+ 
+     message->location = (H5SM_storage_loc_t)*raw++;
+     UINT32DECODE(raw, message->hash);
+@@ -317,13 +318,18 @@
+         H5MM_memcpy(message->u.heap_loc.fheap_id.id, raw, (size_t)H5O_FHEAP_ID_LEN);
+     } /* end if */
+     else {
+-        assert(message->location == H5SM_IN_OH);
++        if (message->location != H5SM_IN_OH)
++            HGOTO_ERROR(H5E_SOHM, H5E_BADVALUE, FAIL, "unknown place of a shared message");
+ 
+         raw++; /* reserved */
+         message->msg_type_id = *raw++;
++        if (message->msg_type_id >= H5O_MSG_TYPES || NULL == H5O_msg_class_g[message->msg_type_id] ||
++            !(H5O_msg_class_g[message->msg_type_id]->share_flags & H5O_SHARE_IS_SHARABLE))
++            HGOTO_ERROR(H5E_SOHM, H5E_BADVALUE, FAIL, "type of message that can't be shared");
+         UINT16DECODE(raw, message->u.mesg_loc.index);
+         H5F_addr_decode_len((size_t)ctx->sizeof_addr, &raw, &message->u.mesg_loc.oh_addr);
+     } /* end else */
+ 
+-    FUNC_LEAVE_NOAPI(SUCCEED)
++done:
++    FUNC_LEAVE_NOAPI(ret_value)
+ } /* end H5SM__message_decode */
+--- a/src/H5Shyper.c
++++ b/src/H5Shyper.c
+@@ -4322,6 +4322,9 @@
+     if (H5_IS_KNOWN_BUFFER_OVERFLOW(skip, pp, sizeof(uint32_t), p_end))
+         HGOTO_ERROR(H5E_DATASPACE, H5E_OVERFLOW, FAIL, "buffer overflow while decoding selection rank");
+     UINT32DECODE(pp, rank);
++    if (0 == rank || rank > H5S_MAX_RANK)
++        HGOTO_ERROR(H5E_DATASPACE, H5E_BADVALUE, FAIL, "invalid rank (%u) for serialized hyperslab selection",
++                    rank);
+ 
+     if (!*space) {
+         /* Patch the rank of the allocated dataspace */
+--- a/src/H5Spoint.c
++++ b/src/H5Spoint.c
+@@ -1459,6 +1459,10 @@
+             break;
+     } /* end switch */
+ 
++    /* No points are a selection of another kind */
++    if (num_elem == 0)
++        HGOTO_ERROR(H5E_DATASPACE, H5E_BADVALUE, FAIL, "point selection without points");
++
+     /* Determine necessary size of buffer for coordinates */
+     enc_type_size = 0;
+ 
+--- a/src/H5Sselect.c
++++ b/src/H5Sselect.c
+@@ -2436,9 +2436,12 @@
+     assert(dst_space);
+     assert(src_intersect_space);
+     assert(new_space_ptr);
+-    assert(H5S_GET_SELECT_NPOINTS(src_space) == H5S_GET_SELECT_NPOINTS(dst_space));
+     assert(H5S_GET_EXTENT_NDIMS(src_space) == H5S_GET_EXTENT_NDIMS(src_intersect_space));
+ 
++    /* The two selections of a virtual dataset's mapping come from the file */
++    if (H5S_GET_SELECT_NPOINTS(src_space) != H5S_GET_SELECT_NPOINTS(dst_space))
++        HGOTO_ERROR(H5E_DATASPACE, H5E_BADVALUE, FAIL, "selections have different numbers of elements");
++
+     if (NULL == (ss_iter = H5FL_CALLOC(H5S_sel_iter_t)))
+         HGOTO_ERROR(H5E_DATASPACE, H5E_CANTALLOC, FAIL, "can't allocate selection iterator");
+     if (NULL == (ds_iter = H5FL_CALLOC(H5S_sel_iter_t)))
+--- a/src/H5Tconv_integer.c
++++ b/src/H5Tconv_integer.c
+@@ -752,8 +752,10 @@
+             /* Check 1st dropoff bit, see if it's set. */
+             if (H5T__bit_get_d(int_buf, ((first - dst_atomic.u.f.msize) - 1), (size_t)1)) {
+                 /* Check all bits after 1st dropoff bit, see if any of them is set. */
++                /* (They can be more bits than an integer holds) */
+                 if (((first - dst_atomic.u.f.msize) - 1) > 0 &&
+-                    H5T__bit_get_d(int_buf, (size_t)0, ((first - dst_atomic.u.f.msize) - 1)))
++                    H5T__bit_find(int_buf, (size_t)0, ((first - dst_atomic.u.f.msize) - 1), H5T_BIT_LSB,
++                                  true) >= 0)
+                     do_round = 1;
+                 else { /* The .50...0 case */
+                     /* Check if the least significant bit is odd. */
 --- a/src/H5Tconv_vlen.c
 +++ b/src/H5Tconv_vlen.c
 @@ -385,7 +385,10 @@
@@ -2751,3 +3518,59 @@
                          } /* end else */
  
                          if (!noop_conv) {
+--- a/src/H5Zfletcher32.c
++++ b/src/H5Zfletcher32.c
+@@ -62,6 +62,10 @@
+     assert(sizeof(uint32_t) >= 4);
+ 
+     if (flags & H5Z_FLAG_REVERSE) { /* Read */
++        /* The checksum is the end of the data */
++        if (nbytes < FLETCHER_LEN)
++            HGOTO_ERROR(H5E_STORAGE, H5E_READERROR, 0, "data too short for its Fletcher32 checksum");
++
+         /* Do checksum if it's enabled for read; otherwise skip it
+          * to save performance. */
+         if (!(flags & H5Z_FLAG_SKIP_EDC)) {
+--- a/src/H5Zszip.c
++++ b/src/H5Zszip.c
+@@ -279,12 +279,20 @@
+     H5_CHECKED_ASSIGN(sz_param.pixels_per_block, int, cd_values[H5Z_SZIP_PARM_PPB], unsigned);
+     H5_CHECKED_ASSIGN(sz_param.pixels_per_scanline, int, cd_values[H5Z_SZIP_PARM_PPS], unsigned);
+ 
++    /* The library divides by these, and not every version of it checks them */
++    if (sz_param.bits_per_pixel <= 0 || sz_param.pixels_per_block <= 0 || sz_param.pixels_per_scanline <= 0 ||
++        sz_param.pixels_per_block > SZ_MAX_PIXELS_PER_BLOCK || sz_param.pixels_per_block % 2 ||
++        sz_param.pixels_per_scanline > SZ_MAX_PIXELS_PER_SCANLINE)
++        HGOTO_ERROR(H5E_ARGS, H5E_BADVALUE, 0, "bad szip parameters");
++
+     /* Input; uncompress */
+     if (flags & H5Z_FLAG_REVERSE) {
+         uint32_t stored_nalloc; /* Number of bytes the compressed block will expand into */
+         size_t   nalloc;        /* Number of bytes the compressed block will expand into */
+ 
+         /* Get the size of the uncompressed buffer */
++        if (nbytes < 4)
++            HGOTO_ERROR(H5E_ARGS, H5E_BADVALUE, 0, "data too short for its uncompressed size");
+         newbuf = (unsigned char *)(*buf);
+         UINT32DECODE(newbuf, stored_nalloc);
+         H5_CHECKED_ASSIGN(nalloc, size_t, stored_nalloc, uint32_t);
+@@ -297,7 +305,8 @@
+         size_out = nalloc;
+         if (SZ_BufftoBuffDecompress(outbuf, &size_out, newbuf, nbytes - 4, &sz_param) != SZ_OK)
+             HGOTO_ERROR(H5E_RESOURCE, H5E_NOSPACE, 0, "szip_filter: decompression failed");
+-        assert(size_out == nalloc);
++        if (size_out != nalloc) /* The rest of the buffer would be whatever was in memory */
++            HGOTO_ERROR(H5E_PLINE, H5E_BADVALUE, 0, "szip data ends too early");
+ 
+         /* Free the input buffer */
+         H5MM_xfree(*buf);
+--- a/src/H5private.h
++++ b/src/H5private.h
+@@ -557,6 +557,7 @@
+ /* Common object copying udata (right now only used for groups and datasets) */
+ typedef struct H5O_copy_file_ud_common_t {
+     struct H5O_pline_t *src_pline; /* Copy of filter pipeline for object */
++    int                 obj_type;  /* What is copied (H5O_type_t), and so which structure this one begins */
+ } H5O_copy_file_ud_common_t;
+ 
+ /* Unique object "position" */
