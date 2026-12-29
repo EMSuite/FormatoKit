@@ -168,7 +168,7 @@ a shorter spectrum and an empty one (`MSAReader.parse` still gives the empty one
   their reciprocals from ImageJ's own `unit=` line. Not read: a file whose ResolutionUnit says inch or centimetre and that has no DM tags (an
   editor that re-saved it wrote a print size over the scale), and "inch", "cm", "pixel" and a bare "A". `TIFFSignals`' default is RosettaSciIO's.
 - **TIFF layouts:** JPEG and other compressions, planar 2, palettes applied (`TIFFAppImage` reads an 8-bit palette that is the plain grey
-  ramp, as SEMs write it, as grey), YCbCr, bit depths other than 8/16/32/64. Refused by name.
+  ramp, as SEMs write it, as grey, and so the ramp with Zeiss SmartSEM's colours at every ninth entry, where a pixel is shown as the grey of its number), YCbCr, bit depths other than 8/16/32/64. Refused by name.
 - **TIFF tags tifffile drops or reads elsewhere:** unknown types are kept by the walker (tifffile drops them); pointer tags
   keep their stored field (tifffile reads the structure). The Velox XML 34683 and TIA tags are read as stored, not
   interpreted (no RosettaSciIO rule to port).
@@ -499,7 +499,7 @@ the text is shorter, so a damaged length can take up to 4 GB for a moment.
 
 ## Peek (0.10.0)
 
-`Peek` has no RosettaSciIO counterpart. Its dimensions, axes, data types and acquisition fields are the readers' own (compared with them, exact); its pixels are the file's, point sampled at `stride = ceil(longer side / maxPixels)` (pixel (i, j) = source (i * stride, j * stride)), so there is no tolerance: a planted gradient (1000 * row + column) pins the closed form at stride 1 and 4, and every format is compared with the same file read whole by its own reader and cut at the same stride (`Tests/FormatoPeekTests`). A stack or cube is entered at the centre of its leading axes; a spectrum is binned to the largest value per bin. Budget: the 1.66 GB Velox spectrum image peeks in 0.36 s with 22 MB resident.
+`Peek` has no RosettaSciIO counterpart. Its dimensions, axes, data types and acquisition fields are the readers' own (compared with them, exact); a TIFF with the tags of a vendor branch is shown with that branch's axes where the kit reads them (`readWithVendorAxes`), not refused as by the readers' default; its pixels are the file's, point sampled at `stride = ceil(longer side / maxPixels)` (pixel (i, j) = source (i * stride, j * stride)), so there is no tolerance: a planted gradient (1000 * row + column) pins the closed form at stride 1 and 4, and every format is compared with the same file read whole by its own reader and cut at the same stride (`Tests/FormatoPeekTests`). A stack or cube is entered at the centre of its leading axes; a spectrum is binned to the largest value per bin. Budget: the 1.66 GB Velox spectrum image peeks in 0.36 s with 22 MB resident.
 
 ## Known limits and decisions
 
