@@ -213,6 +213,7 @@ import FormatoDM
             let error = #expect(throws: (any Error).self, "data, cut at \(cut)") { try DM4Experiment.readEELSSpectrumImage(data: Data(piece), index: 2) }
             if let error {
                 if case DM4Error.truncated = error {} else { Issue.record("cut at \(cut) threw \(error), not truncated") }
+                #expect(error.localizedDescription == "This DM file ends before its data does.", "an app shows this sentence in its window")
             }
             let file = directory.appendingPathComponent("cut-\(cut).dm4")
             try piece.write(to: file)
