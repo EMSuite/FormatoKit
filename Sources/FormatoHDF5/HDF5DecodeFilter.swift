@@ -21,7 +21,7 @@ package nonisolated enum HDF5DecodeFilter {
     /// `H5Z_register`), and a second registration replaces the first. Call under `HDF5Serial`, after `H5open`. Returns whether
     /// HDF5 took it. `name` is static because HDF5 keeps the pointer for the life of the process.
     package static func register(id: Int32, name: StaticString, function: Function, with register: Register) -> Bool {
-        // H5Z_class2_t (H5Zdevelop.h, HDF5 2.1.1) on a 64-bit Mac: int version, int id, unsigned encoder_present,
+        // H5Z_class2_t (H5Zdevelop.h, HDF5 2.1.1) with 64-bit pointers, on a Mac and an iPad: int version, int id, unsigned encoder_present,
         // unsigned decoder_present, then four pointers: name, can_apply, set_local, filter.
         let size = 48
         precondition(MemoryLayout<Function>.size == 8 && MemoryLayout<UnsafeRawPointer>.size == 8, "a 64-bit C function pointer")

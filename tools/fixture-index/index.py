@@ -111,6 +111,7 @@ RULES = [
     ("FormatoHDF5Tests/Fixtures/bool/*", "hdf5-bool/generate.py", "h5py 3.16.0"),
     ("FormatoHSPYTests/Fixtures/reader/EDS_SEM_TM002.hspy", None, "third party: exspy 0.3.2's public example (`exspy/data`, GPL-3.0), copied unchanged by `tools/hspy-reader/generate.py`; its sha256 is the wheel's (`reader-truth.json`, checked by `HSPYReaderTests`)"),
     ("FormatoHSPYTests/Fixtures/reader/*", "hspy-reader/generate.py", "HyperSpy 2.5.0, RosettaSciIO 0.14.0, exspy 0.3.2, pyxem 0.21.0"),
+    ("FormatoHSPYTests/Fixtures/zspy/*", "zspy/make_fixtures.py", "planted, byte-reproducible; RosettaSciIO 0.16.0, zarr 2.18.7, zstandard 0.26.0"),
     ("FormatoHSPYTests/Fixtures/*", "hspy-writer/generate.py", "HyperSpy 2.5.0, RosettaSciIO 0.14.0, exspy 0.3.2, pyxem 0.21.0"),
     ("FormatoHDF5Tests/Fixtures/bragg/swift-*", "bragg-writer/check.py", "written by the kit, checked with py4DSTEM f050d207"),
     ("FormatoHDF5Tests/Fixtures/bragg/check-result.json", "bragg-writer/check.py", "py4DSTEM f050d207"),
@@ -122,6 +123,10 @@ RULES = [
     ("FormatoHDF5Tests/Fixtures/virtual/*", "hdf5-virtual/generate.py", "h5py 3.16.0"),
     ("FormatoHDF5Tests/Fixtures/root-attributes/*", "hdf5-write/generate.py", "h5py 3.16.0"),
     # FormatoMRCTests
+    ("FormatoMRCTests/Fixtures/de-movie/truth.json", "de-movie/make_fixtures.py", "RosettaSciIO 0.16.0 `mrc.file_reader`"),
+    ("FormatoMRCTests/Fixtures/de-movie/20241021_00405_*", None, RSCIIO_PUBLIC + " (RosettaSciIO 0.16.0 `mrc/`); sha256 equal to its `registry.txt`"),
+    ("FormatoMRCTests/Fixtures/de-movie/Custom_*", None, RSCIIO_PUBLIC + " (RosettaSciIO 0.16.0 `mrc/`); sha256 equal to its `registry.txt`"),
+    ("FormatoMRCTests/Fixtures/de-movie/*", "de-movie/make_fixtures.py", "planted, byte-reproducible"),
     ("FormatoMRCTests/Fixtures/*", "acq-metadata/generate.py", ACQ),
     # FormatoRippleTests
     ("FormatoRippleTests/Fixtures/ripple-truth.json", "ripple/make_fixtures.py", "RosettaSciIO 0.16.0 `ripple.file_reader`"),
@@ -133,6 +138,9 @@ RULES = [
     ("FormatoBlockfileTests/Fixtures/*.blo", "blockfile/make_fixtures.py", "planted, byte-reproducible"),
     ("FormatoTVIPSTests/Fixtures/truth.json", "tvips/make_fixtures.py", "RosettaSciIO 0.16.0 `tvips.file_reader` (the planted array for version 1)"),
     ("FormatoTVIPSTests/Fixtures/*.tvips", "tvips/make_fixtures.py", "planted, byte-reproducible"),
+    # FormatoNPYTests
+    ("FormatoNPYTests/Fixtures/truth.json", "npy/make_fixtures.py", "NumPy 2.5.5 `numpy.load`"),
+    ("FormatoNPYTests/Fixtures/*.npy", "npy/make_fixtures.py", "planted, byte-reproducible"),
     # FormatoMSATests
     ("FormatoMSATests/Fixtures/public/*", "msa/pins.py", RSCIIO_PUBLIC + " (`msa`)"),
     ("FormatoMSATests/Fixtures/msa-pins.json", "msa/pins.py", RSCIIO),

@@ -1,0 +1,20 @@
+Autosave Movie Sum Count                                        = 1
+Camera Model                                                    = DESim
+Diffraction Pixel Size X                                        = 0.1
+Diffraction Pixel Size Y                                        = 0.2
+Frames Per Second                                               = 700
+Instrument Accelerating Voltage (V)                             = 300000
+Instrument Project Magnification                                = -1
+Planted                                                         = a = b
+Scan - Camera Frames Per Point                                  = 1
+Scan - Enable                                                   = Enable
+Scan - Points Per Camera Frame                                  = 1
+Scan - ROI Enable                                               = Disable
+Scan - ROI Size X                                               = 2
+Scan - ROI Size Y                                               = 4
+Scan - Size X                                                   = 5
+Scan - Size Y                                                   = 3
+Scan - Type                                                     = Raster
+Specimen Pixel Size X (nanometers)                              = 0.5
+Specimen Pixel Size Y (nanometers)                              = 0.25
+Timestamp (seconds since Epoch)                                 = 1729539410
