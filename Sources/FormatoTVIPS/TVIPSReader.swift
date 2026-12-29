@@ -76,7 +76,8 @@ public nonisolated struct TVIPSReader: Sendable {
         return bytes == [0, 1, 0, 0, 1, 0, 0, 0] || bytes == [0, 1, 0, 0, 2, 0, 0, 0]
     }
 
-    /// The parts of the series that `path` belongs to, from `_000` on for as long as the numbers run.
+    /// The parts of the series that `path` belongs to, from `_000` on for as long as the numbers run. They are looked for beside `path`: a
+    /// sandboxed app needs access to their folder, or it finds the first alone; `parts` names the ones that were read.
     public static func series(path: String) throws -> [String] {
         let url = URL(fileURLWithPath: path)
         let stem = url.deletingPathExtension().lastPathComponent, suffix = stem.suffix(4)

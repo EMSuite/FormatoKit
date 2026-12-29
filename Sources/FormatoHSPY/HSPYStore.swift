@@ -1,0 +1,67 @@
+//
+//  HSPYStore.swift
+//  Role: what `HSPYReader` needs of the file a HyperSpy signal is stored in: groups, attributes and arrays. An HDF5 file (.hspy) and a
+//        Zarr store (.zspy, `ZarrStore`) hold the same layout.
+//
+
+import Foundation
+import FormatoCore
+import FormatoHDF5
+
+/// The type of an experiment's data in its store.
+nonisolated enum HSPYStoredType: Equatable {
+    /// Given at this type; float16 widened to float32.
+    case numeric(FormatoDataType)
+    case ragged
+    case complex
+    case other(String)
+}
+
+nonisolated struct HSPYStoredArray {
+    var shape: [Int]
+    var type: HSPYStoredType
+}
+
+nonisolated protocol HSPYStore: Sendable {
+    func exists(_ path: String) throws -> Bool
+    func kind(of path: String) throws -> HDF5ObjectKind
+    /// The members of a group and the attributes of an object, by name.
+    func children(of path: String) throws -> [String]
+    func attributeNames(of path: String) throws -> [String]
+    func attribute(_ name: String, of path: String) throws -> HDF5AttributeValue
+    /// Whether an attribute that reads as the integer 0 or 1 is a truth value.
+    func isFlag(_ name: String, of path: String) throws -> Bool
+    func storedArray(_ path: String) throws -> HSPYStoredArray
+    func lazyArray(_ path: String, dataType: FormatoDataType, shape: [Int]) throws -> any FormatoLazyArray
+    /// The items of a one-dimensional array of texts, nil for any other array.
+    func texts(_ path: String) throws -> [String]?
+}
+
+extension HDF5Reader: HSPYStore {
+    /// h5py's bool is a one-byte enumeration, which `attribute` reads as the integers 0 and 1.
+    func isFlag(_ name: String, of path: String) throws -> Bool { try attributeTypeFacts(name, of: path).typeClass == 8 }
+
+    func storedArray(_ path: String) throws -> HSPYStoredArray {
+        let info = try datasetInfo(path)
+        let type: HSPYStoredType
+        switch info.type {
+        case .numeric(let stored): type = .numeric(stored)
+        case .unsupported("float16"): type = .numeric(.float32)          // read widened, exactly (HDF5Reader.readDataset)
+        case .unsupported("vlen"): type = .ragged
+        case .unsupported("compound"): type = try compoundMemberNames(of: path) == ["r", "i"] ? .complex : .other("compound")
+        case .unsupported(let name): type = .other(name)
+        case .string: type = .other("string")
+        }
+        return HSPYStoredArray(shape: info.shape, type: type)
+    }
+
+    func lazyArray(_ path: String, dataType: FormatoDataType, shape: [Int]) throws -> any FormatoLazyArray {
+        HSPYDataArray(reader: self, path: path, dataType: dataType, shape: shape)
+    }
+
+    func texts(_ path: String) throws -> [String]? {
+        let info = try datasetInfo(path)
+        guard info.shape.count == 1, case .string = info.type else { return nil }
+        return try readStrings(path)
+    }
+}

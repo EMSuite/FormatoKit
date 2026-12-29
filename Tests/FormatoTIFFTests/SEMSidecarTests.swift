@@ -113,6 +113,14 @@ struct SEMSidecarTests {
         #expect(noSize.metadata.pixelSize?.value.rows == 248.0469 && noSize.axis(pictureWidth: 2560) != nil && noSize.axis(pictureWidth: 1280) == nil)
     }
 
+    /// A stated width and a written unit need no magnification: nothing speaks against the scale.
+    @Test func aStatedWidthAndAWrittenUnitNeedNoMagnification() throws {
+        let hitachi = try read(Self.hitachi.replacingOccurrences(of: "Magnification=200\n", with: ""))
+        #expect(hitachi.metadata.magnification == nil && hitachi.axis(pictureWidth: 2560)?.scale == 248.0469 && hitachi.axis(pictureWidth: 1280) == nil)
+        let jeol = try read(Self.jeol.replacingOccurrences(of: "$CM_MAG 330\n", with: ""))
+        #expect(jeol.metadata.magnification == nil && jeol.axis(pictureWidth: 1280)?.scale == 10000.0 / 35 && jeol.axis(pictureWidth: 640) == nil)
+    }
+
     @Test func aPictureGetsTheScaleOfTheFileBesideIt() throws {
         let file = try read(Self.jeol)
         let withDataBar = file.calibrated(try picture(1280, 1024))   // the data bar lies under the scan
@@ -141,6 +149,13 @@ struct SEMSidecarTests {
     @Test func anotherTextFileIsRefused() {
         for text in ["", "\n\n", "x,y\n1,2\n", "[Other]\nPixelSize=3\n", "notes about $CM_MAG"] {
             #expect(throws: SEMSidecar.Refusal.notASidecar, "\(text)") { try read(text) }
+        }
+    }
+
+    @Test func everyRefusalIsASentence() {
+        for (refusal, words) in [(SEMSidecar.Refusal.notASidecar, "it is not the text file of a Hitachi or JEOL SEM."),
+                                 (.tooLarge(bytes: 9), "it is 9 bytes, more than the text file of an SEM holds.")] {
+            #expect((refusal as any Error).localizedDescription == "The text file beside the picture cannot be read: " + words)
         }
     }
 

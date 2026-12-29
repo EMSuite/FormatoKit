@@ -157,6 +157,8 @@ public nonisolated enum Peek {
             return try frame(of: found.signal.array, limit: limit, kind: tiaKind(found.signal), source: source)
         case .empad, .merlinMIB, .arina, .blockfile, .tvips:
             throw PeekError.unsupported("\(url.lastPathComponent) is a 4D scan; Peek does not preview those yet (EMPAD, MIB, ARINA, blockfile, TVIPS).")
+        case .npy:
+            throw PeekError.unsupported("\(url.lastPathComponent) is a NumPy array file; Peek does not preview those yet (FormatoNPY reads them).")
         case .brukerEDS, .edaxEDS, .jeolEDS:
             throw PeekError.unsupported("\(url.lastPathComponent) is a SEM-EDS file; Peek does not preview those yet (FormatoEDS reads them).")
         case .unknown:
@@ -266,6 +268,8 @@ public nonisolated enum Peek {
             return s
         case .empad, .merlinMIB, .arina, .blockfile, .tvips:
             throw PeekError.unsupported("\(url.lastPathComponent) is a 4D scan; Peek does not preview those yet (EMPAD, MIB, ARINA, blockfile, TVIPS).")
+        case .npy:
+            throw PeekError.unsupported("\(url.lastPathComponent) is a NumPy array file; Peek does not preview those yet (FormatoNPY reads them).")
         case .brukerEDS, .edaxEDS, .jeolEDS:
             throw PeekError.unsupported("\(url.lastPathComponent) is a SEM-EDS file; Peek does not preview those yet (FormatoEDS reads them).")
         case .unknown:

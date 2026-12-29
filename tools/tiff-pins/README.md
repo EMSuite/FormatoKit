@@ -33,7 +33,8 @@ absolute paths, non-finite numbers as null (the `*_bits` fields carry them). `ti
 silenced (the planted refusal files provoke them on purpose).
 
 One reading is not the pin's: the two pixel sizes of an FEI file, which the pinned commit puts on the wrong axes and RosettaSciIO 0.16.0
-on the right ones (its issue 556), are recorded as 0.16.0 gives them (`exchange_fei_scales`, FormatoKit#216).
+on the right ones (its issue 556), are recorded as 0.16.0 gives them (`exchange_fei_scales`, FormatoKit#216). A TVIPS file with unequal pixels would need the same (the pinned
+one has square pixels). When the pin moves to 0.16.0 or later, the function goes.
 
 ## `tiff-pins.json`
 

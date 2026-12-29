@@ -11,6 +11,9 @@ stores uncompressed; and a constant chunk (references that overlap their own out
 
 short.h5 is damaged on purpose: two frames per chunk, the first chunk a valid one that decodes to a quarter of a frame, once per
 filter; and one frame per chunk, the first stored uncompressed and too short. h5py returns memory behind them.
+
+large.h5 holds 120 frames of 256 x 256, 40 to a chunk of 5 MiB: two decoded chunks are more than HDF5 keeps on its own. Frame n is
+zero but for its pixel (3, 5), which is n + 1.
 """
 import hashlib
 import json
@@ -71,3 +74,9 @@ with h5py.File(out / "short.h5", "w") as f, h5py.File("quarter", "w", driver="co
     bare = f.create_dataset("bare", shape=frames.shape, dtype=frames.dtype, chunks=(1, 16, 16), **lz4())
     bare.id.write_direct_chunk((0, 0, 0), frames[0, :4].tobytes(), filter_mask=1)
     bare[1:] = frames[1:]
+
+large = np.zeros((120, 256, 256), np.uint16)
+large[:, 3, 5] = np.arange(1, 121)
+with h5py.File(out / "large.h5", "w") as f:
+    # Blocks of 64 Ki elements keep the file small: LZ4 packs at most 255 to one, and each block starts anew.
+    f.create_dataset("shuffled", data=large, chunks=(40, 256, 256), **shuffle(nelems=65536, cname="lz4"))

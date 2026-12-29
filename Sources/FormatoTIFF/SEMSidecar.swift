@@ -8,14 +8,15 @@
 //        `DataSize=2560x1920` the picture, `AcceleratingVoltage=10000 Volt`, `WorkingDistance=6100 um`.
 //  JEOL (JSM, JAMP): lines `$CM_KEY value` and `$$SM_KEY value`. The pixel size is the length of the drawn scale bar over its pixels
 //        (`$$SM_MICRON_MARKER 10um`, `$$SM_MICRON_BAR 35`: whole pixels, so good to half a pixel in that many), else `$CM_PIXEL_SIZE`,
-//        which older instruments write in mm. `$CM_FULL_SIZE 1280 960` is the scan; the picture can be higher by its data bar.
+//        which older instruments write in mm without saying so: it counts only with a magnification it fits.
+//        `$CM_FULL_SIZE 1280 960` is the scan; the picture can be higher by its data bar.
 //
 //  WHEN THE SCALE IS NOT USED: the picture is not as wide as the file states (it was resized or cropped), the pixel size is not a positive
 //        number of a known length unit, or it does not fit the magnification: pixel size x magnification x width is the width of the
 //        photograph the magnification refers to, 120 to 128 mm in every public file, and a value outside 1 cm to 1 m means another unit.
-//        Older JEOL files do not state the width. For a file without one the picture must have the width of a JEOL scan (640, 1280, 2560 or 5120) and
-//        the photograph must be 115 to 135 mm wide, which no resized picture fits; a file whose pixel size and magnification fit none
-//        of these widths, or that states no magnification, gives no pixel size at all.
+//        Older JEOL files do not state the width. For any file without one, a Hitachi's too, the picture must have the width of a JEOL
+//        scan (640, 1280, 2560 or 5120) and the photograph must be 115 to 135 mm wide, which no resized picture fits; a file whose
+//        pixel size and magnification fit none of these widths, or that states no magnification, gives no pixel size at all.
 //
 
 import Foundation
@@ -34,7 +35,7 @@ public nonisolated struct SEMSidecar: Sendable, Equatable {
     }
 
     /// Why a file is not read as an SEM's text file.
-    public enum Refusal: Error, Equatable, Sendable {
+    public enum Refusal: LocalizedError, Equatable, Sendable {
         case notASidecar
         case tooLarge(bytes: Int)
 
@@ -45,6 +46,8 @@ public nonisolated struct SEMSidecar: Sendable, Equatable {
             case .tooLarge(let bytes): "it is \(bytes) bytes, more than the text file of an SEM holds."
             }
         }
+
+        public var errorDescription: String? { "The text file beside the picture cannot be read: \(reason)" }
     }
 
     public let maker: Maker

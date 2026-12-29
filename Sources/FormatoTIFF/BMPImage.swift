@@ -19,7 +19,7 @@ import FormatoCore
 public nonisolated enum BMPImage {
 
     /// Why a BMP is not read. Each names what the file holds.
-    public enum Refusal: Error, Equatable, Sendable {
+    public enum Refusal: LocalizedError, Equatable, Sendable {
         case notBMP
         case truncated
         case compressed(scheme: Int)
@@ -37,6 +37,8 @@ public nonisolated enum BMPImage {
             case .sampleFormat(let what): "its pixel layout is not read (\(what))."
             }
         }
+
+        public var errorDescription: String? { "The file cannot be read: \(reason)" }
     }
 
     public static func readStored(path: String, colour: TIFFAppImage.ColourReading = .refuse) throws -> TIFFAppImage.StoredImage {
