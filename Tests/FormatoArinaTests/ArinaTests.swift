@@ -103,7 +103,7 @@ struct ArinaTests {
         // The same with the line in the triggers alone, of which a million were planned: nine patterns would also make a square.
         let halted = try ArinaReader(path: Self.master("halted"))
         #expect(halted.scanSource == .triggers)
-        #expect(halted.storedPatterns == 9)
+        #expect(halted.storedPatterns == 9 && halted.statedPatterns == 9, "not the twelve positions of its two lines")
         #expect(try halted.signal.load().data == whole.slab(start: [0, 0, 0, 0], count: [2, 6, 16, 16]))
         #expect(try ArinaReader(path: Self.master("halted"), scanShape: (3, 4)).signal.array.shape == [3, 4, 16, 16], "the triggers bind nobody")
         // A larger shape than the detector's is not this scan, stopped or not.
@@ -141,7 +141,7 @@ struct ArinaTests {
             #expect(reader.missingFiles == ["wide_data_000002.h5"])
             #expect(reader.scanSource == .detector)
             #expect(reader.signal.array.shape == [3, 4, 24, 40])
-            #expect(reader.storedPatterns == 7)
+            #expect(reader.storedPatterns == 7 && reader.statedPatterns == 7, "the files that are there")
             let bytes = try reader.signal.load().data.bytes, there = 7 * 24 * 40 * 2
             #expect(try bytes.prefix(there) == whole.signal.load().data.bytes.prefix(there))
             #expect(bytes.dropFirst(there).allSatisfy { $0 == 0 })
