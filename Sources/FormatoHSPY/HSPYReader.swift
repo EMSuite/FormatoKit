@@ -16,8 +16,8 @@
 //  What RosettaSciIO returns and a `FormatoValue` cannot hold is left out of the metadata: "_None_" (None), lists that are
 //  not all text, tuples, arrays, binary strings, nested signals (`_sig_`), the old `_datetime_` keys. `original_metadata`,
 //  learning results and models are not read; an attribute RosettaSciIO keeps that FormatoValue cannot hold (a uint64 past
-//  Int64.max, a one-character fixed-length string array) is left out, and an axis is refused as functional only by its
-//  `_type`. A layout newer than 3.3 is read as RosettaSciIO reads it (it warns, then tries); one older than 1.2 is refused.
+//  Int64.max, a one-character fixed-length string array) is left out, and so is a text over 4 MiB in a .hspy; an axis is
+//  refused as functional only by its `_type`. A layout newer than 3.3 is read as RosettaSciIO reads it (it warns, then tries); one older than 1.2 is refused.
 //  Files older than 3.0 get RosettaSciIO's two metadata moves (tilt_stage, exposure).
 //
 //  Refused by name (`HSPYError`), per experiment: ragged signals, complex data, any other non-numeric type, a rank outside

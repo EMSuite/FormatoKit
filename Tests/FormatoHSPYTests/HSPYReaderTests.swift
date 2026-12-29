@@ -264,9 +264,10 @@ enum HSPYReaderPin {
             try session.setBoolAttribute("flag", on: group, true)
             try session.setAttribute("list", on: group, .integers([1, 2]))
             try session.setAttribute("none", on: group, .text("_None_"))
+            try session.setVariableLengthTextAttribute("long", on: group, String(repeating: "x", count: 5 << 20))
         }
         let metadata = try HSPYReader.read(url: url).metadata
-        #expect(metadata.entries.count == before.count + count + 1, "a list and a None are left out")
+        #expect(metadata.entries.count == before.count + count + 1, "a list, a None and a text over 4 MiB are left out")
         #expect(before.allSatisfy { metadata[$0.key] == $0 } && metadata["General.flag"]?.value == .flag(true))
         #expect((0 ..< count).allSatisfy { metadata["General.number \($0)"]?.value == .number(Double($0)) })
     }

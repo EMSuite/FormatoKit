@@ -113,7 +113,7 @@ struct ZSPYTests {
         #expect(try missing("<f4", "\"-Infinity\"").bytes == bytes(-Float.infinity))
         #expect(try missing("<f8", "\"NaN\"").bytes.withUnsafeBytes { $0.loadUnaligned(as: Double.self).isNaN })
         for (dtype, fill) in [("|u1", "256"), ("|u1", "-1"), ("|i1", "128"), ("|i1", "-129"), ("<u8", "-1"), ("<u2", "1.5"), ("|u1", "256.0"), ("<i4", "NaN"), ("<i4", "\"NaN\""),
-                              ("<u8", "18446744073709551615"), ("<i8", "-9223372036854775809")] {
+                              ("<u8", "18446744073709551615"), ("<i8", "-9223372036854775809"), ("<f2", "-0.0")] {
             #expect(throws: FormatoReadError.self, "\(fill) in \(dtype)") { try missing(dtype, fill) }
         }
     }

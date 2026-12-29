@@ -106,7 +106,7 @@ nonisolated struct ZarrArray: FormatoLazyArray {
             number = Double(value)
         case .real(let value):
             // From 2^63 on it can be a whole number that `JSONValue` had to round.
-            if isWhole { return value.magnitude < 0x1p63 ? Int64(exactly: value).flatMap { bytes(of: .integer($0), type, isHalf: isHalf) } : nil }
+            if isWhole, !isHalf { return value.magnitude < 0x1p63 ? Int64(exactly: value).flatMap { bytes(of: .integer($0), type, isHalf: false) } : nil }
             number = value
         case .text("NaN"): number = .nan
         case .text("Infinity"): number = .infinity
