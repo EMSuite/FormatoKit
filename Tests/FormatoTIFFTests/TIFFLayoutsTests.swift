@@ -35,7 +35,7 @@ struct TIFFLayoutsTests {
 
     @Test func everyFileReadsAsTifffileReadsIt() throws {
         let pins = try Self.pins().files
-        #expect(pins.count == 22)
+        #expect(pins.count == 23)
         for (name, pin) in pins {
             let signal = try TIFFSignals(path: Self.path(name)).signal(series: 0).load()
             #expect(Self.sha(signal.data.bytes) == pin.sha256, "\(name)")
@@ -66,7 +66,22 @@ struct TIFFLayoutsTests {
         #expect(throws: TIFFAppImage.Refusal.sampleFormat("1 sample(s) per pixel, photometric 3, planar 1")) {
             try TIFFAppImage.read(path: Self.path("colour-table-u8"))
         }
-        #expect(try TIFFAppImage.read(path: Self.path("grey-ramp-u8")).notes.isEmpty)
+        for name in ["grey-ramp-u8", "zeiss-table-u8"] { #expect(try TIFFAppImage.read(path: Self.path(name)).notes.isEmpty, "\(name)") }
+    }
+
+    /// Only the entries a Zeiss SEM keeps for its annotations, every ninth from 9 to 243, may hold a colour (FormatoKit#234): one more is a colour table.
+    @Test func oneOtherColourMakesTheRampAColourTable() throws {
+        let file = try Data(contentsOf: URL(fileURLWithPath: Self.path("zeiss-table-u8")))
+        #expect(throws: Never.self) { try TIFFAppImage.read(data: file, fileName: "zeiss.tif") }
+        // The red of entry 100 in the file, i * 257 as every grey, where the table's 768 values begin with 0, 257, 514.
+        let start = try #require(file.range(of: Data([0, 0, 1, 1, 2, 2, 3, 3, 4, 4]))).lowerBound
+        for entry in [0, 1, 100, 252, 255] {
+            var other = file
+            other[start + 2 * entry] ^= 0x40
+            #expect(throws: TIFFAppImage.Refusal.sampleFormat("1 sample(s) per pixel, photometric 3, planar 1"), "entry \(entry)") {
+                try TIFFAppImage.read(data: other, fileName: "other.tif")
+            }
+        }
     }
 
     // MARK: Damage

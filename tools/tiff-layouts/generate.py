@@ -38,6 +38,10 @@ def images():
     u8 = (ramp % 256).astype(np.uint8)
     rgb = np.stack([(x * 4) % 256, (y * 6) % 256, ((x + y) * 3) % 256], axis=-1).astype(np.uint8)
     ramp_table = np.tile(np.arange(256, dtype=np.uint16) * 257, (3, 1))
+    # Zeiss SmartSEM's table (FormatoKit#234): the ramp but for the 27 colours of its annotations, at 9, 18, ... 243, in the file
+    # test_tiff_Zeiss_SEM_512pix.tif of RosettaSciIO; other colours here
+    zeiss_table = ramp_table.copy()
+    zeiss_table[:, 9:244:9] = np.stack([np.arange(27) * 2400, np.arange(27)[::-1] * 2400, np.full(27, 65535)])
     fire = np.stack([np.arange(256) * 257, np.arange(256) * 128, np.zeros(256)]).astype(np.uint16)
     deflate, old = dict(compression=8), dict(compression=32946)
     pack = dict(compression=32773)
@@ -62,6 +66,7 @@ def images():
         ('tiled-packbits-u8', u8, dict(**pack, **TILE), True),
         ('tiled-one', u8, dict(tile=(48, 64)), True),
         ('grey-ramp-u8', u8, dict(photometric='palette', colormap=ramp_table), True),
+        ('zeiss-table-u8', u8, dict(photometric='palette', colormap=zeiss_table), True),
         ('colour-table-u8', u8, dict(photometric='palette', colormap=fire), False),
         ('stack-deflate', np.stack([u16, u16 // 2, u16 // 3]), dict(predictor=2, **deflate), False),
         ('stack-tiled', np.stack([u16, u16 // 2, u16 // 3]), dict(**TILE), False),

@@ -7,7 +7,8 @@
 //  WHAT IS READ: a baseline TIFF (II or MM), its first image file directory only, uncompressed or compressed with LZW, Deflate or
 //  PackBits (with Predictor 2 on integers or 3 on floats; TIFFCompression.swift, FormatoKit#90 and #6, beyond the consumer's source),
 //  in strips or tiles, chunky. One sample per pixel: unsigned or signed 8/16/32-bit integers, 32/64-bit floats, each as Float32. An
-//  8-bit image whose colour table is the plain grey ramp (as Hitachi and JEOL SEMs write their TIFFs) is grey. Three samples (RGB, 8 bit
+//  8-bit image whose colour table is the plain grey ramp (as Hitachi and JEOL SEMs write their TIFFs), or that ramp with the colours a Zeiss SEM
+//  keeps for its annotations (every ninth entry, FormatoKit#234), is grey. Three samples (RGB, 8 bit
 //  only): only when R = G = B holds exactly at every pixel (an exported grey render), read as one grey channel and noted
 //  "8-bit render, not counts"; with `colour: .brightestChannel` a colour image (a display export with a colour table and
 //  annotations burnt in) is read as grey too, each pixel the brightest of its channels, noted as a colour render (FormatoKit#93). Refused by name (`Refusal`): not a TIFF, BigTIFF, a file that ends before its image does,
@@ -305,7 +306,7 @@ public nonisolated enum TIFFAppImage {
               let format = formats.first, formats.allSatisfy({ $0 == format }) else {
             throw Refusal.sampleFormat("mixed sample sizes or formats")
         }
-        // Grey is BlackIsZero (1), no photometric tag, or a palette (3) that is the grey ramp, whose indices are the grey values;
+        // Grey is BlackIsZero (1), no photometric tag, or a palette (3) that is a grey ramp, whose indices are the grey values;
         // WhiteIsZero (0) and other palettes are refused, not inverted or mapped.
         let isGreyRamp = photometric == 3 && bitsPerSample == 8 && format == 1 && isGreyRamp(tags.integers(byCode[320]))
         let isGrey = samples == 1 && (photometric == 1 || photometric == -1 || isGreyRamp)
@@ -381,9 +382,13 @@ public nonisolated enum TIFFAppImage {
 
     /// Whether an 8-bit colour table is the grey ramp: red = green = blue, entry i holding the grey i (in 16 bits as i * 256 or
     /// i * 257, or as i itself, which some writers leave).
+    ///
+    /// Zeiss SmartSEM's table is that ramp but for 27 entries, 9, 18, ... 243, the colours of what it draws on the picture: its scan holds none of
+    /// those values, and the data zone's white is 243. The stored values are the greys, as RosettaSciIO reads them, so such an entry may hold any colour.
     private static func isGreyRamp(_ table: [Int]?) -> Bool {
         guard let table, table.count == 768 else { return false }
         return (0..<256).allSatisfy { i in
+            if i % 9 == 0, (9...243).contains(i) { return true }
             let red = table[i]
             return red == table[256 + i] && red == table[512 + i] && (red == i * 257 || red == i * 256)
         } || (0..<768).allSatisfy { table[$0] == $0 % 256 }
