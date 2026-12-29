@@ -143,7 +143,7 @@ public nonisolated struct HDF5Reader: Sendable {
     /// The attributes on the object at `path` whose names `isWanted` takes, in the order of `attributeNames(of:)`. The file is opened
     /// once, where `attribute(_:of:)` opens it for each: in HDF5's older layout every opening reads all attributes of the object again
     /// (FormatoKit#231). `transform` runs under `HDF5Serial` and must not call a reader. A cancelled task ends it with
-    /// `CancellationError`.
+    /// `FormatoCancelled`.
     package func mapAttributes<T>(of path: String, where isWanted: (String) -> Bool, _ transform: (HDF5StoredAttribute) throws -> T) throws -> [T] {
         let parts = try HDF5Ops.components(path)
         return try withFile { h5, file in try HDF5Ops.withObject(h5, file, path, parts) { obj in
