@@ -66,23 +66,24 @@ public nonisolated enum EDAXBinaryReader {
         guard let dataType = dataType(forExtension: url.pathExtension) else {
             throw EDAXReadError(text: "\(name) is not an EDAX pattern file (.up1 or .up2).")
         }
-        let data: Data
-        do { data = try Data(contentsOf: url, options: .alwaysMapped) } catch {
-            throw EDAXReadError(text: "\(name) could not be read: \((error as NSError).localizedDescription)")
-        }
-        return try read(data: data, url: url, dataType: dataType)
+        return try read(contents(url), url: url, dataType: dataType)
     }
 
     /// The header from the file's bytes (`url` names it and sizes it: `data.count` is the file size kikuchipy divides).
     public static func read(data: Data, url: URL, dataType: FormatoDataType) throws -> EDAXBinaryFile {
+        try read(.memory(data), url: url, dataType: dataType)
+    }
+
+    static func read(_ bytes: FormatoBytes, url: URL, dataType: FormatoDataType) throws -> EDAXBinaryFile {
+        let data = FormatoBytesReader(bytes)
         let name = url.lastPathComponent
         func word(_ offset: Int) throws -> Int {
-            guard offset + 4 <= data.count else { throw EDAXReadError(text: "\(name) ends before its header does (\(data.count) bytes).") }
-            return Int(UInt32(littleEndian: data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self) }))
+            guard let word = data.load(offset, as: UInt32.self) else { throw EDAXReadError(text: "\(name) ends before its header does (\(data.count) bytes).") }
+            return Int(UInt32(littleEndian: word))
         }
         func double(_ offset: Int) throws -> Double {
-            guard offset + 8 <= data.count else { throw EDAXReadError(text: "\(name) ends before its header does (\(data.count) bytes).") }
-            return Double(bitPattern: UInt64(littleEndian: data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt64.self) }))
+            guard let word = data.load(offset, as: UInt64.self) else { throw EDAXReadError(text: "\(name) ends before its header does (\(data.count) bytes).") }
+            return Double(bitPattern: UInt64(littleEndian: word))
         }
         let version = try word(0)
         guard version != 2 else { throw EDAXReadError(text: "\(name) is a version 2 file; only files with version 1 or 3 and above are read, as kikuchipy reads them.") }
@@ -105,8 +106,8 @@ public nonisolated enum EDAXBinaryReader {
         } else {
             // Upstream reads nx, ny one byte after the first four words (`np.fromfile(..., offset=1)`), the hex flag as one byte, then dx, dy.
             nx = try word(17); ny = try word(21)
-            guard 25 < data.count else { throw EDAXReadError(text: "\(name) ends before its header does (\(data.count) bytes).") }
-            isHex = data[data.startIndex + 25] != 0
+            guard let flag = data.load(25, as: UInt8.self) else { throw EDAXReadError(text: "\(name) ends before its header does (\(data.count) bytes).") }
+            isHex = flag != 0
             dx = try double(26); dy = try double(34)
             if isHex {
                 count = (data.count - offset) / bytesPerPattern
@@ -131,10 +132,8 @@ public nonisolated enum EDAXBinaryReader {
         guard index >= 0, index < file.patternCount else {
             throw EDAXReadError(text: "Pattern \(index) is outside the \(file.patternCount) patterns of \(file.url.lastPathComponent).")
         }
-        let data = try mapped(file)
-        let start = file.patternOffset + index * file.bytesPerPattern
         return try FormatoArray(dataType: file.dataType, shape: [file.patternRows, file.patternColumns],
-                                bytes: data.subdata(in: (data.startIndex + start)..<(data.startIndex + start + file.bytesPerPattern)))
+                                bytes: patterns(file, at: file.patternOffset + index * file.bytesPerPattern, count: file.bytesPerPattern))
     }
 
     /// The pattern at map position (row, column).
@@ -145,23 +144,27 @@ public nonisolated enum EDAXBinaryReader {
         return try pattern(file, index: row * file.scanColumns + column)
     }
 
-    /// Every pattern, shape (scanRows, scanColumns, patternRows, patternColumns), as stored: one slice of the mapped file.
+    /// Every pattern, shape (scanRows, scanColumns, patternRows, patternColumns), as stored: one slice of the file.
     public static func allPatterns(_ file: EDAXBinaryFile) throws -> FormatoArray {
-        let data = try mapped(file)
-        let start = data.startIndex + file.patternOffset
-        return try FormatoArray(dataType: file.dataType, shape: [file.scanRows, file.scanColumns, file.patternRows, file.patternColumns],
-                                bytes: data.subdata(in: start..<(start + file.patternCount * file.bytesPerPattern)))
+        try FormatoArray(dataType: file.dataType, shape: [file.scanRows, file.scanColumns, file.patternRows, file.patternColumns],
+                         bytes: patterns(file, at: file.patternOffset, count: file.patternCount * file.bytesPerPattern))
     }
 
-    private static func mapped(_ file: EDAXBinaryFile) throws -> Data {
-        let data: Data
-        do { data = try Data(contentsOf: file.url, options: .alwaysMapped) } catch {
-            throw EDAXReadError(text: "\(file.url.lastPathComponent) could not be read: \((error as NSError).localizedDescription)")
+    /// `count` bytes at `start` of the file, copied, when it still holds all its patterns.
+    private static func patterns(_ file: EDAXBinaryFile, at start: Int, count: Int) throws -> Data {
+        let bytes = try contents(file.url)
+        guard bytes.count >= file.patternOffset + file.patternCount * file.bytesPerPattern, let part = bytes.sub(start, count) else {
+            throw EDAXReadError(text: "\(file.url.lastPathComponent) is shorter than when it was opened (\(bytes.count) bytes).")
         }
-        guard data.count >= file.patternOffset + file.patternCount * file.bytesPerPattern else {
-            throw EDAXReadError(text: "\(file.url.lastPathComponent) is shorter than when it was opened (\(data.count) bytes).")
+        // Read in pieces, `part` is a copy already.
+        if case .file = bytes { return part }
+        return Data(part)
+    }
+
+    private static func contents(_ url: URL) throws -> FormatoBytes {
+        do { return try FormatoBytes(contentsOf: url.path, storage: .standard) } catch {
+            throw EDAXReadError(text: "\(url.lastPathComponent) could not be read: \(error.localizedDescription)")
         }
-        return data
     }
 }
 

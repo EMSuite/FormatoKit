@@ -227,33 +227,19 @@ nonisolated extension FormatoBytes {
 
 /// Bounds-checked reads of a file's directories in one byte order.
 nonisolated struct TIFFFileReader {
-    let bytes: FormatoBytes
+    private let reader: FormatoBytesReader
     let bigEndian: Bool
-    /// Read in pieces, a directory and what lies near it come in one go.
-    private let reader: FormatoFileBytes.Reader?
-    private static let piece = 4096
 
     init(_ bytes: FormatoBytes, bigEndian: Bool) {
-        self.bytes = bytes
+        reader = FormatoBytesReader(bytes)
         self.bigEndian = bigEndian
-        if case .file(let file) = bytes { reader = file.reader() } else { reader = nil }
     }
     func slice(_ offset: Int, _ n: Int, _ name: String) throws -> Data {
-        guard let reader, n <= Self.piece else { return Data(try bytes.tiff(offset, n, name)) }
-        guard offset >= 0, n >= 0, offset <= bytes.count - n else { throw TIFFError.truncated(name) }
-        guard n > 0 else { return Data() }
-        do {
-            return Data(bytes: try reader.bytes(at: offset, count: n, within: offset ..< min(offset + Self.piece, bytes.count)), count: n)
-        } catch { throw TIFFError.truncated(name) }
+        guard let part = reader.sub(offset, n) else { throw TIFFError.truncated(name) }
+        return part
     }
     private func value<T: FixedWidthInteger>(_ o: Int, _ name: String, _: T.Type) throws -> T {
-        let n = MemoryLayout<T>.size
-        guard o >= 0, n <= bytes.count, o <= bytes.count - n else { throw TIFFError.truncated(name) }
-        let v: T
-        switch bytes {
-        case .memory(let data): v = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o, as: T.self) }
-        case .file: v = try slice(o, n, name).withUnsafeBytes { $0.loadUnaligned(as: T.self) }
-        }
+        guard let v = reader.load(o, as: T.self) else { throw TIFFError.truncated(name) }
         return bigEndian ? T(bigEndian: v) : T(littleEndian: v)
     }
     func u16(_ o: Int, _ name: String) throws -> UInt16 { try value(o, name, UInt16.self) }

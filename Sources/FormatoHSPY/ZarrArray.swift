@@ -2,7 +2,8 @@
 //  ZarrArray.swift
 //  Role: one array of a Zarr store, format 2 (`.zarray` and its chunks), read a part at a time: only the chunks the part touches are
 //        opened, and of a Blosc chunk only the blocks it touches are decoded, side by side on every core.
-//        HyperSpy packs up to 100 MB of patterns into a chunk, so a single pattern must not cost a whole one.
+//        HyperSpy packs up to 100 MB of patterns into a chunk, so a single pattern must not cost a whole one. Read in pieces, the
+//        compressed bytes of a chunk are read whole, and still only the blocks that are needed are decoded.
 //        A chunk without a file holds the array's fill value. Not read: filters, chunks in Fortran order, other compressors.
 //        Tests: ZSPYTests.
 //
@@ -92,19 +93,22 @@ nonisolated struct ZarrArray: FormatoLazyArray {
     /// The fill value's bytes, little-endian. An array without one leaves missing chunks open: zeros.
     private static func bytes(of fill: JSONValue, _ type: FormatoDataType, isHalf: Bool) -> [UInt8]? {
         func little(_ value: some FixedWidthInteger) -> [UInt8] { withUnsafeBytes(of: value.littleEndian) { Array($0) } }
+        let isWhole = [.int8, .uint8, .int16, .uint16, .int32, .uint32, .int64, .uint64].contains(type)
         let number: Double
         switch fill {
         case .null, .integer(0): return [UInt8](repeating: 0, count: type.byteSize)
         case .real(let value) where value.bitPattern == 0: return [UInt8](repeating: 0, count: type.byteSize)
         case .integer(let value):
-            switch type {
-            case .int8, .uint8, .int16, .uint16, .int32, .uint32, .int64, .uint64:
+            if isWhole {
                 let bits = 8 * type.byteSize, isSigned = [.int8, .int16, .int32, .int64].contains(type)
                 guard !isHalf, isSigned ? value >> (bits - 1) == value >> 63 : value >> bits == 0 else { return nil }
                 return Array(little(value).prefix(type.byteSize))
-            default: number = Double(value)
             }
-        case .real(let value): number = value
+            number = Double(value)
+        case .real(let value):
+            // From 2^63 on it can be a whole number that `JSONValue` had to round.
+            if isWhole, !isHalf { return value.magnitude < 0x1p63 ? Int64(exactly: value).flatMap { bytes(of: .integer($0), type, isHalf: false) } : nil }
+            number = value
         case .text("NaN"): number = .nan
         case .text("Infinity"): number = .infinity
         case .text("-Infinity"): number = -.infinity
@@ -133,7 +137,8 @@ nonisolated struct ZarrArray: FormatoLazyArray {
             let chunks = header.chunks, first = zip(start, chunks).map { $0 / $1 }
             let last = shape.indices.map { (start[$0] + count[$0] - 1) / chunks[$0] }
             var index = first, pieces: [Piece] = [], isDone = false
-            let batch = min(max(1, ZarrArray.budget / chunkBytes), 4096)
+            // Read in pieces, a compressed chunk takes memory beside the one it decodes to.
+            let batch = min(max(1, ZarrArray.budget / chunkBytes / (files.isInPieces ? 2 : 1)), 4096)
             while !isDone {
                 let edge = shape.indices.map { index[$0] * chunks[$0] }
                 let low = zip(start, edge).map { max($0, $1) }
@@ -156,9 +161,10 @@ nonisolated struct ZarrArray: FormatoLazyArray {
         return try FormatoArray(dataType: dataType, shape: count, bytes: dataType == stored ? out : out.widenedHalves())
     }
 
-    /// A chunk that is open: its file, and for a compressed one the memory it decodes to.
+    /// A chunk that is open: its file, and for a compressed one its bytes and the memory it decodes to.
     private struct Open: @unchecked Sendable {
         let file: ZarrFile
+        let block: FormatoBlock?
         let blosc: BloscChunk?
         let memory: UnsafeMutableRawPointer?
     }
@@ -178,10 +184,13 @@ nonisolated struct ZarrArray: FormatoLazyArray {
             }
             guard header.compressor != nil else {
                 guard file.range.count == chunkBytes else { throw damaged(piece) }
-                open.append(Open(file: file, blosc: nil, memory: nil))
+                open.append(Open(file: file, block: nil, blosc: nil, memory: nil))
                 continue
             }
-            guard let blosc = BloscChunk(file.bytes), blosc.size == chunkBytes else { throw damaged(piece) }
+            // The header first: a file of any length may stand where a small chunk is meant.
+            guard BloscChunk.isPlausible(try file.block(most: 16), length: file.range.count, size: chunkBytes) else { throw damaged(piece) }
+            let block = try file.block()
+            guard let blosc = BloscChunk(block.bytes) else { throw damaged(piece) }
             if let compressor = blosc.unreadCompressor {
                 throw FormatoReadError.unsupported("The data in \(store) is compressed with \(compressor), which FormatoKit does not read.")
             }
@@ -194,14 +203,17 @@ nonisolated struct ZarrArray: FormatoLazyArray {
             guard let memory = malloc(chunkBytes) else {
                 throw FormatoReadError.unsupported("There is not enough memory for part \(piece.name) of the data in \(store).")
             }
-            open.append(Open(file: file, blosc: blosc, memory: memory))
+            open.append(Open(file: file, block: block, blosc: blosc, memory: memory))
         }
         let chunks = open, tasks = jobs
         let failed = UnsafeMutablePointer<Bool>.allocate(capacity: tasks.count)
         failed.initialize(repeating: false, count: tasks.count)
         defer { failed.deallocate() }
+        let cutOff = UnsafeMutablePointer<Bool>.allocate(capacity: pieces.count)
+        cutOff.initialize(repeating: false, count: pieces.count)
+        defer { cutOff.deallocate() }
         // Every iteration writes its own block, or its own piece, and its own flag.
-        nonisolated(unsafe) let flags = failed, result = out
+        nonisolated(unsafe) let flags = failed, cut = cutOff, result = out
         DispatchQueue.concurrentPerform(iterations: tasks.count) { n in
             let (piece, block) = tasks[n]
             guard let chunk = chunks[piece], let blosc = chunk.blosc, let memory = chunk.memory else { return }
@@ -209,11 +221,32 @@ nonisolated struct ZarrArray: FormatoLazyArray {
         }
         if let n = tasks.indices.first(where: { failed[$0] }) { throw damaged(pieces[tasks[n].piece]) }
         DispatchQueue.concurrentPerform(iterations: pieces.count) { n in
-            guard let chunk = chunks[n], let source = chunk.memory.map({ UnsafeRawPointer($0) }) ?? chunk.file.bytes.baseAddress else { return }
+            guard let chunk = chunks[n] else { return }
+            if let memory = chunk.memory {
+                runs(pieces[n], count) { from, to, length in
+                    (result + to * size).copyMemory(from: memory + from * size, byteCount: length * size)
+                }
+                return
+            }
+            // Many short runs close together come from the file at once, all others one by one.
+            var first = Int.max, last = 0, wanted = 0, number = 0
+            runs(pieces[n], count) { from, _, length in first = min(first, from); last = max(last, from + length); wanted += length; number += 1 }
+            let start = chunk.file.range.lowerBound, reader = chunk.file.file.reader()
+            let isDense = number > 1 && wanted >= (last - first) / 4 && (last - first) * size <= 4 << 20
+            let span = start + first * size ..< start + last * size
             runs(pieces[n], count) { from, to, length in
-                (result + to * size).copyMemory(from: source + from * size, byteCount: length * size)
+                guard !cut[n] else { return }
+                let at = start + from * size, bytes = length * size
+                do {
+                    if isDense {
+                        (result + to * size).copyMemory(from: try reader.bytes(at: at, count: bytes, within: span), byteCount: bytes)
+                    } else {
+                        try reader.read(at: at, count: bytes, into: result + to * size)
+                    }
+                } catch { cut[n] = true }
             }
         }
+        if pieces.indices.contains(where: { cutOff[$0] }) { throw FormatoReadError.truncated(store) }
     }
 
     private func damaged(_ piece: Piece) -> FormatoReadError { .unsupported("Part \(piece.name) of the data in \(store) is damaged.") }

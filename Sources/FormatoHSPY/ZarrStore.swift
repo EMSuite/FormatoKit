@@ -20,8 +20,8 @@ nonisolated final class ZarrStore: HSPYStore {
     /// The bytes that compressed lists of texts may still decode to, all together: a few KB can stand for many MB.
     private let textRoom = Mutex(1 << 24)
 
-    init(url: URL) throws {
-        files = try ZarrFiles(url: url)
+    init(url: URL, storage: FormatoFileStorage) throws {
+        files = try ZarrFiles(url: url, storage: storage)
         name = formatoDisplayFileName(url.path)
         guard try files.file(".zgroup") != nil else {
             if try files.file("zarr.json") != nil { throw FormatoReadError.unsupported("\(name) is a Zarr store of format 3, which HyperSpy does not write.") }
@@ -62,20 +62,30 @@ nonisolated final class ZarrStore: HSPYStore {
     }
 
     func attribute(_ name: String, of path: String) throws -> HDF5AttributeValue {
-        switch try attributes(of: path)[name] {
-        case nil: throw HDF5FileError.notFound(path + "@" + name)
-        case .null?: return .text("_None_")                             // how HyperSpy spells None
-        case .flag(let flag)?: return .integer(flag ? 1 : 0)
-        case .integer(let integer)?: return .integer(integer)
-        case .real(let real)?: return .real(real)
-        case .text(let text)?: return .text(text)
-        case .list?, .object?: throw HDF5FileError.unsupportedType(path: path + "@" + name, type: "a list or an object")
+        guard let json = try attributes(of: path)[name] else { throw HDF5FileError.notFound(path + "@" + name) }
+        guard let value = Self.value(json) else { throw HDF5FileError.unsupportedType(path: path + "@" + name, type: "a list or an object") }
+        return value
+    }
+
+    /// Nil for a list or an object.
+    private static func value(_ json: JSONValue) -> HDF5AttributeValue? {
+        switch json {
+        case .null: .text("_None_")                                     // how HyperSpy spells None
+        case .flag(let flag): .integer(flag ? 1 : 0)
+        case .integer(let integer): .integer(integer)
+        case .real(let real): .real(real)
+        case .text(let text): .text(text)
+        case .list, .object: nil
         }
     }
 
-    func isFlag(_ name: String, of path: String) throws -> Bool {
-        if case .flag? = try attributes(of: path)[name] { return true }
-        return false
+    func plainValues(of path: String, where isWanted: (String) -> Bool) throws -> [(name: String, value: FormatoValue?)] {
+        let attributes = try attributes(of: path)
+        return try attributeNames(of: path).filter(isWanted).map { name in
+            let json = attributes[name] ?? .null
+            if case .flag = json { return (name, HSPYReader.plainValue(Self.value(json), isFlag: true)) }
+            return (name, HSPYReader.plainValue(Self.value(json), isFlag: false))
+        }
     }
 
     private func header(_ path: String) throws -> ZarrArray.Header {
@@ -111,10 +121,13 @@ nonisolated final class ZarrStore: HSPYStore {
         // Zarr cuts only a list of many thousand items into several chunks, which is no list a person would read.
         guard header.dtype == "|O", header.filters == ["vlen-utf8"], header.shape.count == 1, header.chunks == header.shape,
               header.compressor == nil || header.compressor == "blosc", let file = try files.file(ZarrStore.key(path, "0")) else { return nil }
-        var bytes = Data(file.bytes)
+        let stored = try file.block()
+        // `blosc` points into the block without holding it.
+        defer { withExtendedLifetime(stored) {} }
+        var bytes = Data(stored.bytes)
         if header.compressor != nil {
             let decoder = ZstandardDecoder()
-            guard let blosc = BloscChunk(file.bytes), blosc.unreadCompressor == nil,
+            guard let blosc = BloscChunk(stored.bytes), blosc.unreadCompressor == nil,
                   textRoom.withLock({ $0 -= blosc.size; return $0 >= 0 }) else { return nil }
             bytes = Data(count: blosc.size)
             let isWhole = bytes.withUnsafeMutableBytes { raw in
@@ -144,7 +157,8 @@ nonisolated final class ZarrStore: HSPYStore {
 
     private func json(_ path: String, _ file: String) throws -> JSONValue? {
         guard let found = try files.file(ZarrStore.key(path, file)) else { return nil }
-        do { return try JSONValue(found.bytes) } catch { throw damaged(path, file) }
+        let block = try found.block()
+        do { return try withExtendedLifetime(block) { try JSONValue(block.bytes) } } catch { throw damaged(path, file) }
     }
 
     private func damaged(_ path: String, _ file: String) -> FormatoReadError { .unsupported("\(ZarrStore.key(path, file)) in \(name) is damaged.") }

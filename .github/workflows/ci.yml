@@ -7,6 +7,11 @@
 # as a consumer does. No References/: without the RosettaSciIO clone the pins tests run on the committed
 # copies of the pins and fixtures (tools/test.sh); the oracles are rerun locally, never in CI.
 # Never `swift build --build-tests -c release` (fails on this toolchain's Swift Build backend); tools/test.sh is the gate.
+#
+# INTEGRATION: a pull request into `integration` starts no test on a Mac by itself. Its full run is on the owner's Mac, and GitHub has five
+# Macs for the whole organisation. To ask for one: the label `github-runner`, then a push or a re-run of all jobs. `test` otherwise shows as
+# skipped, which there is no green test: a comment on the pull request says which run on the Mac counts. After a change of the base to
+# `main`, push once more: GitHub does not start this workflow again by itself, and a skipped check counts as passed.
 name: CI
 
 on:
@@ -38,6 +43,7 @@ jobs:
       issues: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      asked: ${{ steps.runner.outputs.asked }}
       github: ${{ steps.runner.outputs.github }}
     steps:
       - uses: actions/checkout@v7
@@ -73,14 +79,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/${{ github.event.pull_request.number }}/labels" --jq '.[].name' || true)
-          if grep -qx 'github-runner' <<< "$labels"; then echo github=true >> "$GITHUB_OUTPUT"; fi
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/${{ github.event.pull_request.number }}/labels" --jq '.[].name') \
+            || { labels=""; echo "the labels could not be read"; }
+          if grep -qx 'github-runner' <<< "$labels"; then
+            echo github=true >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_BASE_REF" = integration ]; then
+            echo "into integration without the label github-runner: no test on a Mac here (INTEGRATION in the header)"
+            echo asked=false >> "$GITHUB_OUTPUT"
+          fi
 
   test:
     # On the pull request, on the push to main after the merge (so main cannot go red unnoticed), on a tag and by hand;
     # skipped when a pull request or a merge changes only prose (`changes`, suite#170).
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.asked != 'false' }}
     # The org's Mac runners while MACEM_MAC_RUNNER is set (never for a fork PR): either one while MACEM_KIT_RUNNER is set
     # too (EMSuite tools/ci-runner/README.md), else the first; else GitHub's macos-26.
     # A run started by hand, and a pull request labelled `github-runner`, take GitHub's runner (the Mac off).
