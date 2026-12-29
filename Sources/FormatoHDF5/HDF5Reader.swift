@@ -74,6 +74,15 @@ package nonisolated struct HDF5AttributeTypeFacts: Sendable, Equatable {
     package let signed: Bool
 }
 
+/// An attribute as `HDF5Reader.mapAttributes(of:where:_:)` gives it.
+package nonisolated struct HDF5StoredAttribute: Sendable {
+    package let name: String
+    /// As `attribute(_:of:)` reads it; nil for a value that throws there because of its type, its size or its text's encoding.
+    package let value: HDF5AttributeValue?
+    /// Stored as an enumeration, as h5py stores a bool.
+    package let isEnumeration: Bool
+}
+
 public nonisolated struct HDF5Reader: Sendable {
     /// The file this reader opens for every call.
     public let url: URL
@@ -129,6 +138,23 @@ public nonisolated struct HDF5Reader: Sendable {
         return try withFile { h5, file in try HDF5Ops.withObject(h5, file, path, parts) { obj in
             try HDF5Ops.readAttribute(h5, obj, name, path, maximumStringBytes: Self.defaultMaximumStringBytes)
         } }
+    }
+
+    /// The attributes on the object at `path` whose names `isWanted` takes, in the order of `attributeNames(of:)`. The file is opened
+    /// once for a block of them, where `attribute(_:of:)` opens it for each: in HDF5's older layout every opening reads all attributes
+    /// of the object again (FormatoKit#231). `transform` runs under `HDF5Serial` and must not call a reader.
+    package func mapAttributes<T>(of path: String, where isWanted: (String) -> Bool, _ transform: (HDF5StoredAttribute) throws -> T) throws -> [T] {
+        let parts = try HDF5Ops.components(path)
+        let names = try attributeNames(of: path).filter(isWanted), block = 512
+        var mapped: [T] = []
+        for first in stride(from: 0, to: names.count, by: block) {
+            try withFile { h5, file in try HDF5Ops.withObject(h5, file, path, parts) { obj in
+                for name in names[first ..< min(first + block, names.count)] {
+                    mapped.append(try transform(try HDF5Ops.storedAttribute(h5, obj, name, path, maximumStringBytes: Self.defaultMaximumStringBytes)))
+                }
+            } }
+        }
+        return mapped
     }
 
     /// The attribute `name` on the object at `path` as `attribute(_:of:)` reads it, and one of any rank read flattened in C order
@@ -766,6 +792,28 @@ nonisolated enum HDF5Ops {
         let attribute = name.withCString { h5.h5aopen(object, $0, 0) }
         guard attribute >= 0 else { throw HDF5RootAttributes.hdf5Failure("opening the \(name) attribute", h5) }
         defer { _ = h5.h5aclose(attribute) }
+        return try value(h5, of: attribute, label, maximumStringBytes: maximumStringBytes, flatten: flatten)
+    }
+
+    /// An attribute that exists, opened once: finding it by its name takes HDF5's older layout a look through all of them.
+    static func storedAttribute(_ h5: SharedHDF5, _ object: hid_t, _ name: String, _ path: String,
+                                maximumStringBytes: Int) throws -> HDF5StoredAttribute {
+        let attribute = name.withCString { h5.h5aopen(object, $0, 0) }
+        guard attribute >= 0 else { throw HDF5RootAttributes.hdf5Failure("opening the \(name) attribute", h5) }
+        defer { _ = h5.h5aclose(attribute) }
+        let type = h5.h5agetType(attribute)
+        guard type >= 0 else { throw HDF5RootAttributes.hdf5Failure("opening the type of \(path + "@" + name)", h5) }
+        defer { _ = h5.h5tclose(type) }
+        let found: HDF5AttributeValue?
+        do {
+            found = try value(h5, of: attribute, path + "@" + name, maximumStringBytes: maximumStringBytes, flatten: false)
+        } catch HDF5FileError.unsupportedType, HDF5FileError.limitExceeded, HDF5FileError.stringTooLong, HDF5FileError.invalidUTF8 {
+            found = nil
+        }
+        return HDF5StoredAttribute(name: name, value: found, isEnumeration: h5.h5tgetClass(type) == 8)
+    }
+
+    private static func value(_ h5: SharedHDF5, of attribute: hid_t, _ label: String, maximumStringBytes: Int, flatten: Bool) throws -> HDF5AttributeValue {
         let space = h5.h5agetSpace(attribute)
         guard space >= 0 else { throw HDF5RootAttributes.hdf5Failure("opening the space of \(label)", h5) }
         defer { _ = h5.h5sclose(space) }

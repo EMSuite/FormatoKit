@@ -29,17 +29,19 @@ nonisolated protocol HSPYStore: Sendable {
     func children(of path: String) throws -> [String]
     func attributeNames(of path: String) throws -> [String]
     func attribute(_ name: String, of path: String) throws -> HDF5AttributeValue
-    /// Whether an attribute that reads as the integer 0 or 1 is a truth value.
-    func isFlag(_ name: String, of path: String) throws -> Bool
+    /// The attributes of an object whose names `isWanted` takes, by name, each as `HSPYReader.plainValue` gives it.
+    func plainValues(of path: String, where isWanted: (String) -> Bool) throws -> [(name: String, value: FormatoValue?)]
     func storedArray(_ path: String) throws -> HSPYStoredArray
     func lazyArray(_ path: String, dataType: FormatoDataType, shape: [Int]) throws -> any FormatoLazyArray
-    /// The items of a one-dimensional array of texts, nil for any other array.
+    /// The items of a one-dimensional array of texts, nil for any other array, and in a .hspy for one with a text over 4 MiB.
     func texts(_ path: String) throws -> [String]?
 }
 
 extension HDF5Reader: HSPYStore {
-    /// h5py's bool is a one-byte enumeration, which `attribute` reads as the integers 0 and 1.
-    func isFlag(_ name: String, of path: String) throws -> Bool { try attributeTypeFacts(name, of: path).typeClass == 8 }
+    /// h5py's bool is a one-byte enumeration, which reads as the integers 0 and 1.
+    func plainValues(of path: String, where isWanted: (String) -> Bool) throws -> [(name: String, value: FormatoValue?)] {
+        try mapAttributes(of: path, where: isWanted) { ($0.name, HSPYReader.plainValue($0.value, isFlag: $0.isEnumeration)) }
+    }
 
     func storedArray(_ path: String) throws -> HSPYStoredArray {
         let info = try datasetInfo(path)
@@ -62,6 +64,6 @@ extension HDF5Reader: HSPYStore {
     func texts(_ path: String) throws -> [String]? {
         let info = try datasetInfo(path)
         guard info.shape.count == 1, case .string = info.type else { return nil }
-        return try readStrings(path)
+        do { return try readStrings(path) } catch HDF5FileError.stringTooLong { return nil }
     }
 }

@@ -92,19 +92,22 @@ nonisolated struct ZarrArray: FormatoLazyArray {
     /// The fill value's bytes, little-endian. An array without one leaves missing chunks open: zeros.
     private static func bytes(of fill: JSONValue, _ type: FormatoDataType, isHalf: Bool) -> [UInt8]? {
         func little(_ value: some FixedWidthInteger) -> [UInt8] { withUnsafeBytes(of: value.littleEndian) { Array($0) } }
+        let isWhole = [.int8, .uint8, .int16, .uint16, .int32, .uint32, .int64, .uint64].contains(type)
         let number: Double
         switch fill {
         case .null, .integer(0): return [UInt8](repeating: 0, count: type.byteSize)
         case .real(let value) where value.bitPattern == 0: return [UInt8](repeating: 0, count: type.byteSize)
         case .integer(let value):
-            switch type {
-            case .int8, .uint8, .int16, .uint16, .int32, .uint32, .int64, .uint64:
+            if isWhole {
                 let bits = 8 * type.byteSize, isSigned = [.int8, .int16, .int32, .int64].contains(type)
                 guard !isHalf, isSigned ? value >> (bits - 1) == value >> 63 : value >> bits == 0 else { return nil }
                 return Array(little(value).prefix(type.byteSize))
-            default: number = Double(value)
             }
-        case .real(let value): number = value
+            number = Double(value)
+        case .real(let value):
+            // From 2^63 on it can be a whole number that `JSONValue` had to round.
+            if isWhole, !isHalf { return value.magnitude < 0x1p63 ? Int64(exactly: value).flatMap { bytes(of: .integer($0), type, isHalf: false) } : nil }
+            number = value
         case .text("NaN"): number = .nan
         case .text("Infinity"): number = .infinity
         case .text("-Infinity"): number = -.infinity
