@@ -184,7 +184,8 @@ let package = Package(
                     swiftSettings: settings),
         // Every format's fixtures cut, emptied, swapped and with damaged bytes: refused in words or read, never other pixels.
         .testTarget(name: "FormatoDamagedFilesTests", dependencies: ["FormatoFileCheck", "FormatoCore", "FormatoEBSD", "FormatoEDS", "FormatoHDF5",
-                                                                     "FormatoKitTestSupport", "FormatoMSA"], swiftSettings: settings),
+                                                                     "FormatoKitTestSupport", "FormatoMSA", "FormatoBlockfile", "FormatoTVIPS", "FormatoNPY",
+                                                                     "FormatoHSPY", "FormatoMRC", "FormatoTIA", "FormatoTIFF"], swiftSettings: settings),
         .testTarget(name: "FormatoLoaderTests", dependencies: ["Formato", "FormatoCore", "FormatoEDS", "FormatoHDF5", "FormatoHSPY", "FormatoTIA"],
                     swiftSettings: settings),
         // The comparisons with the pinned RosettaSciIO, Pint and tifffile values and the inherited golden baseline, byte for byte

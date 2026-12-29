@@ -1,7 +1,7 @@
 //
 //  FormatoFramedArray.swift
 //  Role: detector frames stored one after another, each behind a fixed-length frame header, in one file or in the numbered
-//        parts of a series (NanoMEGAS blockfiles, TVIPS streams), read lazily from read-only memory maps. One implementation
+//        parts of a series (NanoMEGAS blockfiles, TVIPS streams), read lazily. One implementation
 //        for the readers whose files are laid out this way; the frame layout, the scan shape and the order of the frames are
 //        the reader's.
 //
@@ -9,50 +9,77 @@
 import Foundation
 import Darwin
 
-/// A file mapped read-only for as long as the object lives. The caller keeps the file unchanged meanwhile; a read that finds
-/// it shorter than it was throws `FormatoReadError.truncated` instead of touching pages that are gone.
-package nonisolated final class FormatoMappedFile: @unchecked Sendable {
+/// A file held as a `FormatoFileStorage` says for as long as the object lives. The caller keeps the file unchanged meanwhile; a read
+/// that finds it shorter than it was throws `FormatoReadError.truncated`.
+package nonisolated final class FormatoOpenFile: Sendable {
     package let path: String
-    package let length: Int
-    private let pointer: UnsafeMutableRawPointer
-    private let descriptor: Int32
+    private let file: FormatoFileBytes
+    package var length: Int { file.length }
+    package let isInPieces: Bool
 
     /// - Parameter keepDescriptor: false for the parts of a long series, which could use up the process's open files; the size
     ///   is then checked by path.
-    package init(path: String, keepDescriptor: Bool = true) throws {
+    package init(path: String, storage: FormatoFileStorage = .standard, keepDescriptor: Bool = true) throws {
         let name = formatoDisplayFileName(path)
-        let fd = open(path, O_RDONLY)
-        guard fd >= 0 else { throw FormatoReadError.cannotOpen(name, String(cString: strerror(errno))) }
-        var info = stat()
-        guard fstat(fd, &info) == 0 else {
-            close(fd)
-            throw FormatoReadError.cannotOpen(name, "its size cannot be read")
+        do {
+            file = try FormatoFileBytes(path: path, storage: storage, keepDescriptor: keepDescriptor) { _, length in
+                guard length > 0 else { throw FormatoReadError.truncated(name) }
+                return 0 ..< length
+            }
+        } catch is FormatoFileBytes.Failure {
+            throw FormatoReadError.cannotOpen(name, String(cString: strerror(errno)))
         }
-        guard info.st_size > 0 else { close(fd); throw FormatoReadError.truncated(name) }
-        let size = Int(info.st_size)
-        guard let address = mmap(nil, size, PROT_READ, MAP_PRIVATE, fd, 0), address != MAP_FAILED else {
-            close(fd)
-            throw FormatoReadError.cannotOpen(name, "it cannot be mapped")
-        }
-        if !keepDescriptor { close(fd) }
         self.path = path
-        length = size
-        pointer = address
-        descriptor = keepDescriptor ? fd : -1
+        isInPieces = storage == .readInPieces
     }
 
-    deinit {
-        munmap(pointer, length)
-        if descriptor >= 0 { close(descriptor) }
+    /// The bytes of `range`: where they lie in a file that is held whole, else a copy.
+    package func block(_ range: Range<Int>) throws -> FormatoBlock {
+        guard range.lowerBound >= 0, range.upperBound <= length else { throw FormatoReadError.truncated(formatoDisplayFileName(path)) }
+        if let memory = file.pointer(at: range.lowerBound) { return FormatoBlock(memory, range.count, of: file) }
+        guard let memory = malloc(max(range.count, 1)) else {
+            throw FormatoReadError.unsupported("There is not enough memory for \(range.count) bytes of \(formatoDisplayFileName(path)).")
+        }
+        let block = FormatoBlock(copy: memory, range.count)
+        do { try file.reader().read(at: range.lowerBound, count: range.count, into: memory) } catch {
+            throw FormatoReadError.truncated(formatoDisplayFileName(path))
+        }
+        return block
     }
 
-    package var bytes: UnsafeRawBufferPointer { UnsafeRawBufferPointer(start: pointer, count: length) }
+    /// For the length of one read; not to be shared between threads.
+    package func reader() -> FormatoFileBytes.Reader { file.reader() }
 
-    /// Throws when the file is shorter than it was when it was mapped.
+    /// Throws when the file is shorter than it was when it was opened.
     package func checkSize() throws {
-        var info = stat()
-        let found = descriptor >= 0 ? fstat(descriptor, &info) : stat(path, &info)
-        guard found == 0, Int(info.st_size) >= length else { throw FormatoReadError.truncated(formatoDisplayFileName(path)) }
+        guard file.isUnchanged || file.lengthNow.map({ $0 >= length }) == true else {
+            throw FormatoReadError.truncated(formatoDisplayFileName(path))
+        }
+    }
+}
+
+/// Bytes of a file. `bytes` is valid for as long as the block is held.
+package nonisolated final class FormatoBlock: @unchecked Sendable {   // the bytes are never written again
+    package let bytes: UnsafeRawBufferPointer
+    private let file: FormatoFileBytes?
+
+    fileprivate init(_ memory: UnsafeRawPointer, _ count: Int, of file: FormatoFileBytes) {
+        bytes = UnsafeRawBufferPointer(start: memory, count: count)
+        self.file = file
+    }
+
+    fileprivate init(copy memory: UnsafeMutableRawPointer, _ count: Int) {
+        bytes = UnsafeRawBufferPointer(start: memory, count: count)
+        file = nil
+    }
+
+    deinit { if file == nil { free(UnsafeMutableRawPointer(mutating: bytes.baseAddress)) } }
+
+    package var count: Int { bytes.count }
+
+    /// The little-endian integer at byte `offset`; the caller has checked that it lies inside.
+    package func littleEndian<T: FixedWidthInteger>(_ type: T.Type, at offset: Int) -> T {
+        withExtendedLifetime(self) { bytes.littleEndian(type, at: offset) }
     }
 }
 
@@ -60,10 +87,10 @@ package nonisolated final class FormatoMappedFile: @unchecked Sendable {
 package nonisolated struct FormatoFramedArray: FormatoLazyArray {
     /// One file of the series and where its first frame's header starts.
     package struct Part: Sendable {
-        package let file: FormatoMappedFile
+        package let file: FormatoOpenFile
         package let offset: Int
         package let frames: Int
-        package init(file: FormatoMappedFile, offset: Int, frames: Int) {
+        package init(file: FormatoOpenFile, offset: Int, frames: Int) {
             self.file = file; self.offset = offset; self.frames = frames
         }
     }
@@ -77,6 +104,8 @@ package nonisolated struct FormatoFramedArray: FormatoLazyArray {
     private let header: Int
     /// The frame at each scan position (C order); nil reads frame `n` at position `n`.
     private let order: [Int]?
+    /// A file read in pieces gives this much at once, and skips what is not wanted between two frames when it is more than `gapBytes`.
+    private static let windowBytes = 4 << 20, gapBytes = 16 << 10
 
     /// The stored frames in one part of `bytes` bytes after its offset: whole frames only.
     package static func wholeFrames(bytes: Int, header: Int, frame: Int) -> Int { max(bytes, 0) / (header + frame) }
@@ -107,7 +136,14 @@ package nonisolated struct FormatoFramedArray: FormatoLazyArray {
         let frameBytes = height * width * size, stride = header + frameBytes
         var out = try FormatoArray.zeros(count, dataType)
         guard !out.isEmpty else { return try FormatoArray(dataType: dataType, shape: count, bytes: out) }
-        var checked = Set<Int>()
+        // What a frame gives of the slab: its rows, from the first column asked for to the last.
+        let firstByte = (start[navigation] * width + start[navigation + 1]) * size
+        let spanBytes = ((rows - 1) * width + columns) * size
+        // One part is open at a time: a series can have more parts than a process may hold open files.
+        var current: (part: Int, reader: FormatoFileBytes.Reader)?, checked = Set<Int>()
+        // Frames whose wanted bytes lie close together are read from the file together, up to `windowEnd`.
+        let ahead = stride - spanBytes <= Self.gapBytes ? max(1, Self.windowBytes / stride) : 1
+        var windowEnd = 0
         var failure: (any Error)?
         try out.withUnsafeMutableBytes { target in
             var written = 0, copied = 0
@@ -126,18 +162,27 @@ package nonisolated struct FormatoFramedArray: FormatoLazyArray {
                         if starts[middle] <= frame { low = middle } else { high = middle - 1 }
                     }
                     let part = parts[low]
-                    if checked.insert(low).inserted {
-                        do { try part.file.checkSize() } catch { failure = error; return }
-                    }
-                    let source = part.file.bytes.baseAddress! + part.offset + (frame - starts[low]) * stride + header
+                    let source: UnsafeRawPointer
+                    do {
+                        if checked.insert(low).inserted { try part.file.checkSize() }
+                        if current?.part != low { current = (low, part.file.reader()) }
+                        if scan >= windowEnd {
+                            let last = min(scan + ahead, position + length, scan + part.frames - (frame - starts[low]))
+                            windowEnd = scan + 1
+                            while windowEnd < last, order.map({ $0[windowEnd] == frame + windowEnd - scan }) ?? true { windowEnd += 1 }
+                        }
+                        let at = part.offset + (frame - starts[low]) * stride + header + firstByte
+                        source = try current!.reader.bytes(at: at, count: spanBytes, within: at ..< at + (windowEnd - 1 - scan) * stride + spanBytes)
+                    } catch is FormatoFileBytes.Failure {
+                        failure = FormatoReadError.truncated(formatoDisplayFileName(part.file.path))
+                        return
+                    } catch { failure = error; return }
                     let destination = target.baseAddress! + written
                     if columns == width {
-                        destination.copyMemory(from: source + start[navigation] * width * size, byteCount: rows * width * size)
+                        destination.copyMemory(from: source, byteCount: spanBytes)
                     } else {
                         for row in 0 ..< rows {
-                            (destination + row * columns * size).copyMemory(
-                                from: source + ((start[navigation] + row) * width + start[navigation + 1]) * size,
-                                byteCount: columns * size)
+                            (destination + row * columns * size).copyMemory(from: source + row * width * size, byteCount: columns * size)
                         }
                     }
                 }

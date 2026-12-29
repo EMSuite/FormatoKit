@@ -32,10 +32,10 @@ import Testing
     }
 
     /// `readEvents` of FormatoKit 0.25.0, frame by frame through the same `readFrame`.
-    private static func oneListMergedEverySweep(_ stream: UnsafeRawBufferPointer, sweeps: Int, side: Int) -> (counts: [KeyCount], em: [UInt32]) {
+    private static func oneListMergedEverySweep(_ stream: UnsafeRawBufferPointer, sweeps: Int, side: Int) throws -> (counts: [KeyCount], em: [UInt32]) {
         var counts: [KeyCount] = [], em = [UInt32](repeating: 0, count: side * side), start = 0
         for _ in 0...sweeps {
-            let frame = JEOLEDSReader.readFrame(stream, from: start, width: side, height: side, widthNorm: 4096 / side, heightNorm: 4096 / side,
+            let frame = try JEOLEDSReader.readFrame(.init(stream), from: start, width: side, height: side, widthNorm: 4096 / side, heightNorm: 4096 / side,
                                                 channels: 4096)
             guard frame.length > 0, frame.valid else { break }
             counts = merge(counts, frame.keys.sorted())
@@ -73,10 +73,10 @@ import Testing
         try words.withUnsafeBytes { stream in
             let clock = ContinuousClock()
             var old: (counts: [KeyCount], em: [UInt32]) = ([], [])
-            let before = clock.measure { old = Self.oneListMergedEverySweep(stream, sweeps: sweeps, side: side) }
+            let before = try clock.measure { old = try Self.oneListMergedEverySweep(stream, sweeps: sweeps, side: side) }
             var new: JEOLEDSReader.Events?
             let after = try clock.measure {
-                new = try JEOLEDSReader.readEvents(stream, sweeps: sweeps, width: side, height: side, widthNorm: 4096 / side,
+                new = try JEOLEDSReader.readEvents(.init(stream), sweeps: sweeps, width: side, height: side, widthNorm: 4096 / side,
                                                    heightNorm: 4096 / side, channels: 4096, progress: nil)
             }
             let events = try #require(new)
@@ -88,6 +88,26 @@ import Testing
             #expect(events.counts.elementsEqual(old.counts) { $0.key == $1.key && $0.count == $1.count })
             #expect(events.em == old.em)
             #expect(events.hasEM)
+        }
+    }
+
+    /// The event words read from a file a few at a time, the windows' edges anywhere in the sweeps.
+    @Test func aStreamReadInWindowsIsTheStream() throws {
+        let side = 32, sweeps = 6, words = Self.plantedStream(sweeps: 6, side: 32)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("events-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try (Data([1, 2, 3, 4, 5, 6]) + words.withUnsafeBytes { Data($0) }).write(to: url)
+        let file = try FormatoFileBytes(path: url.path, storage: .readInPieces) { _, length in 0 ..< length }
+        func events(_ stream: JEOLEDSReader.EventWords) throws -> JEOLEDSReader.Events {
+            try JEOLEDSReader.readEvents(stream, sweeps: sweeps, width: side, height: side, widthNorm: 4096 / side, heightNorm: 4096 / side,
+                                         channels: 4096, progress: nil)
+        }
+        let whole = try words.withUnsafeBytes { try events(.init($0)) }
+        #expect(whole.sweeps == sweeps)
+        for window in [1, 2, 7, 1000, words.count / sweeps, words.count - 1, words.count] {
+            let read = try events(.init(file, at: 6, count: words.count, window: window))
+            #expect(read.counts.elementsEqual(whole.counts) { $0 == $1 }, "\(window)")
+            #expect(read.em == whole.em && read.sweeps == whole.sweeps && read.leftOver == whole.leftOver, "\(window)")
         }
     }
 

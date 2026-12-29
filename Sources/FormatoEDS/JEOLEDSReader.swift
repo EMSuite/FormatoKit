@@ -11,7 +11,7 @@
 //        A `.pts` is read with `SI_dtype=np.uint32` and `read_em_image=True` (Electron Microscopy Studio's decision D-SEM): every count
 //        kept, where rsciio's uint8 default refuses a channel's 255th X-ray. The counts accumulate as sorted (pixel, channel) keys
 //        merged frame by frame, so memory follows the X-rays recorded, not the 512 x 512 x 4096 cube. The `.pts` file is mapped where
-//        that is safe, not read into memory, and its event words are decoded from the file's bytes as each sweep is read; the read
+//        that is safe, or read in pieces on an iPad, and its event words are decoded from the file's bytes as each sweep is read; the read
 //        reports the share of the stream read after each sweep and stops with `CancellationError` once its task is cancelled.
 //        Moved from Electron Microscopy Studio's Sources/TEMSEM/EDS/JEOLEDSReader.swift (at f1eaafc) by FormatoKit#148: the
 //        signals are FormatoCore's, the refusals typed (`EDSReadError`) and worded without the app's name; the reads are unchanged.
@@ -25,9 +25,11 @@ public nonisolated enum JEOLEDSReader {
 
     /// The file's signals. `progress` (0 ... 1) is reported while a `.pts` spectrum image is read, after each of its sweeps; the
     /// calling task's cancellation stops that read between sweeps with `CancellationError`.
-    public static func read(url: URL, progress: (@Sendable (Double) -> Void)? = nil) throws -> EDSFile {
+    /// - Parameter storage: How a `.pts` is held while it is read: mapped on a Mac (a file on a network volume is read into memory) and
+    ///   read in pieces on an iPad unless the caller chooses.
+    public static func read(url: URL, storage: FormatoFileStorage = .standard, progress: (@Sendable (Double) -> Void)? = nil) throws -> EDSFile {
         var notes: [String] = []
-        let signals = try signals(url: url, notes: &notes, progress: progress)
+        let signals = try signals(url: url, notes: &notes, storage: storage, progress: progress)
         return EDSFile(url: url, signals: signals, notes: notes)
     }
 
@@ -38,28 +40,37 @@ public nonisolated enum JEOLEDSReader {
 
     /// The signals of one file; `projects` are the project files already open on the way to it (a project's members are read
     /// through here).
-    package static func signals(url: URL, projects: [String] = [], notes: inout [String], progress: (@Sendable (Double) -> Void)? = nil) throws -> [FormatoLazySignal] {
+    package static func signals(url: URL, projects: [String] = [], notes: inout [String], storage: FormatoFileStorage = .standard,
+                                progress: (@Sendable (Double) -> Void)? = nil) throws -> [FormatoLazySignal] {
         switch url.pathExtension.lowercased() {
-        case "pts": return try readPTS(url: url, notes: &notes, progress: progress)
+        case "pts": return try readPTS(url: url, notes: &notes, storage: storage, progress: progress)
         case "eds": return try [readEDS(url: url)]
         case "img", "map": return try [readIMG(url: url)]
-        case "asw": return try readASW(url: url, projects: projects, notes: &notes, progress: progress)
+        case "asw": return try readASW(url: url, projects: projects, notes: &notes, storage: storage, progress: progress)
         default: return []
         }
     }
 
-    /// The file's bytes; `mapped` leaves them in the file where that is safe (a local volume) instead of reading them into memory.
-    static func contents(_ url: URL, mapped: Bool = false) throws -> Data {
+    /// The file's bytes; `.mapped` leaves them in the file where that is safe (a local volume) instead of reading them into memory.
+    static func contents(_ url: URL, _ storage: FormatoFileStorage) throws -> FormatoBytes {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw EDSReadError(.missing, "\(url.lastPathComponent) is missing (\(url.path)): the JEOL project names it but it is not beside the project file.")
         }
-        do { return try Data(contentsOf: url, options: mapped ? .mappedIfSafe : []) } catch {
+        do {
+            return storage == .mapped ? .memory(try Data(contentsOf: url, options: .mappedIfSafe)) : try FormatoBytes(contentsOf: url.path, storage: storage)
+        } catch {
             throw EDSReadError.reading(url.lastPathComponent, error)
         }
     }
 
     static func load(_ url: URL) throws -> EDSBytes {
-        EDSBytes([UInt8](try contents(url)), name: url.lastPathComponent)
+        try bytes(contents(url, .readIntoMemory), .max, name: url.lastPathComponent)
+    }
+
+    /// A copy of the first `most` bytes, for the reads that check their bounds.
+    static func bytes(_ file: FormatoBytes, _ most: Int, name: String) throws -> EDSBytes {
+        guard let bytes = file.first(max(0, min(most, file.count))) else { throw EDSReadError.reading(name, FormatoReadError.truncated(name)) }
+        return EDSBytes(bytes, name: name)
     }
 
     /// `progress` as part `index` of `count` equal parts reports it: the part's own fraction becomes its share of the whole.
@@ -367,14 +378,14 @@ public nonisolated enum JEOLEDSReader {
 
     // MARK: - .pts
 
-    /// A `.pts` spectrum image, and the S(T)EM image of its stream when it holds one. The file is mapped, and the event words are
-    /// decoded from its bytes sweep by sweep. `progress` gets the share of the stream read after each complete sweep; the calling
+    /// A `.pts` spectrum image, and the S(T)EM image of its stream when it holds one. The file is held as `storage` says, and the event
+    /// words are decoded from its bytes sweep by sweep. `progress` gets the share of the stream read after each complete sweep; the calling
     /// task's cancellation is asked before each sweep, and a cancelled read throws `CancellationError`.
-    static func readPTS(url: URL, notes: inout [String], progress: (@Sendable (Double) -> Void)? = nil) throws -> [FormatoLazySignal] {
+    static func readPTS(url: URL, notes: inout [String], storage: FormatoFileStorage = .standard, progress: (@Sendable (Double) -> Void)? = nil) throws -> [FormatoLazySignal] {
         let name = url.lastPathComponent
-        let data = try contents(url, mapped: true)
+        let data = try contents(url, storage)
         // The fixed header is the first 304 bytes: the only ones copied for these bounds-checked reads.
-        let b = EDSBytes([UInt8](data.prefix(304)), name: name)
+        let b = try bytes(data, 304, name: name)
         guard data.count >= 304, try b.u32(0) == 304 else {
             throw EDSReadError(.notThisFormat, "\(name) is not a JEOL spectrum image (its first word is not 304), as RosettaSciIO finds too.")
         }
@@ -404,10 +415,21 @@ public nonisolated enum JEOLEDSReader {
         // The event stream, frame by frame: 16-bit words from `dataPos` to the end of the file, decoded where they lie.
         let streamStart = min(dataPos, data.count)
         let words = (data.count - streamStart) / 2
-        let events = try data.withUnsafeBytes { (file: UnsafeRawBufferPointer) throws -> Events in
-            let stream = UnsafeRawBufferPointer(rebasing: file[streamStart..<(streamStart + 2 * words)])
-            return try readEvents(stream, sweeps: sweep, width: width, height: height, widthNorm: widthNorm, heightNorm: heightNorm,
-                                  channels: channels, progress: progress)
+        func readEvents(_ stream: EventWords) throws -> Events {
+            try Self.readEvents(stream, sweeps: sweep, width: width, height: height, widthNorm: widthNorm, heightNorm: heightNorm,
+                                channels: channels, progress: progress)
+        }
+        let events: Events
+        switch data {
+        case .memory(let data):
+            events = try data.withUnsafeBytes { (file: UnsafeRawBufferPointer) throws -> Events in
+                try readEvents(EventWords(UnsafeRawBufferPointer(rebasing: file[streamStart..<(streamStart + 2 * words)])))
+            }
+        case .file(let file):
+            do { events = try readEvents(EventWords(file, at: streamStart, count: words)) } catch let failure as FormatoFileBytes.Failure {
+                throw EDSReadError.reading(name, failure == .cutOff ? FormatoReadError.truncated(name)
+                    : FormatoReadError.cannotOpen(name, String(cString: strerror(errno))))
+            }
         }
         // The map was stopped early, or the file is cut. RosettaSciIO warns of an incomplete last sweep only.
         if events.sweeps < sweep {
@@ -460,13 +482,16 @@ public nonisolated enum JEOLEDSReader {
         return signals
     }
 
+    /// A header takes some KB; no file with one near this length is known.
+    private static let longestHeader = 64 << 20
+
     /// The header tree of a `.pts`. It lies before the event stream, so it is parsed from a copy of the bytes before the stream; a
-    /// damaged file whose tree runs on into the stream (or starts after it) is parsed from the whole file, so it reads or is refused
-    /// exactly as it was when the whole file was in memory.
-    static func ptsHeader(_ data: Data, headPos: Int, dataPos: Int, name: String) throws -> Node {
-        let beforeStream = EDSBytes([UInt8](data.prefix(min(dataPos, data.count))), name: name)
+    /// damaged file whose tree runs on into the stream (or starts after it) is parsed from the file's first `longestHeader` bytes, so it
+    /// reads or is refused as it was when the whole file was in memory, but a file of many GB is not copied for it.
+    static func ptsHeader(_ data: FormatoBytes, headPos: Int, dataPos: Int, name: String) throws -> Node {
+        let beforeStream = try bytes(data, min(dataPos, longestHeader), name: name)
         if let root = try? parseTree(beforeStream, at: headPos + 12).root { return root }
-        return try parseTree(EDSBytes([UInt8](data), name: name), at: headPos + 12).root
+        return try parseTree(bytes(data, longestHeader, name: name), at: headPos + 12).root
     }
 
     /// What the complete sweeps of an event stream add up to: the X-ray counts as sorted (pixel, channel) keys, the S(T)EM image's
@@ -484,19 +509,53 @@ public nonisolated enum JEOLEDSReader {
     /// A (pixel, channel) key, `pixel * channels + channel`, and its X-rays.
     package typealias KeyCount = (key: Int, count: UInt32)
 
+    /// The 16-bit little-endian event words, in memory or read from the file `window` words at a time.
+    package final class EventWords {
+        package let count: Int
+        private let load: (Range<Int>) throws -> UnsafeRawPointer
+        private let window: Int
+        private var held = 0 ..< 0
+        private var memory: UnsafeRawPointer?
+
+        /// - Parameter stream: has to outlive the value.
+        package init(_ stream: UnsafeRawBufferPointer) {
+            count = stream.count / 2
+            window = max(count, 1)
+            load = { stream.baseAddress! + 2 * $0.lowerBound }
+        }
+
+        package init(_ file: FormatoFileBytes, at offset: Int, count: Int, window: Int = 2 << 20) {
+            self.count = count
+            self.window = window
+            let reader = file.reader()
+            load = { try reader.bytes(at: offset + 2 * $0.lowerBound, count: 2 * $0.count) }
+        }
+
+        /// The words from `index` on that are in memory, at least one; valid until the next call.
+        func from(_ index: Int) throws -> UnsafeRawBufferPointer {
+            if memory == nil || !held.contains(index) {
+                memory = nil
+                let next = index ..< min(index + window, count)
+                memory = try load(next)
+                held = next
+            }
+            return UnsafeRawBufferPointer(start: memory! + 2 * (index - held.lowerBound), count: 2 * (held.upperBound - index))
+        }
+    }
+
     /// Every complete sweep of `stream` (the event words, 16-bit little-endian) summed, up to `sweeps` + 1 frames as `_readcube`
     /// walks them: a frame of no events or an incomplete one ends the read. The calling task's cancellation is asked before each
     /// sweep (`CancellationError`); `progress` gets the share of the stream read after each complete sweep.
-    package static func readEvents(_ stream: UnsafeRawBufferPointer, sweeps: Int, width: Int, height: Int, widthNorm: Int, heightNorm: Int,
+    package static func readEvents(_ stream: EventWords, sweeps: Int, width: Int, height: Int, widthNorm: Int, heightNorm: Int,
                                    channels: Int, progress: (@Sendable (Double) -> Void)?) throws -> Events {
-        let words = stream.count / 2
+        let words = stream.count
         var accumulated = SweepCounts()
         var em = [UInt32](repeating: 0, count: width * height)
         var hasEM = false
         var start = 0, complete = 0, leftOver = false
         for _ in 0...max(sweeps, 0) {
             try Task.checkCancellation()
-            let frame = readFrame(stream, from: start, width: width, height: height, widthNorm: widthNorm, heightNorm: heightNorm,
+            let frame = try readFrame(stream, from: start, width: width, height: height, widthNorm: widthNorm, heightNorm: heightNorm,
                                   channels: channels)
             hasEM = hasEM || frame.hasEM
             if frame.length == 0 { break }
@@ -518,36 +577,39 @@ public nonisolated enum JEOLEDSReader {
         package var valid: Bool
     }
 
-    /// One frame (`_readframe_dense` with no shift and no energy binning): the events up to where y steps back. `stream` is the event
-    /// stream's bytes, one 16-bit little-endian word an event, read from word `start`.
-    package static func readFrame(_ stream: UnsafeRawBufferPointer, from start: Int, width: Int, height: Int, widthNorm: Int,
-                                  heightNorm: Int, channels: Int) -> Frame {
-        let words = stream.count / 2
+    /// One frame (`_readframe_dense` with no shift and no energy binning): the events up to where y steps back. The frame starts at
+    /// word `start` of `stream`.
+    package static func readFrame(_ stream: EventWords, from start: Int, width: Int, height: Int, widthNorm: Int,
+                                  heightNorm: Int, channels: Int) throws -> Frame {
+        let words = stream.count
         var x = 0, y = 0, previousX = 0, previousY = -1, count = 0
         var hasEM = false
         var keys: [Int] = [], em: [(Int, UInt32)] = []
         var i = start
-        while i < words {
-            let value = Int(UInt16(littleEndian: stream.loadUnaligned(fromByteOffset: 2 * i, as: UInt16.self)))
-            let type = value & 0xF000, v = value & 0x0FFF
-            if type == 0x8000 {
-                x = v / widthNorm
-                if x >= width { x = -1 }
-                previousX = v
-            } else if type == 0x9000 {
-                y = v / heightNorm
-                if v < previousY { break }
-                previousY = v
-                if y >= height { y = -1 }
-            } else if type == 0xA000, x >= 0, y >= 0 {
-                em.append((y * width + x, UInt32(v)))
-                hasEM = true
-            } else if type == 0xB000 {
-                let z = v
-                if z < channels, x >= 0, y >= 0 { keys.append((y * width + x) * channels + z) }
+        sweep: while i < words {
+            let words = try stream.from(i)
+            for n in 0 ..< words.count / 2 {
+                let value = Int(UInt16(littleEndian: words.loadUnaligned(fromByteOffset: 2 * n, as: UInt16.self)))
+                let type = value & 0xF000, v = value & 0x0FFF
+                if type == 0x8000 {
+                    x = v / widthNorm
+                    if x >= width { x = -1 }
+                    previousX = v
+                } else if type == 0x9000 {
+                    y = v / heightNorm
+                    if v < previousY { break sweep }
+                    previousY = v
+                    if y >= height { y = -1 }
+                } else if type == 0xA000, x >= 0, y >= 0 {
+                    em.append((y * width + x, UInt32(v)))
+                    hasEM = true
+                } else if type == 0xB000 {
+                    let z = v
+                    if z < channels, x >= 0, y >= 0 { keys.append((y * width + x) * channels + z) }
+                }
+                count += 1
+                i += 1
             }
-            count += 1
-            i += 1
         }
         let valid = previousY >= 4096 - heightNorm && (previousX >= 4096 - widthNorm || !hasEM)
         return Frame(length: count, keys: keys, em: em, hasEM: hasEM, valid: valid)
@@ -619,7 +681,8 @@ public nonisolated enum JEOLEDSReader {
     /// A project file and the files it names, in order. `projects` are the project files already open on the way here: a
     /// project that names one of them, or nests deeper than `projectDepth`, is refused rather than followed round a loop.
     /// `progress` counts the files named as equal parts: a `.pts` among them reports its sweeps inside its own part.
-    static func readASW(url: URL, projects: [String] = [], notes: inout [String], progress: (@Sendable (Double) -> Void)? = nil) throws -> [FormatoLazySignal] {
+    static func readASW(url: URL, projects: [String] = [], notes: inout [String], storage: FormatoFileStorage = .standard,
+                        progress: (@Sendable (Double) -> Void)? = nil) throws -> [FormatoLazySignal] {
         let name = url.lastPathComponent
         let path = url.standardizedFileURL.path
         guard !projects.contains(path) else {
@@ -650,7 +713,7 @@ public nonisolated enum JEOLEDSReader {
         for (m, file) in members.enumerated() {
             let sub = try projectMember(folder: folder, filename: file)
             guard readableExtensions.contains(sub.pathExtension.lowercased()) else { continue }
-            out += try signals(url: sub, projects: projects + [path], notes: &notes, progress: part(m, of: members.count, progress))
+            out += try signals(url: sub, projects: projects + [path], notes: &notes, storage: storage, progress: part(m, of: members.count, progress))
             progress?(Double(m + 1) / Double(members.count))
         }
         return out

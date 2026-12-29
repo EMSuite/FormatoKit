@@ -20,8 +20,8 @@ nonisolated final class ZarrStore: HSPYStore {
     /// The bytes that compressed lists of texts may still decode to, all together: a few KB can stand for many MB.
     private let textRoom = Mutex(1 << 24)
 
-    init(url: URL) throws {
-        files = try ZarrFiles(url: url)
+    init(url: URL, storage: FormatoFileStorage) throws {
+        files = try ZarrFiles(url: url, storage: storage)
         name = formatoDisplayFileName(url.path)
         guard try files.file(".zgroup") != nil else {
             if try files.file("zarr.json") != nil { throw FormatoReadError.unsupported("\(name) is a Zarr store of format 3, which HyperSpy does not write.") }
@@ -111,10 +111,13 @@ nonisolated final class ZarrStore: HSPYStore {
         // Zarr cuts only a list of many thousand items into several chunks, which is no list a person would read.
         guard header.dtype == "|O", header.filters == ["vlen-utf8"], header.shape.count == 1, header.chunks == header.shape,
               header.compressor == nil || header.compressor == "blosc", let file = try files.file(ZarrStore.key(path, "0")) else { return nil }
-        var bytes = Data(file.bytes)
+        let stored = try file.block()
+        // `blosc` points into the block without holding it.
+        defer { withExtendedLifetime(stored) {} }
+        var bytes = Data(stored.bytes)
         if header.compressor != nil {
             let decoder = ZstandardDecoder()
-            guard let blosc = BloscChunk(file.bytes), blosc.unreadCompressor == nil,
+            guard let blosc = BloscChunk(stored.bytes), blosc.unreadCompressor == nil,
                   textRoom.withLock({ $0 -= blosc.size; return $0 >= 0 }) else { return nil }
             bytes = Data(count: blosc.size)
             let isWhole = bytes.withUnsafeMutableBytes { raw in
@@ -144,7 +147,8 @@ nonisolated final class ZarrStore: HSPYStore {
 
     private func json(_ path: String, _ file: String) throws -> JSONValue? {
         guard let found = try files.file(ZarrStore.key(path, file)) else { return nil }
-        do { return try JSONValue(found.bytes) } catch { throw damaged(path, file) }
+        let block = try found.block()
+        do { return try withExtendedLifetime(block) { try JSONValue(block.bytes) } } catch { throw damaged(path, file) }
     }
 
     private func damaged(_ path: String, _ file: String) -> FormatoReadError { .unsupported("\(ZarrStore.key(path, file)) in \(name) is damaged.") }

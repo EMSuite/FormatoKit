@@ -60,17 +60,20 @@ public nonisolated enum TIAReader {
     }
 
     /// The series of the .ser file at `url` as one lazy signal, read as RosettaSciIO reads a .ser alone.
-    /// - Parameter onlyValidData: RosettaSciIO's `only_valid_data` (default true): a 1D series stopped early keeps only its
-    ///   valid elements; false keeps the requested size, filled after the last valid element.
+    /// - Parameters:
+    ///   - onlyValidData: RosettaSciIO's `only_valid_data` (default true): a 1D series stopped early keeps only its valid elements;
+    ///     false keeps the requested size, filled after the last valid element.
+    ///   - storage: How the file is held while its header and offsets are read: mapped on a Mac and read in pieces on an iPad unless
+    ///     the caller chooses.
     /// - Throws: ``TIAError``, `FormatoReadError.unsupportedDataType` for complex values, `FormatoReadError.cannotOpen`.
-    public static func read(url: URL, onlyValidData: Bool = true) throws -> FormatoLazySignal {
-        try read(url: url, onlyValidData: onlyValidData, imageUnits: { _ in "meters" })
+    public static func read(url: URL, onlyValidData: Bool = true, storage: FormatoFileStorage = .standard) throws -> FormatoLazySignal {
+        try read(url: url, onlyValidData: onlyValidData, storage: storage, imageUnits: { _ in "meters" })
     }
 
     /// `ser_reader` with the units of an image's signal axes chosen from its header (`_guess_units_from_mode` when an .emi is
     /// read; "meters" otherwise).
-    static func read(url: URL, onlyValidData: Bool, imageUnits: (TIASeriesHeader) -> String) throws -> FormatoLazySignal {
-        let file = try SERFile(url: url)
+    static func read(url: URL, onlyValidData: Bool, storage: FormatoFileStorage, imageUnits: (TIASeriesHeader) -> String) throws -> FormatoLazySignal {
+        let file = try SERFile(url: url, storage: storage)
         let h = file.header
         let name = formatoDisplayFileName(url.path)
         guard h.validElements > 0 else { throw TIAError.noValidData }
@@ -234,16 +237,14 @@ nonisolated struct TIAElementHeader {
     var arrayBytes: Int { count * dataType.byteSize }
 }
 
-/// The bytes of a .ser file, mapped, with bounds-checked little-endian reads.
+/// The bytes of a .ser file, mapped on a Mac and read in pieces on an iPad, with bounds-checked little-endian reads.
 nonisolated struct SERFile {
-    let data: Data
+    let data: FormatoBytesReader
     let header: TIASeriesHeader
     var count: Int { data.count }
 
-    init(url: URL) throws {
-        do { data = try Data(contentsOf: url, options: .alwaysMapped) } catch {
-            throw FormatoReadError.cannotOpen(formatoDisplayFileName(url.path), error.localizedDescription)
-        }
+    init(url: URL, storage: FormatoFileStorage = .standard) throws {
+        data = FormatoBytesReader(try FormatoBytes(path: url.path, storage: storage))
         guard data.count >= 30 else { throw TIAError.notTIA("\(data.count) bytes, shorter than a series header") }
         let byteOrder = try Self.u16(data, 0), seriesID = try Self.u16(data, 2)
         guard byteOrder == 0x4949, seriesID == 0x0197 else {
@@ -312,45 +313,26 @@ nonisolated struct SERFile {
         try Self.f64(data, elementEnd + 16)
     }
 
-    private static func check(_ data: Data, _ at: Int, _ n: Int) throws {
-        let (end, o) = at.addingReportingOverflow(n)
-        guard at >= 0, !o, end <= data.count else { throw TIAError.truncated("header") }
+    private static func word<T: FixedWidthInteger>(_ data: FormatoBytesReader, _ at: Int, _: T.Type) throws -> T {
+        guard let word = data.load(at, as: T.self) else { throw TIAError.truncated("header") }
+        return T(littleEndian: word)
     }
 
-    static func u16(_ data: Data, _ at: Int) throws -> Int {
-        try check(data, at, 2)
-        let s = data.startIndex + at
-        return Int(data[s]) | Int(data[s + 1]) << 8
+    static func u16(_ data: FormatoBytesReader, _ at: Int) throws -> Int { Int(try word(data, at, UInt16.self)) }
+
+    static func u32(_ data: FormatoBytesReader, _ at: Int) throws -> Int { Int(try word(data, at, UInt32.self)) }
+
+    static func u64(_ data: FormatoBytesReader, _ at: Int) throws -> Int {
+        guard let v = Int(exactly: try word(data, at, UInt64.self)) else { throw TIAError.truncated("offset beyond any file") }
+        return v
     }
 
-    static func u32(_ data: Data, _ at: Int) throws -> Int {
-        try check(data, at, 4)
-        let s = data.startIndex + at
-        return Int(UInt32(data[s]) | UInt32(data[s + 1]) << 8 | UInt32(data[s + 2]) << 16 | UInt32(data[s + 3]) << 24)
-    }
-
-    static func u64(_ data: Data, _ at: Int) throws -> Int {
-        try check(data, at, 8)
-        let s = data.startIndex + at
-        var v: UInt64 = 0
-        for k in 0..<8 { v |= UInt64(data[s + k]) << (8 * UInt64(k)) }
-        guard v <= UInt64(Int.max) else { throw TIAError.truncated("offset beyond any file") }
-        return Int(v)
-    }
-
-    static func f64(_ data: Data, _ at: Int) throws -> Double {
-        try check(data, at, 8)
-        let s = data.startIndex + at
-        var v: UInt64 = 0
-        for k in 0..<8 { v |= UInt64(data[s + k]) << (8 * UInt64(k)) }
-        return Double(bitPattern: v)
-    }
+    static func f64(_ data: FormatoBytesReader, _ at: Int) throws -> Double { Double(bitPattern: try word(data, at, UInt64.self)) }
 
     /// NumPy's fixed-length bytes: trailing NULs dropped, decoded as UTF-8 (Latin-1 if it is not).
-    static func text(_ data: Data, _ at: Int, _ n: Int) throws -> String {
-        try check(data, at, n)
-        let s = data.startIndex + at
-        var raw = [UInt8](data[s..<(s + n)])
+    static func text(_ data: FormatoBytesReader, _ at: Int, _ n: Int) throws -> String {
+        guard let part = data.sub(at, n) else { throw TIAError.truncated("header") }
+        var raw = [UInt8](part)
         while raw.last == 0 { raw.removeLast() }
         return String(bytes: raw, encoding: .utf8) ?? String(bytes: raw, encoding: .isoLatin1) ?? ""
     }

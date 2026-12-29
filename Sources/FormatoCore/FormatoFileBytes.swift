@@ -188,25 +188,28 @@ package nonisolated enum FormatoBytes: Sendable {
 
     /// - Throws: `FormatoReadError.cannotOpen`.
     package init(path: String, storage: FormatoFileStorage) throws {
-        do {
-            switch storage {
-            case .mapped: self = .memory(try Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped))
-            case .readIntoMemory: self = .memory(try Data(contentsOf: URL(fileURLWithPath: path)))
-            case .readInPieces:
+        do { try self.init(contentsOf: path, storage: storage) } catch {
+            throw FormatoReadError.cannotOpen(formatoDisplayFileName(path), error.localizedDescription)
+        }
+    }
+
+    /// - Throws: Foundation's error, also for a file read in pieces.
+    package init(contentsOf path: String, storage: FormatoFileStorage) throws {
+        switch storage {
+        case .mapped: self = .memory(try Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped))
+        case .readIntoMemory: self = .memory(try Data(contentsOf: URL(fileURLWithPath: path)))
+        case .readInPieces:
+            do {
                 // No descriptor is kept, as a mapping keeps none: a caller may hold hundreds of open images.
                 self = .file(try FormatoFileBytes(path: path, storage: storage, keepDescriptor: false) { _, length in 0 ..< length })
+            } catch is FormatoFileBytes.Failure {
+                let code: CocoaError.Code = switch errno {
+                case ENOENT: .fileReadNoSuchFile
+                case EACCES, EPERM: .fileReadNoPermission
+                default: .fileReadUnknown
+                }
+                throw CocoaError(code, userInfo: [NSFilePathErrorKey: path])
             }
-        } catch is FormatoFileBytes.Failure {
-            // In the words the other two use.
-            let code: CocoaError.Code = switch errno {
-            case ENOENT: .fileReadNoSuchFile
-            case EACCES, EPERM: .fileReadNoPermission
-            default: .fileReadUnknown
-            }
-            let reason = CocoaError(code, userInfo: [NSFilePathErrorKey: path]).localizedDescription
-            throw FormatoReadError.cannotOpen(formatoDisplayFileName(path), reason)
-        } catch {
-            throw FormatoReadError.cannotOpen(formatoDisplayFileName(path), error.localizedDescription)
         }
     }
 
@@ -214,6 +217,19 @@ package nonisolated enum FormatoBytes: Sendable {
         switch self {
         case .memory(let data): data.count
         case .file(let file): file.length
+        }
+    }
+
+    /// A copy of the first `n` bytes, or nil where there are not as many: one buffer, also when the file is read in pieces.
+    package func first(_ n: Int) -> [UInt8]? {
+        guard n >= 0, n <= count else { return nil }
+        switch self {
+        case .memory(let data): return [UInt8](data.prefix(n))
+        case .file(let file):
+            return try? [UInt8](unsafeUninitializedCapacity: n) { buffer, filled in
+                if n > 0 { try file.reader().read(at: 0, count: n, into: UnsafeMutableRawPointer(buffer.baseAddress!)) }
+                filled = n
+            }
         }
     }
 
@@ -229,5 +245,42 @@ package nonisolated enum FormatoBytes: Sendable {
             do { try file.reader().read(at: offset, count: n, into: memory) } catch { free(memory); return nil }
             return Data(bytesNoCopy: memory, count: n, deallocator: .free)
         }
+    }
+}
+
+/// Small reads from `FormatoBytes` that lie near each other: read in pieces, a header and what follows it come in one go. For one call
+/// of a reader; not to be shared between threads.
+package nonisolated struct FormatoBytesReader {
+    package let bytes: FormatoBytes
+    private let reader: FormatoFileBytes.Reader?
+    private static let piece = 4096
+
+    package init(_ bytes: FormatoBytes) {
+        self.bytes = bytes
+        if case .file(let file) = bytes { reader = file.reader() } else { reader = nil }
+    }
+
+    package var count: Int { bytes.count }
+
+    /// `n` bytes at `offset`, or nil where there are not as many.
+    package func sub(_ offset: Int, _ n: Int) -> Data? {
+        guard let reader, n > 0, n <= Self.piece else { return bytes.sub(offset, n).map { Data($0) } }
+        return near(offset, n, reader).map { Data(bytes: $0, count: n) }
+    }
+
+    /// The integer whose bytes lie at `offset`, in the file's order; nil where there are not as many.
+    package func load<T: FixedWidthInteger>(_ offset: Int, as _: T.Type) -> T? {
+        let n = MemoryLayout<T>.size
+        switch bytes {
+        case .memory(let data):
+            guard offset >= 0, n <= data.count, offset <= data.count - n else { return nil }
+            return data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: T.self) }
+        case .file: return reader.flatMap { near(offset, n, $0) }?.loadUnaligned(as: T.self)
+        }
+    }
+
+    private func near(_ offset: Int, _ n: Int, _ reader: FormatoFileBytes.Reader) -> UnsafeRawPointer? {
+        guard offset >= 0, n <= count, offset <= count - n else { return nil }
+        return try? reader.bytes(at: offset, count: n, within: offset ..< min(count - offset, Self.piece) + offset)
     }
 }

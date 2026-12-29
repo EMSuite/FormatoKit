@@ -88,9 +88,10 @@ public nonisolated struct DEMovieReader: Sendable {
     ///   - path: The movie.
     ///   - infoPath: Its settings file; nil looks for it beside the movie (`infoFile(ofMovie:)`).
     ///   - positionsPath: The positions of a scan that was no raster; nil looks for them beside the movie.
+    ///   - storage: How the movie is held: mapped on a Mac and read in pieces on an iPad unless the caller chooses.
     /// - Throws: `DEMovieError` for a movie that is no scan or does not match it, `MRCError` for the movie's header, `FormatoReadError`
     ///   for a file that cannot be opened.
-    public init(path: String, infoPath: String? = nil, positionsPath: String? = nil) throws {
+    public init(path: String, infoPath: String? = nil, positionsPath: String? = nil, storage: FormatoFileStorage = .standard) throws {
         let name = formatoDisplayFileName(path)
         guard let infoPath = infoPath ?? DEMovieReader.infoFile(ofMovie: path) else { throw DEMovieError.noInfoFile(name) }
         let info = try DEMovieReader.settings(path: infoPath)
@@ -99,7 +100,7 @@ public nonisolated struct DEMovieReader: Sendable {
         guard info["Scan - Enable"] == "Enable" else { throw DEMovieError.notAScan(name) }
 
         // The movie: an MRC header, then the patterns to the end of the file.
-        let file = try FormatoMappedFile(path: path)
+        let file = try FormatoOpenFile(path: path, storage: storage)
         let (dataType, height, width, offset) = try DEMovieReader.header(file)
         // The number in the header is not asked: a recording that was stopped can leave another one there than the file holds.
         let patterns = FormatoFramedArray.wholeFrames(bytes: file.length - offset, header: 0, frame: height * width * dataType.byteSize)
@@ -175,24 +176,22 @@ public nonisolated struct DEMovieReader: Sendable {
     }
 
     /// The type and size of the movie's patterns and where the first starts (`MRCReader`'s header rules).
-    private static func header(_ file: FormatoMappedFile) throws -> (type: FormatoDataType, height: Int, width: Int, offset: Int) {
+    private static func header(_ file: FormatoOpenFile) throws -> (type: FormatoDataType, height: Int, width: Int, offset: Int) {
         guard file.length >= 1024 else { throw MRCError.notMRC("\(file.length) bytes, shorter than an MRC header") }
-        // `bytes` points into the mapped file without holding it.
-        return try withExtendedLifetime(file) {
-            func field(_ index: Int) -> Int { Int(file.bytes.littleEndian(UInt32.self, at: 4 * index)) }
-            let type: FormatoDataType
-            switch field(3) {
-            case 0: type = .uint8
-            case 1: type = .int16
-            case 2: type = .float32
-            case 6: type = .uint16
-            default: throw MRCError.mode(field(3))
-            }
-            let width = field(0), height = field(1), offset = 1024 + field(23)
-            guard width > 0, height > 0, width <= 1 << 16, height <= 1 << 16 else { throw MRCError.notMRC("patterns of \(width) by \(height) pixels") }
-            guard offset <= file.length else { throw MRCError.truncated }
-            return (type, height, width, offset)
+        let head = try file.block(0 ..< 1024)
+        func field(_ index: Int) -> Int { Int(head.littleEndian(UInt32.self, at: 4 * index)) }
+        let type: FormatoDataType
+        switch field(3) {
+        case 0: type = .uint8
+        case 1: type = .int16
+        case 2: type = .float32
+        case 6: type = .uint16
+        default: throw MRCError.mode(field(3))
         }
+        let width = field(0), height = field(1), offset = 1024 + field(23)
+        guard width > 0, height > 0, width <= 1 << 16, height <= 1 << 16 else { throw MRCError.notMRC("patterns of \(width) by \(height) pixels") }
+        guard offset <= file.length else { throw MRCError.truncated }
+        return (type, height, width, offset)
     }
 
     /// The text's `key = value` lines; a line with another number of equal signs is passed over, as RosettaSciIO does.

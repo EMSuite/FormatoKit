@@ -32,10 +32,12 @@ import FormatoHDF5
 public nonisolated enum HSPYReader {
     /// The experiments of the HyperSpy file at `url` that hold data, in the file's order: each one's title, signal type,
     /// shape, stored type and axes, or why `read` refuses it. No data is read.
+    /// - Parameter storage: How the files of a .zspy store are held: mapped on a Mac and read in pieces on an iPad unless the caller
+    ///   chooses. An HDF5 file is always read a part at a time.
     /// - Throws: `HSPYError` for a file that is not HyperSpy's, of a layout older than 1.2, or without an experiment;
     ///   `HDF5FileError` for the file itself, `FormatoReadError` for a .zspy file.
-    public static func experiments(url: URL) throws -> [HSPYExperiment] {
-        let reader = try store(url)
+    public static func experiments(url: URL, storage: FormatoFileStorage = .standard) throws -> [HSPYExperiment] {
+        let reader = try store(url, storage)
         var listed: [HSPYExperiment] = []
         for name in try experimentNames(reader, file: formatoDisplayFileName(url.path)) {
             let group = HSPYLayout.experimentsPath + "/" + name
@@ -57,11 +59,12 @@ public nonisolated enum HSPYReader {
         return listed
     }
 
-    /// The experiment `experiment` (a group name from `experiments(url:)`; nil for the first) as a lazy signal: the axes and
+    /// The experiment `experiment` (a group name from `experiments(url:storage:)`; nil for the first) as a lazy signal: the axes and
     /// the metadata tree now, the data a hyperslab at a time from the file, at its stored type (`FormatoLazyArray.read`).
+    /// - Parameter storage: As in `experiments(url:storage:)`.
     /// - Throws: `HSPYError` for what is refused, `HDF5FileError` for the file; `FormatoReadError` for a .zspy file.
-    public static func read(url: URL, experiment: String? = nil) throws -> FormatoLazySignal {
-        let reader = try store(url)
+    public static func read(url: URL, experiment: String? = nil, storage: FormatoFileStorage = .standard) throws -> FormatoLazySignal {
+        let reader = try store(url, storage)
         let file = formatoDisplayFileName(url.path)
         let names = try experimentNames(reader, file: file)
         let name: String
@@ -81,9 +84,9 @@ public nonisolated enum HSPYReader {
         return FormatoLazySignal(title: stated, signalType: type, axes: found.axes, metadata: metadata, array: array)
     }
 
-    /// `read(url:experiment:)` with the data read whole, at its stored type: the signal `HSPYWriter.write` takes back.
-    public static func readStored(url: URL, experiment: String? = nil) throws -> FormatoSignal {
-        try read(url: url, experiment: experiment).load()
+    /// `read(url:experiment:storage:)` with the data read whole, at its stored type: the signal `HSPYWriter.write` takes back.
+    public static func readStored(url: URL, experiment: String? = nil, storage: FormatoFileStorage = .standard) throws -> FormatoSignal {
+        try read(url: url, experiment: experiment, storage: storage).load()
     }
 
     /// Whether the HDF5 file at `path` is HyperSpy's: its root says `file_format` "HyperSpy", or it has `/Experiments`.
@@ -96,8 +99,8 @@ public nonisolated enum HSPYReader {
     // MARK: The file
 
     /// A .zspy file is a Zarr store, a folder or a zip archive; every other is HDF5.
-    private static func store(_ url: URL) throws -> any HSPYStore {
-        isZarrStore(path: url.path) ? try ZarrStore(url: url) : try HDF5Reader(url: url)
+    private static func store(_ url: URL, _ storage: FormatoFileStorage) throws -> any HSPYStore {
+        isZarrStore(path: url.path) ? try ZarrStore(url: url, storage: storage) : try HDF5Reader(url: url)
     }
 
     /// Whether `path` is a folder, or starts as a zip archive does: with an entry, or with the end record of an empty archive that was

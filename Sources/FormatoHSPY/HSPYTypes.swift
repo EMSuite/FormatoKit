@@ -106,9 +106,9 @@ public nonisolated struct HSPYWriteOptions: Sendable, Equatable {
     }
 }
 
-/// One experiment of a .hspy file (a signal under `/Experiments`), as `HSPYReader.experiments(url:)` lists it: no data read.
+/// One experiment of a .hspy file (a signal under `/Experiments`), as `HSPYReader.experiments(url:storage:)` lists it: no data read.
 public nonisolated struct HSPYExperiment: Sendable, Equatable {
-    /// The experiment's group name under `/Experiments`: what `HSPYReader.read(url:experiment:)` takes. HyperSpy names it after
+    /// The experiment's group name under `/Experiments`: what `HSPYReader.read(url:experiment:storage:)` takes. HyperSpy names it after
     /// the title (a `/` becomes `-`, an empty title `__unnamed__`).
     public let name: String
     /// `metadata.General.title` ("" when the file states none, or `__unnamed__`, as RosettaSciIO reads it).
