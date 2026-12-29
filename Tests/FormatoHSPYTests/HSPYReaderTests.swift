@@ -251,6 +251,26 @@ enum HSPYReaderPin {
         #expect(throws: HDF5FileError.self) { _ = try HSPYReader.read(url: HSPYGolden.fixtures.appendingPathComponent("hyperspy-layout.json")) }
     }
 
+    /// h5py's default layout keeps an object's attributes in its header, which every opening of the file reads whole: a file opened
+    /// for each attribute took minutes here (FormatoKit#231). The group is HyperSpy's, because the kit's own have the newer layout.
+    @Test(.timeLimit(.minutes(1))) func veryManyAttributesAreReadInTime() throws {
+        let dir = try hspyScratchDirectory(); defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("many.hspy"), count = 10_000
+        try FileManager.default.copyItem(at: HSPYReaderPin.folder.appendingPathComponent("image-u8.hspy"), to: url)
+        let before = try HSPYReader.read(url: url).metadata.entries
+        let group = "/Experiments/" + (try #require(HSPYReader.experiments(url: url).first?.name)) + "/metadata/General"
+        try HDF5AppendWriter.append(to: url, mode: .inPlace) { session in
+            for index in 0 ..< count { try session.setAttribute("number \(index)", on: group, .integer(Int64(index))) }
+            try session.setBoolAttribute("flag", on: group, true)
+            try session.setAttribute("list", on: group, .integers([1, 2]))
+            try session.setAttribute("none", on: group, .text("_None_"))
+        }
+        let metadata = try HSPYReader.read(url: url).metadata
+        #expect(metadata.entries.count == before.count + count + 1, "a list and a None are left out")
+        #expect(before.allSatisfy { metadata[$0.key] == $0 } && metadata["General.flag"]?.value == .flag(true))
+        #expect((0 ..< count).allSatisfy { metadata["General.number \($0)"]?.value == .number(Double($0)) })
+    }
+
     // MARK: The kit's own files
 
     @Test(arguments: HSPYGolden.names)

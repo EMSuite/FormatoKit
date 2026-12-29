@@ -22,7 +22,7 @@ struct MetadataTests {
         #expect(metadata != FormatoMetadata([entry("a", 5), entry("b", 3), entry("c", 4)]))
     }
 
-    /// Looking through all entries for each new one took hours here (FormatoKit#231).
+    /// Looking through all entries for each new one took minutes here (FormatoKit#231).
     @Test(.timeLimit(.minutes(1))) func manyEntriesAreAddedInTime() {
         let count = 400_000
         var metadata = FormatoMetadata()

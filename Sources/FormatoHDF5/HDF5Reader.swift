@@ -74,6 +74,15 @@ package nonisolated struct HDF5AttributeTypeFacts: Sendable, Equatable {
     package let signed: Bool
 }
 
+/// An attribute as `HDF5Reader.mapAttributes(of:where:_:)` gives it.
+package nonisolated struct HDF5StoredAttribute: Sendable {
+    package let name: String
+    /// As `attribute(_:of:)` reads it; nil for a value that throws there because of its type, its size or its text's encoding.
+    package let value: HDF5AttributeValue?
+    /// Stored as an enumeration, as h5py stores a bool.
+    package let isEnumeration: Bool
+}
+
 public nonisolated struct HDF5Reader: Sendable {
     /// The file this reader opens for every call.
     public let url: URL
@@ -128,6 +137,26 @@ public nonisolated struct HDF5Reader: Sendable {
         let parts = try HDF5Ops.components(path)
         return try withFile { h5, file in try HDF5Ops.withObject(h5, file, path, parts) { obj in
             try HDF5Ops.readAttribute(h5, obj, name, path, maximumStringBytes: Self.defaultMaximumStringBytes)
+        } }
+    }
+
+    /// The attributes on the object at `path` whose names `isWanted` takes, in the order of `attributeNames(of:)`. The file is opened
+    /// once, where `attribute(_:of:)` opens it for each: in HDF5's older layout every opening reads all attributes of the object again
+    /// (FormatoKit#231). `transform` runs under `HDF5Serial` and must not call a reader. A cancelled task ends it with
+    /// `CancellationError`.
+    package func mapAttributes<T>(of path: String, where isWanted: (String) -> Bool, _ transform: (HDF5StoredAttribute) throws -> T) throws -> [T] {
+        let parts = try HDF5Ops.components(path)
+        return try withFile { h5, file in try HDF5Ops.withObject(h5, file, path, parts) { obj in
+            try HDF5Ops.attributeNames(h5, obj, path).filter(isWanted).map { name in
+                try FormatoCancellation.check(FormatoCancellation.task)
+                let value: HDF5AttributeValue?
+                do {
+                    value = try HDF5Ops.readAttribute(h5, obj, name, path, maximumStringBytes: Self.defaultMaximumStringBytes)
+                } catch HDF5FileError.unsupportedType, HDF5FileError.limitExceeded, HDF5FileError.invalidUTF8 {
+                    value = nil
+                }
+                return try transform(HDF5StoredAttribute(name: name, value: value, isEnumeration: HDF5Ops.attributeClass(h5, obj, name) == 8))
+            }
         } }
     }
 
@@ -547,6 +576,17 @@ nonisolated enum HDF5Ops {
         guard status >= 0 else { throw HDF5RootAttributes.hdf5Failure("listing the attributes of \(path)", h5) }
         guard !box.overflow else { throw HDF5FileError.limitExceeded("more than \(maximumLinks) attributes on \(path)") }
         return sorted(box.values)
+    }
+
+    /// The HDF5 class of the attribute's type (`H5Tget_class`), -1 when it cannot be opened.
+    static func attributeClass(_ h5: SharedHDF5, _ object: hid_t, _ name: String) -> Int32 {
+        let attribute = name.withCString { h5.h5aopen(object, $0, 0) }
+        guard attribute >= 0 else { return -1 }
+        defer { _ = h5.h5aclose(attribute) }
+        let type = h5.h5agetType(attribute)
+        guard type >= 0 else { return -1 }
+        defer { _ = h5.h5tclose(type) }
+        return h5.h5tgetClass(type)
     }
 
     // MARK: Types and shapes

@@ -306,10 +306,10 @@ public nonisolated enum HSPYReader {
                                               provenance: FormatoProvenance(file: file, source: source, rule: "rsciio hspy _group2dict")))
         }
         let skipped = ["_sig_", "_bs_", "_tuple_empty_", "_datetime_"]
-        for name in try reader.attributeNames(of: group) where !skipped.contains(where: { name.hasPrefix($0) }) {
+        for (name, value) in try reader.plainValues(of: group, where: { name in !skipped.contains { name.hasPrefix($0) } }) {
             if name.hasPrefix("_list_empty_") {
                 add(String(name.dropFirst("_list_empty_".count)), .texts([]), group + "@" + name)
-            } else if let value = try plainValue(reader, name, of: group) {
+            } else if let value {
                 add(name, value, group + "@" + name)
             }
         }
@@ -335,24 +335,14 @@ public nonisolated enum HSPYReader {
     }
 
     /// An attribute's value as RosettaSciIO returns it, when a `FormatoValue` holds it: text ("_None_" is None, left out), a
-    /// number (a real, or an integer as a float64) or h5py's bool; arrays and other types are left out.
-    static func plainValue(_ reader: any HSPYStore, _ name: String, of path: String) throws -> FormatoValue? {
-        let stored: HDF5AttributeValue
-        do {
-            stored = try reader.attribute(name, of: path)
-        } catch let error as HDF5FileError {
-            // A value FormatoValue cannot hold (another type, a uint64 past Int64.max, text that is not UTF-8) is left out.
-            switch error {
-            case .unsupportedType, .limitExceeded, .invalidUTF8: return nil
-            default: throw error
-            }
-        }
+    /// number (a real, or an integer as a float64) or h5py's bool (`isFlag`). Arrays are left out, and so is what the store cannot
+    /// give (nil: another type, a uint64 past Int64.max, text that is not UTF-8).
+    static func plainValue(_ stored: HDF5AttributeValue?, isFlag: Bool) -> FormatoValue? {
         switch stored {
-        case .text(let text): return text == "_None_" ? nil : .text(text)
-        case .real(let real): return .number(real)
-        case .integer(let integer):
-            return try reader.isFlag(name, of: path) ? .flag(integer != 0) : .number(Double(integer))
-        case .texts, .integers, .reals: return nil
+        case .text(let text)?: text == "_None_" ? nil : .text(text)
+        case .real(let real)?: .number(real)
+        case .integer(let integer)?: isFlag ? .flag(integer != 0) : .number(Double(integer))
+        case .texts?, .integers?, .reals?, nil: nil
         }
     }
 
@@ -361,8 +351,8 @@ public nonisolated enum HSPYReader {
     static func listGroup(_ reader: any HSPYStore, _ path: String) throws -> [String]? {
         guard try reader.children(of: path).isEmpty else { return nil }
         var texts: [String] = []
-        for name in try reader.attributeNames(of: path) {
-            guard case .text(let item)? = try plainValue(reader, name, of: path) else { return nil }
+        for case let (_, value) in try reader.plainValues(of: path, where: { _ in true }) {
+            guard case .text(let item)? = value else { return nil }
             texts.append(item)
         }
         return texts
