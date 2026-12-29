@@ -74,19 +74,21 @@ public nonisolated struct BlockfileReader: Sendable {
         head.starts(with: Array("IMGBLO".utf8) + [0x02, 0x01]) || head.starts(with: Array("IMGBLO".utf8) + [0x03, 0x01])
     }
 
-    public init(path: String) throws {
+    /// - Parameter storage: How the file is held: mapped on a Mac and read in pieces on an iPad unless the caller chooses.
+    public init(path: String, storage: FormatoFileStorage = .standard) throws {
         let name = formatoDisplayFileName(path)
-        let file = try FormatoMappedFile(path: path)
-        // `bytes` points into the mapped file without holding it.
-        defer { withExtendedLifetime(file) {} }
-        let bytes = file.bytes
+        let file = try FormatoOpenFile(path: path, storage: storage)
+        let head = try file.block(0 ..< min(file.length, BlockfileReader.headerBytes + BlockfileReader.longestNote))
+        // `bytes` points into the block without holding it.
+        defer { withExtendedLifetime(head) {} }
+        let bytes = head.bytes
         guard BlockfileReader.isBlockfile(bytes.prefix(8)) else { throw BlockfileError.notABlockfile(name) }
         guard bytes.count >= BlockfileReader.headerBytes else { throw FormatoReadError.truncated(name) }
         func u2(_ at: Int) -> Int { Int(bytes.littleEndian(UInt16.self, at: at)) }
         func u4(_ at: Int) -> Int { Int(bytes.littleEndian(UInt32.self, at: at)) }
         func f8(_ at: Int) -> Double { Double(bitPattern: bytes.littleEndian(UInt64.self, at: at)) }
         let noteEnd = u4(8)
-        guard noteEnd >= BlockfileReader.headerBytes, noteEnd <= bytes.count else {
+        guard noteEnd >= BlockfileReader.headerBytes, noteEnd <= file.length else {
             throw BlockfileError.malformed("the virtual image starts at byte \(noteEnd)")
         }
         let noteBytes = bytes[BlockfileReader.headerBytes ..< min(noteEnd, BlockfileReader.headerBytes + BlockfileReader.longestNote)]
@@ -100,12 +102,12 @@ public nonisolated struct BlockfileReader: Sendable {
         guard header.patternSize > 0, header.columns > 0, header.rows > 0 else {
             throw BlockfileError.malformed("an empty scan or pattern")
         }
-        guard header.patternOffset >= BlockfileReader.headerBytes, header.patternOffset <= bytes.count else {
+        guard header.patternOffset >= BlockfileReader.headerBytes, header.patternOffset <= file.length else {
             throw BlockfileError.malformed("the patterns start at byte \(header.patternOffset)")
         }
         // Only the newer files state a depth; an older one with such a line is 8 bits, as both references read it.
         let type = bytes[6] == 0x03 ? try BlockfileReader.dataType(note: note) : .uint8
-        let frames = FormatoFramedArray.wholeFrames(bytes: bytes.count - header.patternOffset, header: BlockfileReader.frameHeader,
+        let frames = FormatoFramedArray.wholeFrames(bytes: file.length - header.patternOffset, header: BlockfileReader.frameHeader,
                                                     frame: header.patternSize * header.patternSize * type.byteSize)
         let shape = [header.rows, header.columns, header.patternSize, header.patternSize]
         let array = try FormatoFramedArray(parts: [.init(file: file, offset: header.patternOffset, frames: frames)],
