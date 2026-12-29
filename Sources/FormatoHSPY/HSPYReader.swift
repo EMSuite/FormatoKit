@@ -278,8 +278,8 @@ public nonisolated enum HSPYReader {
     }
 
     static func textAttribute(_ reader: any HSPYStore, _ name: String, of path: String) throws -> String? {
-        guard try reader.exists(path), try reader.attributeNames(of: path).contains(name) else { return nil }
-        guard let found = try text(reader.attribute(name, of: path)), found != "_None_" else { return nil }
+        guard try reader.exists(path), let attribute = try reader.plainValues(of: path, where: { $0 == name }).first,
+              case .text(let found)? = attribute.value else { return nil }
         return found
     }
 
