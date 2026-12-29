@@ -33,7 +33,7 @@ nonisolated protocol HSPYStore: Sendable {
     func plainValues(of path: String, where isWanted: (String) -> Bool) throws -> [(name: String, value: FormatoValue?)]
     func storedArray(_ path: String) throws -> HSPYStoredArray
     func lazyArray(_ path: String, dataType: FormatoDataType, shape: [Int]) throws -> any FormatoLazyArray
-    /// The items of a one-dimensional array of texts, nil for any other array and for one with a text over 4 MiB.
+    /// The items of a one-dimensional array of texts, nil for any other array, and in a .hspy for one with a text over 4 MiB.
     func texts(_ path: String) throws -> [String]?
 }
 
