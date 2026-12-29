@@ -12,9 +12,10 @@ Title, original filename, signal type and timestamp date/time carry provenance i
 states no unit for the exposure: milliseconds are assumed, and the value's note says so.
 Raw XML metadata is not exposed as a separate tree.
 
-Slabs copy only the requested pixels from a read-only mmap; the mapping outlives the reader if its signal is retained.
-Files must remain unchanged during use. Length is checked before mapping and again before each read, but concurrent
-external mutation of a mapped file is unsupported. Missing companions, malformed XML, nonpositive or overflowing
+Slabs copy only the requested pixels, on a Mac from a read-only mapping and on an iPad from the file (`storage:` chooses
+otherwise); the file stays held as long as its signal is retained. Files must remain unchanged during use, unless they were
+read into memory. Length is checked at open and again before each read, but concurrent external mutation of a mapped file
+is unsupported. Missing companions, malformed XML, nonpositive or overflowing
 shapes, invalid numeric calibrations and incorrect raw lengths throw `EMPADError`. Unlike RosettaSciIO's eager
 reader, trailing raw bytes are refused. Arbitrary Python literal expressions in XML are refused. Repeated XML scalar paths retain their last value.
 

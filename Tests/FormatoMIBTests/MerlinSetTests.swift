@@ -65,11 +65,11 @@ private func writeSet(in dir: URL, parts: Int = 3, framesPerPart: Int = 4, heade
     }
 }
 
-@Test func aSetReadsAsOneScanShapedByFramesPerTrigger() throws {
+@Test(arguments: FormatoFileStorage.allCases) func aSetReadsAsOneScanShapedByFramesPerTrigger(storage: FormatoFileStorage) throws {
     let dir = try directory(); defer { try? FileManager.default.removeItem(at: dir) }
     try writeSet(in: dir)
     let set = try #require(MerlinSet.containing(dir.appendingPathComponent("default2.mib").path))
-    let reader = try MIBReader(set: set)
+    let reader = try MIBReader(set: set, storage: storage)
     #expect(reader.pixelCode == "U08")
     let signal = try reader.signal.load()
     #expect(signal.data.shape == [3, 4, 256, 256])
@@ -80,7 +80,7 @@ private func writeSet(in dir: URL, parts: Int = 3, framesPerPart: Int = 4, heade
     var joined = Data(); for n in 1...12 { joined += frame(n) }
     try joined.write(to: single)
     try "HDR,\r\nScanX:\t4\r\nScanY:\t3\r\nEnd\t".write(to: dir.appendingPathComponent("joined.hdr"), atomically: true, encoding: .utf8)
-    let reference = try MIBReader(path: single.path, convention: .appScanXY).signal.load()
+    let reference = try MIBReader(path: single.path, convention: .appScanXY, storage: storage).signal.load()
     #expect(signal.data == reference.data)
 
     // Lazy slabs across part boundaries (each part is one scan row of 4 frames).
@@ -92,10 +92,10 @@ private func writeSet(in dir: URL, parts: Int = 3, framesPerPart: Int = 4, heade
     let merlinSingle = dir.appendingPathComponent("merlin.mib")
     try joined.write(to: merlinSingle)
     try merlinHeader(frames: 12, perTrigger: 4).write(to: dir.appendingPathComponent("merlin.hdr"), atomically: true, encoding: .utf8)
-    #expect(try MIBReader(path: merlinSingle.path, convention: .appScanXY).signal.load().data == reference.data)
+    #expect(try MIBReader(path: merlinSingle.path, convention: .appScanXY, storage: storage).signal.load().data == reference.data)
 
     // At the stored bit depth (FormatoKit#115 part 2): uint8, one byte a value, the same values as the Float32 reading.
-    let stored = try MIBReader(set: set, keepStoredType: true).signal
+    let stored = try MIBReader(set: set, keepStoredType: true, storage: storage).signal
     let storedAll = try stored.load().data
     #expect(storedAll.dataType == .uint8 && storedAll.shape == signal.data.shape)
     #expect(storedAll.bytes.count == storedAll.count)
@@ -105,7 +105,26 @@ private func writeSet(in dir: URL, parts: Int = 3, framesPerPart: Int = 4, heade
     }
 }
 
-@Test func aSetWithAGapAMisorderedPartOrNoRowLengthIsRefused() throws {
+@Test(arguments: FormatoFileStorage.allCases) func aPartCutWhileTheSetIsOpenIsRefusedAndTheOthersStillRead(storage: FormatoFileStorage) throws {
+    let dir = try directory(); defer { try? FileManager.default.removeItem(at: dir) }
+    try writeSet(in: dir)
+    let set = try #require(MerlinSet.containing(dir.appendingPathComponent("default1.mib").path))
+    let array = try MIBReader(set: set, storage: storage).signal.array
+    let before = try array.read(start: [0, 0, 0, 0], count: [3, 4, 256, 256])
+    let second = try FileHandle(forWritingTo: dir.appendingPathComponent("default2.mib"))
+    try second.truncate(atOffset: 1000)
+    try second.close()
+    for part in [0, 2] {
+        #expect(try array.read(start: [part, 0, 0, 0], count: [1, 4, 256, 256]) == before.slab(start: [part, 0, 0, 0], count: [1, 4, 256, 256]))
+    }
+    if storage == .readIntoMemory {
+        #expect(try array.read(start: [1, 0, 0, 0], count: [1, 4, 256, 256]) == before.slab(start: [1, 0, 0, 0], count: [1, 4, 256, 256]))
+    } else {
+        #expect(throws: (any Error).self) { try array.read(start: [1, 0, 0, 0], count: [1, 4, 256, 256]) }
+    }
+}
+
+@Test(arguments: FormatoFileStorage.allCases) func aSetWithAGapAMisorderedPartOrNoRowLengthIsRefused(storage: FormatoFileStorage) throws {
     // A missing middle part: the run of names stops at default1, whose 4 frames are not the header's 12.
     do {
         let dir = try directory(); defer { try? FileManager.default.removeItem(at: dir) }
@@ -113,7 +132,7 @@ private func writeSet(in dir: URL, parts: Int = 3, framesPerPart: Int = 4, heade
         try FileManager.default.removeItem(at: dir.appendingPathComponent("default2.mib"))
         let set = try #require(MerlinSet.containing(dir.appendingPathComponent("default1.mib").path))
         #expect(set.parts.count == 1)
-        #expect(throws: MIBError.self) { try MIBReader(set: set) }
+        #expect(throws: MIBError.self) { try MIBReader(set: set, storage: storage) }
         #expect(MerlinSet.containing(dir.appendingPathComponent("default3.mib").path) == nil)
     }
     // Two parts swapped on disk: the frame numbers do not run on.
@@ -125,7 +144,7 @@ private func writeSet(in dir: URL, parts: Int = 3, framesPerPart: Int = 4, heade
         try FileManager.default.moveItem(at: two, to: swap); try FileManager.default.moveItem(at: three, to: two)
         try FileManager.default.moveItem(at: swap, to: three)
         let set = try #require(MerlinSet.containing(two.path))
-        #expect(throws: MIBError.self) { try MIBReader(set: set) }
+        #expect(throws: MIBError.self) { try MIBReader(set: set, storage: storage) }
     }
     // One frame per trigger, or one trigger for the whole scan, names no row length; a total that is not whole rows; a header
     // with no counts at all.
@@ -134,7 +153,7 @@ private func writeSet(in dir: URL, parts: Int = 3, framesPerPart: Int = 4, heade
         let dir = try directory(); defer { try? FileManager.default.removeItem(at: dir) }
         try writeSet(in: dir, header: header)
         let set = try #require(MerlinSet.containing(dir.appendingPathComponent("default.hdr").path))
-        #expect(throws: MIBError.self) { try MIBReader(set: set) }
+        #expect(throws: MIBError.self) { try MIBReader(set: set, storage: storage) }
     }
     // A part of another frame layout (U16 frames in part 3).
     do {
@@ -149,6 +168,6 @@ private func writeSet(in dir: URL, parts: Int = 3, framesPerPart: Int = 4, heade
         }
         try odd.write(to: dir.appendingPathComponent("default3.mib"))
         let set = try #require(MerlinSet.containing(dir.appendingPathComponent("default1.mib").path))
-        #expect(throws: MIBError.self) { try MIBReader(set: set) }
+        #expect(throws: MIBError.self) { try MIBReader(set: set, storage: storage) }
     }
 }

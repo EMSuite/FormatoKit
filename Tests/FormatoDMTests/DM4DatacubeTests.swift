@@ -6,14 +6,14 @@ private let gatherFixtures = URL(fileURLWithPath: #filePath).deletingLastPathCom
 private struct GatherPins: Decodable { let cases: [GatherPin] }
 private struct GatherPin: Decodable { let name: String; let shape: [Int]; let dtype: String; let axes: [GatherAxis]; let app_shape: [Int]; let permutation: [Int] }
 private struct GatherAxis: Decodable { let name: String?; let size: Int; let scale: Double; let offset: Double; let units: String; let navigate: Bool }
-@Test func dm4GatherOracleAndAppBytesAxes() throws {
+@Test(arguments: FormatoFileStorage.allCases) func dm4GatherOracleAndAppBytesAxes(storage: FormatoFileStorage) throws {
     let pins = try JSONDecoder().decode(GatherPins.self, from: Data(contentsOf: gatherFixtures.appendingPathComponent("pins.json")))
     for pin in pins.cases {
         let path = gatherFixtures.appendingPathComponent(pin.name + ".dm4").path
         let tree = try DM4Experiment.tagTree(path: path)
         #expect(tree.numbers.values.contains(200000))
         for convention in [DM4GatherConvention.rosettaSciIO, .appCalibratedAxes] {
-            let cube = try DM4Datacube(path: path, convention: convention)
+            let cube = try DM4Datacube(path: path, convention: convention, storage: storage)
             let lazy = cube.signal
             let eager = try lazy.load()
             let app = convention == .appCalibratedAxes
@@ -43,31 +43,31 @@ private struct GatherAxis: Decodable { let name: String?; let size: Int; let sca
         }
     }
 }
-@Test func dm4GatherMappingLifetimeAndMalformedFiles() throws {
+@Test(arguments: [FormatoFileStorage.mapped, .readInPieces]) func dm4GatherMappingLifetimeAndMalformedFiles(storage: FormatoFileStorage) throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
     let path = dir.appendingPathComponent("test.dm4")
-    #expect(throws: DM4Error.self) { try DM4Datacube(path: path.path) }
+    #expect(throws: DM4Error.self) { try DM4Datacube(path: path.path, storage: storage) }
     let original = try Data(contentsOf: gatherFixtures.appendingPathComponent("scan-2.dm4"))
     for count in [0,15,original.count-1] {
         try original.prefix(count).write(to: path)
-        #expect(throws: DM4Error.self) { try DM4Datacube(path: path.path) }
+        #expect(throws: DM4Error.self) { try DM4Datacube(path: path.path, storage: storage) }
     }
     try original.write(to: path)
-    #expect(throws: DM4Error.self) { try DM4Datacube(path: path.path, objectIndex: 999) }
-    let lazy = try DM4Datacube(path: path.path, convention: .appCalibratedAxes).signal
+    #expect(throws: DM4Error.self) { try DM4Datacube(path: path.path, objectIndex: 999, storage: storage) }
+    let lazy = try DM4Datacube(path: path.path, convention: .appCalibratedAxes, storage: storage).signal
     #expect(try lazy.array.read(start: [0,0,0,0], count: [1,1,1,1]).bytes.count == 4)
     let handle = try FileHandle(forWritingTo: path); try handle.truncate(atOffset: 1); try handle.close()
     #expect(throws: DM4Error.self) { try lazy.load() }
 }
 
 /// DM3 (32-bit tag lengths): tools/dm4-gather/make_dm3.py re-emits three fixtures; rsciio reads each byte-equal to its DM4.
-@Test func dm3DatacubeEqualsTheDM4Pins() throws {
+@Test(arguments: FormatoFileStorage.allCases) func dm3DatacubeEqualsTheDM4Pins(storage: FormatoFileStorage) throws {
     for name in ["scan-2", "detector-1", "scan-7"] {
         for convention in [DM4GatherConvention.rosettaSciIO, .appCalibratedAxes] {
-            let three = try DM4Datacube(path: gatherFixtures.appendingPathComponent(name + ".dm3").path, convention: convention)
-            let four = try DM4Datacube(path: gatherFixtures.appendingPathComponent(name + ".dm4").path, convention: convention)
+            let three = try DM4Datacube(path: gatherFixtures.appendingPathComponent(name + ".dm3").path, convention: convention, storage: storage)
+            let four = try DM4Datacube(path: gatherFixtures.appendingPathComponent(name + ".dm4").path, convention: convention, storage: storage)
             #expect(try three.signal.load().data == four.signal.load().data)
             #expect(three.layout == four.layout)
             #expect(three.signal.axes == four.signal.axes)
@@ -126,12 +126,12 @@ private struct GatherAxis: Decodable { let name: String?; let size: Int; let sca
     #expect(try DM4Datacube(path: path.path).signal.load().data == reference)
 }
 /// Slabs wider than the old test's 3: whole rows, several rows and mid-row starts, in both conventions, against the full read.
-@Test func dm4WideSlabsEqualTheFullRead() throws {
+@Test(arguments: FormatoFileStorage.allCases) func dm4WideSlabsEqualTheFullRead(storage: FormatoFileStorage) throws {
     let pins = try JSONDecoder().decode(GatherPins.self, from: Data(contentsOf: gatherFixtures.appendingPathComponent("pins.json")))
     for pin in pins.cases {
         let path = gatherFixtures.appendingPathComponent(pin.name + ".dm4").path
         for convention in [DM4GatherConvention.rosettaSciIO, .appCalibratedAxes] {
-            let cube = try DM4Datacube(path: path, convention: convention)
+            let cube = try DM4Datacube(path: path, convention: convention, storage: storage)
             let full = try cube.signal.load().data, shape = full.shape
             for start in [[0,0,0,0], [1,0,0,1], [0,1,1,0]] {
                 let count = zip(start, shape).map { $1 - $0 }

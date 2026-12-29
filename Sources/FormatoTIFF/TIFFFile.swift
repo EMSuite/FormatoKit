@@ -84,30 +84,31 @@ public nonisolated struct TIFFFile: Sendable {
     public let bigEndian: Bool
     public let bigTIFF: Bool
     public let directories: [TIFFDirectory]
-    let data: Data
+    let bytes: FormatoBytes
 
     private static let typeSizes: [Int: Int] = [1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8,
                                                  13: 4, 16: 8, 17: 8, 18: 8]
 
-    public init(path: String) throws {
-        let name = formatoDisplayFileName(path)
-        let data: Data
-        do { data = try Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) } catch {
-            throw FormatoReadError.cannotOpen(name, error.localizedDescription)
-        }
-        try self.init(data: data, path: path)
+    /// Reads the directories of the file at `path`.
+    /// - Parameter storage: How the file is held: mapped on a Mac and read in pieces on an iPad unless the caller chooses.
+    public init(path: String, storage: FormatoFileStorage = .standard) throws {
+        try self.init(bytes: try FormatoBytes(path: path, storage: storage), path: path)
     }
 
     public init(data: Data, path: String = "(memory)") throws {
+        try self.init(bytes: .memory(data), path: path)
+    }
+
+    init(bytes: FormatoBytes, path: String) throws {
         let name = formatoDisplayFileName(path)
         self.path = path
-        self.data = data
-        guard data.count >= 8 else { throw TIFFError.notTIFF(name) }
-        let b0 = data[data.startIndex], b1 = data[data.startIndex + 1]
+        self.bytes = bytes
+        guard bytes.count >= 8 else { throw TIFFError.notTIFF(name) }
+        let start = [UInt8](try bytes.tiff(0, 2, name)), b0 = start[0], b1 = start[1]
         guard (b0 == 0x49 && b1 == 0x49) || (b0 == 0x4D && b1 == 0x4D) else { throw TIFFError.notTIFF(name) }
         let big = b0 == 0x4D
         bigEndian = big
-        let reader = ByteReader(data: data, bigEndian: big)
+        let reader = TIFFFileReader(bytes, bigEndian: big)
         let magic = try reader.u16(2, name)
         var first: Int
         switch magic {
@@ -115,7 +116,7 @@ public nonisolated struct TIFFFile: Sendable {
             bigTIFF = false
             first = Int(try reader.u32(4, name))
         case 43:
-            guard data.count >= 16, try reader.u16(4, name) == 8, try reader.u16(6, name) == 0 else { throw TIFFError.notTIFF(name) }
+            guard bytes.count >= 16, try reader.u16(4, name) == 8, try reader.u16(6, name) == 0 else { throw TIFFError.notTIFF(name) }
             bigTIFF = true
             first = try reader.int64(8, name)
         default:
@@ -125,7 +126,7 @@ public nonisolated struct TIFFFile: Sendable {
         var seen = Set<Int>()
         // Every tag value is copied and decoded: together they may hold what the file holds (and a little more, for values
         // a few pages share), never a multiple of it from tags that point at the same bytes.
-        var budget = data.count + TIFFFile.tagValueSlack
+        var budget = bytes.count + TIFFFile.tagValueSlack
         while first != 0 {
             guard seen.insert(first).inserted else { throw TIFFError.loop(name) }
             let (dir, next) = try TIFFFile.readDirectory(at: first, reader: reader, bigTIFF: bigTIFF, name: name, budget: &budget)
@@ -138,7 +139,7 @@ public nonisolated struct TIFFFile: Sendable {
     /// What the tag values of a file may hold beyond the file's own size.
     static let tagValueSlack = 1 << 20
 
-    private static func readDirectory(at offset: Int, reader: ByteReader, bigTIFF: Bool, name: String, budget: inout Int) throws
+    private static func readDirectory(at offset: Int, reader: TIFFFileReader, bigTIFF: Bool, name: String, budget: inout Int) throws
         -> (TIFFDirectory, Int) {
         let count = bigTIFF ? try reader.int64(offset, name) : Int(try reader.u16(offset, name))
         let entrySize = bigTIFF ? 20 : 12
@@ -216,17 +217,59 @@ public nonisolated struct TIFFFile: Sendable {
     }
 }
 
-/// Bounds-checked reads in one byte order.
+nonisolated extension FormatoBytes {
+    /// `n` bytes at `offset`; throws `TIFFError.truncated(name)` where the file does not hold them.
+    func tiff(_ offset: Int, _ n: Int, _ name: String) throws -> Data {
+        guard let part = sub(offset, n) else { throw TIFFError.truncated(name) }
+        return part
+    }
+}
+
+/// Bounds-checked reads of a file's directories in one byte order.
+nonisolated struct TIFFFileReader {
+    let bytes: FormatoBytes
+    let bigEndian: Bool
+    /// Read in pieces, a directory and what lies near it come in one go.
+    private let reader: FormatoFileBytes.Reader?
+    private static let piece = 4096
+
+    init(_ bytes: FormatoBytes, bigEndian: Bool) {
+        self.bytes = bytes
+        self.bigEndian = bigEndian
+        if case .file(let file) = bytes { reader = file.reader() } else { reader = nil }
+    }
+    func slice(_ offset: Int, _ n: Int, _ name: String) throws -> Data {
+        guard let reader, n <= Self.piece else { return Data(try bytes.tiff(offset, n, name)) }
+        guard offset >= 0, n >= 0, offset <= bytes.count - n else { throw TIFFError.truncated(name) }
+        guard n > 0 else { return Data() }
+        do {
+            return Data(bytes: try reader.bytes(at: offset, count: n, within: offset ..< min(offset + Self.piece, bytes.count)), count: n)
+        } catch { throw TIFFError.truncated(name) }
+    }
+    private func value<T: FixedWidthInteger>(_ o: Int, _ name: String, _: T.Type) throws -> T {
+        let n = MemoryLayout<T>.size
+        guard o >= 0, n <= bytes.count, o <= bytes.count - n else { throw TIFFError.truncated(name) }
+        let v: T
+        switch bytes {
+        case .memory(let data): v = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o, as: T.self) }
+        case .file: v = try slice(o, n, name).withUnsafeBytes { $0.loadUnaligned(as: T.self) }
+        }
+        return bigEndian ? T(bigEndian: v) : T(littleEndian: v)
+    }
+    func u16(_ o: Int, _ name: String) throws -> UInt16 { try value(o, name, UInt16.self) }
+    func u32(_ o: Int, _ name: String) throws -> UInt32 { try value(o, name, UInt32.self) }
+    func u64(_ o: Int, _ name: String) throws -> UInt64 { try value(o, name, UInt64.self) }
+    /// A BigTIFF count or offset as Int; one at or beyond 2^63 cannot address this file and is refused.
+    func int64(_ o: Int, _ name: String) throws -> Int {
+        guard let v = Int(exactly: try u64(o, name)) else { throw TIFFError.truncated(name) }
+        return v
+    }
+}
+
+/// The values of a tag's bytes in one byte order.
 nonisolated struct ByteReader {
     let data: Data
     let bigEndian: Bool
-    func check(_ offset: Int, _ n: Int, _ name: String) throws {
-        guard offset >= 0, n >= 0, n <= data.count, offset <= data.count - n else { throw TIFFError.truncated(name) }
-    }
-    func slice(_ offset: Int, _ n: Int, _ name: String) throws -> Data {
-        try check(offset, n, name)
-        return Data(data[(data.startIndex + offset)..<(data.startIndex + offset + n)])
-    }
     func u8(_ o: Int) -> UInt8 { data[data.startIndex + o] }
     func u16u(_ o: Int) -> UInt16 {
         let v = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o, as: UInt16.self) }
@@ -240,12 +283,4 @@ nonisolated struct ByteReader {
         let v = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o, as: UInt64.self) }
         return bigEndian ? UInt64(bigEndian: v) : UInt64(littleEndian: v)
     }
-    func u16(_ o: Int, _ name: String) throws -> UInt16 { try check(o, 2, name); return u16u(o) }
-    /// A BigTIFF count or offset as Int; one at or beyond 2^63 cannot address this file and is refused.
-    func int64(_ o: Int, _ name: String) throws -> Int {
-        guard let v = Int(exactly: try u64(o, name)) else { throw TIFFError.truncated(name) }
-        return v
-    }
-    func u32(_ o: Int, _ name: String) throws -> UInt32 { try check(o, 4, name); return u32u(o) }
-    func u64(_ o: Int, _ name: String) throws -> UInt64 { try check(o, 8, name); return u64u(o) }
 }

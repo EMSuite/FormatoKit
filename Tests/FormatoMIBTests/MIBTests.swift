@@ -20,7 +20,7 @@ private func directory() throws -> URL {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true); return dir
 }
-@Test func mibOracleBytesShapeAxesMetadataAndAppOption() throws {
+@Test(arguments: FormatoFileStorage.allCases) func mibOracleBytesShapeAxesMetadataAndAppOption(storage: FormatoFileStorage) throws {
     let pins = try JSONDecoder().decode(Pins.self, from: Data(contentsOf: fixtures.appendingPathComponent("pins.json")))
     let dir = try directory(); defer { try? FileManager.default.removeItem(at: dir) }
     for pin in pins.cases {
@@ -29,7 +29,7 @@ private func directory() throws -> URL {
         let hdr = fixtures.appendingPathComponent(pin.name + ".hdr")
         if FileManager.default.fileExists(atPath: hdr.path) { try FileManager.default.copyItem(at: hdr, to: path.deletingPathExtension().appendingPathExtension("hdr")) }
         let lazy = try MIBReader(path: path.path, navigationShape: pin.navigation, firstFrame: pin.first, lastFrame: pin.last,
-                                 convention: pin.app ? .appScanXY : .rosettaSciIO).signal
+                                 convention: pin.app ? .appScanXY : .rosettaSciIO, storage: storage).signal
         let eager = try lazy.load()
         #expect(eager.data.shape == pin.shape); #expect(eager.data.dataType.rawValue == pin.dtype)
         #expect(eager.data.bytes == (try inflate(pin.name + ".data.gz")))
@@ -57,23 +57,23 @@ private func directory() throws -> URL {
     for pin in pins.raw {
         let path = dir.appendingPathComponent(pin.name + ".mib"); try inflate(pin.name + ".mib.gz").write(to: path)
         for convention in [MIBConvention.rosettaSciIO, .appScanXY] {
-            #expect(throws: MIBError.unsupported("RAW MIB data not supported.")) { try MIBReader(path: path.path, convention: convention) }
+            #expect(throws: MIBError.unsupported("RAW MIB data not supported.")) { try MIBReader(path: path.path, convention: convention, storage: storage) }
         }
     }
 }
-@Test func mibMalformedAndLifetime() throws {
+@Test(arguments: [FormatoFileStorage.mapped, .readInPieces]) func mibMalformedAndLifetime(storage: FormatoFileStorage) throws {
     let dir = try directory(); defer { try? FileManager.default.removeItem(at: dir) }
     let path = dir.appendingPathComponent("input.mib")
-    #expect(throws: MIBError.self) { try MIBReader(path: path.path) }
+    #expect(throws: MIBError.self) { try MIBReader(path: path.path, storage: storage) }
     let original = try inflate("processed12-explicit.mib.gz")
     for data in [Data(), Data("MQ1,0,00384".utf8), original.prefix(383), original.dropLast()] {
-        try data.write(to: path); #expect(throws: MIBError.self) { try MIBReader(path: path.path) }
+        try data.write(to: path); #expect(throws: MIBError.self) { try MIBReader(path: path.path, storage: storage) }
     }
     try original.write(to: path)
-    #expect(throws: MIBError.self) { try MIBReader(path: path.path, navigationShape: [Int.max, 2]) }
-    #expect(throws: MIBError.self) { try MIBReader(path: path.path, navigationShape: [0, 2]) }
-    #expect(throws: MIBError.self) { try MIBReader(path: path.path, convention: .appScanXY) }
-    let lazy = try MIBReader(path: path.path, navigationShape: [3,2]).signal
+    #expect(throws: MIBError.self) { try MIBReader(path: path.path, navigationShape: [Int.max, 2], storage: storage) }
+    #expect(throws: MIBError.self) { try MIBReader(path: path.path, navigationShape: [0, 2], storage: storage) }
+    #expect(throws: MIBError.self) { try MIBReader(path: path.path, convention: .appScanXY, storage: storage) }
+    let lazy = try MIBReader(path: path.path, navigationShape: [3,2], storage: storage).signal
     #expect(try lazy.array.read(start: [1,2,2,3], count: [1,1,1,1]).bytes.count == 2)
     let file = try FileHandle(forWritingTo: path); try file.truncate(atOffset: 1); try file.close()
     #expect(throws: MIBError.self) { try lazy.load() }
@@ -171,7 +171,7 @@ private func directory() throws -> URL {
 /// RosettaSciIO bytes (`pins.json`, `*.data.gz`); here every one-index slice along every axis, each of which crosses frame, row and
 /// flip boundaries differently, equals the matching slab of those bytes. The 0.8.x element-by-element reader gave the same bytes
 /// (the rewrite changed speed only), so no assertion here can fail against it; they pin the new copy paths.
-@Test func mibEveryAxisSliceEqualsTheRosettaSciIOBytes() throws {
+@Test(arguments: FormatoFileStorage.allCases) func mibEveryAxisSliceEqualsTheRosettaSciIOBytes(storage: FormatoFileStorage) throws {
     let pins = try JSONDecoder().decode(Pins.self, from: Data(contentsOf: fixtures.appendingPathComponent("pins.json")))
     let dir = try directory(); defer { try? FileManager.default.removeItem(at: dir) }
     var slices = 0
@@ -181,7 +181,7 @@ private func directory() throws -> URL {
         let hdr = fixtures.appendingPathComponent(pin.name + ".hdr")
         if FileManager.default.fileExists(atPath: hdr.path) { try FileManager.default.copyItem(at: hdr, to: path.deletingPathExtension().appendingPathExtension("hdr")) }
         let lazy = try MIBReader(path: path.path, navigationShape: pin.navigation, firstFrame: pin.first, lastFrame: pin.last,
-                                 convention: pin.app ? .appScanXY : .rosettaSciIO).signal
+                                 convention: pin.app ? .appScanXY : .rosettaSciIO, storage: storage).signal
         let expected = try FormatoArray(dataType: lazy.array.dataType, shape: pin.shape, bytes: inflate(pin.name + ".data.gz"))
         for axis in 0..<pin.shape.count {
             for k in 0..<pin.shape[axis] {
@@ -197,7 +197,7 @@ private func directory() throws -> URL {
 
 /// An odd header size (the app convention allows 384...65536) puts 16- and 32-bit pixels at odd addresses: the unaligned path of the
 /// byte swap must give the bytes of the same file with the 384-byte header, for every stored pixel width.
-@Test func mibOddHeaderSizeGivesTheSameBytesForEveryPixelWidth() throws {
+@Test(arguments: FormatoFileStorage.allCases) func mibOddHeaderSizeGivesTheSameBytesForEveryPixelWidth(storage: FormatoFileStorage) throws {
     let pins = try JSONDecoder().decode(Pins.self, from: Data(contentsOf: fixtures.appendingPathComponent("pins.json")))
     let dir = try directory(); defer { try? FileManager.default.removeItem(at: dir) }
     var widths = Set<String>()
@@ -221,8 +221,8 @@ private func directory() throws -> URL {
         if FileManager.default.fileExists(atPath: hdr.path) {
             for target in [oddPath, plainPath] { try FileManager.default.copyItem(at: hdr, to: target.deletingPathExtension().appendingPathExtension("hdr")) }
         }
-        let a = try MIBReader(path: oddPath.path, convention: .appScanXY).signal.load()
-        let b = try MIBReader(path: plainPath.path, convention: .appScanXY).signal.load()
+        let a = try MIBReader(path: oddPath.path, convention: .appScanXY, storage: storage).signal.load()
+        let b = try MIBReader(path: plainPath.path, convention: .appScanXY, storage: storage).signal.load()
         #expect(a.data == b.data, "\(pin.name)")
         #expect(a.data.bytes == (try inflate(pin.name + ".data.gz")), "\(pin.name) against the pinned bytes")
         widths.insert(fields[6])
