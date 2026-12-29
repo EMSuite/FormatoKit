@@ -284,9 +284,22 @@
     53
    ],
    "tiled": true
+  },
+  "zeiss-table-u8": {
+   "appFloat32Sha256": "c5c6a2eb1e8bf379fd4cb9a773348052dd039a6c40e7181199463cb1f0611fe3",
+   "blocks": 1,
+   "compression": 1,
+   "dtype": "uint8",
+   "predictor": 1,
+   "sha256": "8b8ffae5d50ef5ecdcfa654b588fb73fc8c3218802e2bac7e930f38ca3a09160",
+   "shape": [
+    37,
+    53
+   ],
+   "tiled": false
   }
  },
- "imagecodecs": "2026.11.11",
+ "imagecodecs": "2026.10.10",
  "rosettasciio": "0.16.0",
  "scales": {
   "ij-inch": {
