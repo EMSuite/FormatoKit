@@ -103,7 +103,7 @@ private let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent().
         try inFolder { folder in
             let url = folder.appendingPathComponent("scan.dm4")
             try whole.prefix(whole.count / 2).write(to: url)
-            #expect(refusals(of: url).contains("The DM file is not complete or is damaged: its header and its data do not fit together. Copy it again from where it was saved."))
+            #expect(refusals(of: url).contains("This DM file is damaged or ends before its data does."))
         }
     }
 
