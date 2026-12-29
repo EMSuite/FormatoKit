@@ -144,7 +144,7 @@ a shorter spectrum and an empty one (`MSAReader.parse` still gives the empty one
   Predictors 2 and 3; the Adler-32 checked) and PackBits (§9), in strips or tiles and either byte order: bytes equal to tifffile's on the
   files of `tools/tiff-layouts`. A Deflate stream that ends early, fails its checksum, or runs on far past its rows is refused. The kit is more lenient than
   tifffile, which refuses every stream longer than its rows: one that ends within 4096 bytes past them, within their own size again, or
-  within the rows of a full strip (a short last strip stored whole, up to 64 MiB) is read, the surplus dropped after its checksum was compared.
+  within the rows of a full strip (a short last strip stored whole; at most 64 MiB of surplus) is read, the surplus dropped after its checksum was compared.
 - **TIFF shaped series (equal since 0.11.0).** tifffile's `series_shaped` (the description `{"shape": [...]}` that `imwrite(array)` stores, with
   `axes`, `name`, `truncated` and any user keys, or the old `shape=(...)`), `check_shape`, `reshape_axes`, the contiguous (one IFD, the data
   after it) and appended-series cases, and `pyramidize_series(reduced=True)`: 48 tifffile-written files under `Tests/FormatoTIFFTests/Fixtures/shaped`
@@ -157,7 +157,7 @@ a shorter spectrum and an empty one (`MSAReader.parse` still gives the empty one
 - **TIFF vendor branches not ported:** Zeiss SEM (`sem`), TVIPS, Olympus SIS, JEOL SightX, Hamamatsu streak (11 of the
   public files); `force_read_resolution`; `multipage_as_list`. Each is refused by name by default.
 - **TIFF vendor axes (equal, opt-in).** `TIFFVendorBranches.readWithVendorAxes` reads the axes of `_axes_zeiss` (tifffile's
-  `read_cz_sem` unnamed value 3 x 1024 / page width, m), `_axes_tvips` (the v2 record's PixelSizeX/Y in nm, else the
+  `read_cz_sem` unnamed value 3 x 1024 / page width, m), `_axes_tvips` (the v2 record's PixelSizeX/Y in nm, on their own axes as since RosettaSciIO 0.16.0, else the
   resolution tags x 1e-2 in m) and `_axes_jeol_sightx` (TEM MAG and DIFF over the resolution tags, the XML through
   `XmlToDict`): bit-equal to the pinned axes on the 7 public files (3 Zeiss SEM incl. the multipage one, TVIPS, 3 JEOL
   SightX; `TIFFVendorAxesTests`), planted files for each branch on CI. Not ported: the vendor metadata mappings
@@ -288,19 +288,21 @@ For each format FormatoKit reads: what RosettaSciIO 049e7d70 maps into `metadata
 applies it) against what `AcquisitionMetadata` (`.rosettaSciIO` convention) or the reader's own signal metadata exposes. **R** = read and pinned to
 RosettaSciIO; **N** = RosettaSciIO maps it, the file can carry it, FormatoKit does not read it; **-** = RosettaSciIO maps nothing for this format
 (or the file does not carry it); **L** = read by the consumer's rule and labelled `unvalidated`; **P** = RosettaSciIO maps nothing,
-read and pinned to another published reader (pyEELSMODEL for the Velox EELS collection angle). EMPAD and MIB have no `AcquisitionMetadata`: their
-RosettaSciIO `metadata` is returned whole on the signal (pinned, `docs/parity.md` rows above). The 4D HDF5 (py4DSTEM EMD 1.0) reader has no
+read and pinned to another published reader (pyEELSMODEL for the Velox EELS collection angle). MIB has no `AcquisitionMetadata`; its
+RosettaSciIO `metadata` is returned whole on the signal, as EMPAD's is (pinned, `docs/parity.md` rows above). `EMPADReader.acquisition` adds the high
+tension, nominal camera length and exposure of an EMPAD header (4DSTEM-Studio#585), which RosettaSciIO does not map; the exposure's unit is not in the
+file, milliseconds are assumed and its note says so. The 4D HDF5 (py4DSTEM EMD 1.0) reader has no
 RosettaSciIO plugin to compare with: its calibrations are the file's (`R/Q_pixel_size`, `probe_semiangle`), not acquisition metadata.
 
 | Field | DM | MRC (FEI 128 B) | TIFF FEI SEM | TIFF Velox | EMD Velox | EMPAD | MIB |
 |---|---|---|---|---|---|---|---|
-| beam energy | R | - | R | R | R | - | - |
+| beam energy | R | - | R | R | R | L | - |
 | magnification | R | R | - | L | R | - | - |
-| camera length | R | - | - | R | R | - | - |
+| camera length | R | - | - | R | R | L | - |
 | convergence angle | R (EELS signal) | - | - | - | L (EELS SI) | - | - |
 | collection angle | R (EELS signal) | - | - | - | P (EELS SI) | - | - |
 | dwell time | R (image, CL, EELS scan) | - | R | L | L | - | R |
-| exposure time | R (image, EELS) | R | - | L | R | - | - |
+| exposure time | R (image, EELS) | R | - | L | R | L | - |
 | microscope | R | - | R | R (`InstrumentClass`) | R (`InstrumentClass`) | - | - |
 | detector | L | - | L | L | L | - | - |
 | date, time | R | - | R | L | R (time zone: the Mac's) | R | R |
@@ -338,7 +340,7 @@ it, as every other value the kit reads from that stream. The binned frame pixel
 are out of scope: the kit refuses those branches by name. The Velox `.emd` reader reads each stage coordinate alone since 0.3.1.
 
 **Still missing at 0.3.1.** (1) Array-valued DM tags (CCD read area, binning pair): the kit's tag maps are scalar (the pixel size pair is read since, above, from a DM image object and a GMS TIFF's tag 65027 stream:
-`dm(numbers:strings:)` still loses it, and an unequal pair on a CL signal has no `Detector.pixel_size`, where RosettaSciIO keeps the tuple). (2) DM signal-group tag names are matched in DM's own spelling, not slug-equivalent; a differently spelled tag is missed (checking needs a real vendor file). (3) RosettaSciIO's other TIFF vendor mappings (JEOL SightX, Zeiss SEM, TVIPS): refused by name. (4) Probe area: mapped by none of the compared plugins. (5) EMPAD and MIB have no `AcquisitionMetadata` (their RosettaSciIO `metadata` is returned on the signal, pinned). (6) 4D HDF5 / EMD 1.0: no RosettaSciIO plugin to compare with.
+`dm(numbers:strings:)` still loses it, and an unequal pair on a CL signal has no `Detector.pixel_size`, where RosettaSciIO keeps the tuple). (2) DM signal-group tag names are matched in DM's own spelling, not slug-equivalent; a differently spelled tag is missed (checking needs a real vendor file). (3) RosettaSciIO's other TIFF vendor mappings (JEOL SightX, Zeiss SEM, TVIPS): refused by name. (4) Probe area: mapped by none of the compared plugins. (5) MIB has no `AcquisitionMetadata` (its RosettaSciIO `metadata` is returned on the signal, pinned). (6) 4D HDF5 / EMD 1.0: no RosettaSciIO plugin to compare with.
 
 ## Image readers (round 4)
 

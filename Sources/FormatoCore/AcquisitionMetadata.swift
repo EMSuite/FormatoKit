@@ -2,8 +2,8 @@
 //  AcquisitionMetadata.swift
 //  What a file says about how its image was acquired: high tension, magnification, camera length, detector, dwell,
 //  exposure, date, instrument, mode. Each value is as the file stores it, converted to one stated unit, and nil when the
-//  file does not record it. One reader per format fills it (FormatoDM, FormatoMRC, FormatoTIFF, FormatoEMD); a metadata
-//  reading never moves a pixel or a calibration.
+//  file does not record it. One reader per format fills it (FormatoDM, FormatoMRC, FormatoTIFF, FormatoEMD, FormatoEMPAD); a
+//  metadata reading never moves a pixel or a calibration.
 //
 //  RULES (each reader states where a rule applies to its format):
 //  (a) an absent tag, an empty string or an unparseable value ("notafloat") is nil, never 0;
@@ -150,7 +150,7 @@ public nonisolated struct AcquisitionMetadata: Sendable, Equatable {
     /// Nothing recorded: every field nil.
     public var isEmpty: Bool { self == AcquisitionMetadata() }
 
-    /// The note a Velox or DM date carries (rule e).
+    /// The note a Velox, DM or EMPAD date carries (rule e).
     public static let localTimeNote = "local time, zone not stored"
     /// The note an MRC date carries (rule e): the pinned files disagree on the clock (local vs UTC).
     public static let writerClockNote = "clock of the writer, zone not stored"
@@ -191,6 +191,43 @@ public nonisolated struct AcquisitionMetadata: Sendable, Equatable {
         guard let second, second.isFinite else { return nil }
         let scale = max(abs(first), abs(second))
         return scale > 0 && abs(first - second) > 1e-6 * scale ? second : nil
+    }
+
+    // MARK: Dates (rule e)
+
+    /// "YYYY-MM-DDTHH:MM:SS[.fff]" (a space may stand for the T) → "YYYY-MM-DD HH:MM:SS"; nil for anything else,
+    /// a zone designator and an impossible date included.
+    package static func isoLocal(_ s: String?) -> String? {
+        guard let s, let split = s.firstIndex(where: { $0 == "T" || $0 == " " }) else { return nil }
+        let ymd = s[..<split].split(separator: "-", omittingEmptySubsequences: false)
+        let rest = s[s.index(after: split)...].split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+        let hms = (rest.first ?? "").split(separator: ":", omittingEmptySubsequences: false)
+        guard ymd.count == 3, hms.count == 3, rest.count == 1 || digits(rest[1], length: 1...9) != nil,
+              let year = digits(ymd[0], length: 4...4), let month = digits(ymd[1], length: 2...2),
+              let day = digits(ymd[2], length: 2...2), let hour = digits(hms[0], length: 2...2),
+              let minute = digits(hms[1], length: 2...2), let second = digits(hms[2], length: 2...2)
+        else { return nil }
+        return stamp(year: year, month: month, day: day, hour: hour, minute: minute, second: second)
+    }
+
+    /// `YYYY-MM-DD HH:MM:SS`, or nil for a date or a time that does not exist.
+    package static func stamp(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int) -> String? {
+        guard (1...9999).contains(year), (1...12).contains(month), (0...23).contains(hour),
+              (0...59).contains(minute), (0...59).contains(second) else { return nil }
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        let monthLength = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+        guard (1...monthLength).contains(day) else { return nil }
+        func pad(_ v: Int, _ width: Int) -> String {
+            let s = String(v)
+            return String(repeating: "0", count: max(0, width - s.count)) + s
+        }
+        return "\(pad(year, 4))-\(pad(month, 2))-\(pad(day, 2)) \(pad(hour, 2)):\(pad(minute, 2)):\(pad(second, 2))"
+    }
+
+    /// An unsigned decimal of exactly the given digit count, or nil ("+5", " 5", "٣" and "5Z" are not digits).
+    package static func digits(_ s: Substring, length: ClosedRange<Int>) -> Int? {
+        guard length.contains(s.utf8.count), s.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) else { return nil }
+        return Int(s)
     }
 }
 

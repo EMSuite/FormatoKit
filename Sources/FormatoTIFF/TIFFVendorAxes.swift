@@ -1,7 +1,7 @@
 //
 //  TIFFVendorAxes.swift
 //  Role: the axes RosettaSciIO 049e7d70's tiff reader gives three vendor branches (`_axes_zeiss`, `_axes_tvips`,
-//        `_axes_jeol_sightx`), over the parts of tifffile 2026.9.20 they read: `read_cz_sem` (the unnamed values of tag
+//        `_axes_jeol_sightx`; the two sizes of a TVIPS v2 record on their own axes, as since 0.16.0), over the parts of tifffile 2026.9.20 they read: `read_cz_sem` (the unnamed values of tag
 //        34118), `read_tvips_header` (the TVIPS v1 and v2 records of tag 37706) and the JEOL SightX XML description
 //        (through RosettaSciIO's `XmlToDict`). Used under `TIFFVendorBranches.readWithVendorAxes` only: the branches'
 //        metadata mappings are not ported, so the default still refuses these files by name. Where RosettaSciIO's code

@@ -239,7 +239,9 @@ do {
     let empad = tests.appendingPathComponent("FormatoEMPADTests/Fixtures")
     try inflate(empad.appendingPathComponent("scan_x3_y2.raw.gz"), to: dir.appendingPathComponent("scan_x3_y2.raw"))
     try FileManager.default.copyItem(at: empad.appendingPathComponent("modern.xml"), to: dir.appendingPathComponent("modern.xml"))
-    check(try EMPADReader(path: dir.appendingPathComponent("modern.xml").path).signal.array.shape == [2, 3, 128, 128], "EMPADReader")
+    let scan = try EMPADReader(path: dir.appendingPathComponent("modern.xml").path)
+    check(scan.signal.array.shape == [2, 3, 128, 128], "EMPADReader")
+    check(scan.acquisition.acquired?.value == "2026-01-02 03:04:05", "EMPADReader.acquisition")
     let mib = tests.appendingPathComponent("FormatoMIBTests/Fixtures")
     try inflate(mib.appendingPathComponent("processed12-trigger.mib.gz"), to: dir.appendingPathComponent("processed12-trigger.mib"))
     try FileManager.default.copyItem(at: mib.appendingPathComponent("processed12-trigger.hdr"),
