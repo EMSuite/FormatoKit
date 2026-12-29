@@ -499,15 +499,22 @@ py4DSTEM have them too, through h5py. The kit's libhdf5 is patched (`tools/xcfra
 
 - ends the process: a link whose name is empty or whose target is damaged (its name is freed twice), a header message that ends outside its
   block, a tree node, a table of links or attributes, or a list of shared messages with more entries than it has room for, an attribute that needs
-  a heap the file does not have, a heap whose stated table can't exist, and an object larger than any the file can hold, when it is deleted;
+  a heap the file does not have, a heap whose stated table can't exist, an object larger than any the file can hold, when it is deleted, a chunk
+  shorter than its own checksum, a reference or a selection of a virtual dataset that states more than is stored of it, and a table of shared
+  messages without a list;
 - ends the process, or writes over memory of its own, where the index of a dataset, a group or a heap does not fit what it belongs to: a tree of
-  another kind, records or IDs of another size, a chunk with other dimensions than its dataset, a count beyond what the index can hold, a list of
-  free space with sections or bins that are not there. That goes for reading, copying and deleting;
+  another kind (also when two objects name the same one), records or IDs of another size, a chunk with other dimensions than its dataset, a count
+  beyond what the index can hold, a list of free space with sections, bins or places that are not there. That goes for reading, changing,
+  copying and deleting;
 - ends the process when an object can't be closed, in a whole file too: its last write failed because the disk is full, or a filter refused the
   chunk (`tools/hdf5-fuzz/closes.c`: 6 of 12 cases with HDF5 as released, none now; the close still reports the failure);
-- never returns: a text heap with a damaged length;
+- never returns, or fills the memory: a text heap with a damaged length, trees that point in a circle, and a copy of a group whose heap states a
+  size beyond the file;
+- ends the process on a whole file: integers of 128 bits read as floating point numbers (they now come with the right value), a copy of a
+  compressed dataset that is open and partly in memory (the last cases of `closes.c`), and a dataset whose chunks are more than 64 bits can count;
 - returns other memory as data: a chunk that decodes to fewer bytes than the dataset shows of it, with any filter (one at the edge that lacks only
-  what lies outside is read, as h5py reads it), and an attribute whose type needs more bytes than it holds.
+  what lies outside is read, as h5py reads it, but not copied where the elements are text of any length or references), an attribute whose type
+  needs more bytes than it holds, and data packed by the n-bit or the scale-offset filter whose stated sizes don't fit the chunk.
 
 PARITY_NUMBERS
 What that does not show: faults nobody has met yet, and damage that leaves a valid file with other numbers in it. HDF5 has checksums only in its newer

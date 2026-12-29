@@ -1,6 +1,6 @@
 // A dataset, a group, an attribute or a named datatype whose last write fails when it is closed (EMSuite/FormatoKit#214). HDF5 2.1.1 as
 // released keeps the ID of what it has just let go of, and ends the process at the next flush, the next close or when it quits. Each case
-// runs in a process of its own, because the fault can wait for the process to end.
+// runs in a process of its own, because the fault can wait for the process to end. The last two crash the library as released with whole files.
 #include "hdf5.h"
 
 #include <signal.h>
@@ -80,6 +80,43 @@ static int refusedChunk(int strong) {
     return closed < 0 && anotherFile() && (strong || H5Fclose(file) >= 0);
 }
 
+// Copying a dataset that is open, with a filter that makes its chunks small and the chunks still in the cache. The file is whole.
+static int copyOfOpen(void) {
+    enum { COUNT = 4 * 65536 };
+    static int numbers[COUNT], read[COUNT];
+    const hsize_t extent = COUNT, chunk = 65536;
+    for (int i = 0; i < COUNT; i++) numbers[i] = i % 3;
+    hid_t access = H5Pcreate(H5P_FILE_ACCESS), creation = H5Pcreate(H5P_DATASET_CREATE), space = H5Screate_simple(1, &extent, NULL);
+    H5Pset_fapl_core(access, 1 << 16, 0);
+    H5Pset_chunk(creation, 1, &chunk);
+    H5Pset_scaleoffset(creation, H5Z_SO_INT, 0);
+    hid_t file = H5Fcreate("copy", H5F_ACC_TRUNC, H5P_DEFAULT, access);
+    hid_t dataset = H5Dcreate2(file, "dataset", H5T_NATIVE_INT, space, H5P_DEFAULT, creation, H5P_DEFAULT);
+    if (H5Dwrite(dataset, H5T_NATIVE_INT, H5S_ALL, H5S_ALL, H5P_DEFAULT, numbers) < 0 || H5Fflush(file, H5F_SCOPE_GLOBAL) < 0) return 0;
+    if (H5Ocopy(file, "dataset", file, "copy", H5P_DEFAULT, H5P_DEFAULT) < 0) return 0;
+    hid_t copy = H5Dopen2(file, "copy", H5P_DEFAULT);
+    return H5Dread(copy, H5T_NATIVE_INT, H5S_ALL, H5S_ALL, H5P_DEFAULT, read) >= 0 && memcmp(numbers, read, sizeof read) == 0
+        && H5Dclose(copy) >= 0 && H5Dclose(dataset) >= 0 && H5Fclose(file) >= 0;
+}
+
+// 3 times 6148914691236517206 chunks are 2 when counted in 64 bits, and the index has room for those 2, not for number 1,000,000,000.
+static int countThatWraps(void) {
+    int seven = 7;
+    const hsize_t extent[2] = {3, 6148914691236517206}, chunk[2] = {1, 1}, start[2] = {0, 1000000000}, one[2] = {1, 1};
+    hid_t access = H5Pcreate(H5P_FILE_ACCESS), creation = H5Pcreate(H5P_DATASET_CREATE);
+    H5Pset_fapl_core(access, 1 << 16, 0);
+    H5Pset_libver_bounds(access, H5F_LIBVER_LATEST, H5F_LIBVER_LATEST);
+    H5Pset_chunk(creation, 2, chunk);
+    hid_t file = H5Fcreate("wraps", H5F_ACC_TRUNC, H5P_DEFAULT, access);
+    hid_t space = H5Screate_simple(2, extent, NULL), memory = H5Screate(H5S_SCALAR);
+    hid_t dataset = H5Dcreate2(file, "dataset", H5T_NATIVE_INT, space, H5P_DEFAULT, creation, H5P_DEFAULT);
+    H5Sselect_hyperslab(space, H5S_SELECT_SET, start, NULL, one, NULL);
+    // The chunk goes into the cache first, so that the failure is told at the latest on closing.
+    herr_t wrote = H5Dwrite(dataset, H5T_NATIVE_INT, memory, space, H5P_DEFAULT, &seven);
+    herr_t closed = H5Dclose(dataset);
+    return (dataset < 0 || wrote < 0 || closed < 0) && anotherFile();
+}
+
 int main(void) {
     int bad = 0;
     for (int test = 0; test < 2 * KINDS + 2; test++) {
@@ -94,6 +131,20 @@ int main(void) {
         waitpid(child, &status, 0);
         printf("closes: %s, %s%s\n", kind < KINDS ? names[kind] : "dataset with a refused chunk", strong ? "closed by the file" : "closed last",
                status ? ": FAILED" : "");
+        bad |= status != 0;
+    }
+    int (*const others[])(void) = {copyOfOpen, countThatWraps};
+    const char *const what[] = {"copy of a compressed dataset that is open", "more chunks than 64 bits can count"};
+    for (int test = 0; test < 2; test++) {
+        fflush(stdout);
+        pid_t child = fork();
+        if (child == 0) {
+            H5Eset_auto2(H5E_DEFAULT, NULL, NULL);
+            return !others[test]();
+        }
+        int status = 1;
+        waitpid(child, &status, 0);
+        printf("closes: %s%s\n", what[test], status ? ": FAILED" : "");
         bad |= status != 0;
     }
     return bad;
