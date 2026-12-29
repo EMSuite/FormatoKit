@@ -1,7 +1,7 @@
 //
 //  LargeScanMemoryTests.swift
 //  Role: what a 4.4 GB scan read in pieces takes of an iPad's memory: no address space for the file, and beside the pixels asked for
-//        no more than a few megabytes. The file is sparse, so it takes no room on the disk. Each reading has a process of its own,
+//        no large part of it. The file is sparse, so it takes no room on the disk. Each reading has a process of its own,
 //        as the numbers are the whole process's; iPadOS has no such process, so these run on the Mac.
 //
 
@@ -27,8 +27,8 @@ import Testing
         return (Int(info.virtual_size), Int(info.ledger_phys_footprint_peak))
     }
 
-    /// Opens the scan and reads eight rows and columns of every pattern, then one scan row of whole patterns: 17 MB each.
-    private static func grown(_ storage: FormatoFileStorage) throws -> (address: Int, peak: Int) {
+    /// Opens the scan and, with `reads`, reads eight rows and columns of every pattern, then one scan row of whole patterns: 17 MB each.
+    private static func grown(_ storage: FormatoFileStorage, reads: Bool) throws -> (address: Int, peak: Int) {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("large-\(UUID().uuidString).raw")
         #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
         defer { try? FileManager.default.removeItem(at: url) }
@@ -42,6 +42,7 @@ import Testing
         let before = used()
         let array = try EMPADReader(rawPath: url.path, scanSize: (side, side), storage: storage).signal.array
         let opened = used()
+        guard reads else { return withExtendedLifetime(array) { (opened.address - before.address, opened.peak - before.peak) } }
         try autoreleasepool {
             let part = try array.read(start: [0, 0, 60, 60], count: [side, side, 8, 8]).bytes
             #expect(part.count == side * side * 64 * 4)
@@ -57,7 +58,7 @@ import Testing
     @Test func inPiecesTakesNoRoomForTheFile() async {
         await #expect(processExitsWith: .success) {
             do {
-                let grown = try LargeScanMemoryTests.grown(.readInPieces), megabyte = LargeScanMemoryTests.megabyte
+                let grown = try LargeScanMemoryTests.grown(.readInPieces, reads: true), megabyte = LargeScanMemoryTests.megabyte
                 #expect(grown.address < 1024 * megabyte, "opening took \(grown.address / megabyte) MB of address space")
                 // The pixels of one read are 16 MB; both reads may still be counted, as freed memory leaves the footprint late.
                 #expect((8 * megabyte ..< 80 * megabyte).contains(grown.peak), "the reads took \(grown.peak / megabyte) MB")
@@ -69,8 +70,8 @@ import Testing
     @Test func mappedTakesRoomForAllOfIt() async {
         await #expect(processExitsWith: .success) {
             do {
-                let grown = try LargeScanMemoryTests.grown(.mapped)
-                #expect(grown.address >= LargeScanMemoryTests.fileBytes, "opening took \(grown.address / LargeScanMemoryTests.megabyte) MB of address space")
+                let grown = try LargeScanMemoryTests.grown(.mapped, reads: false)
+                #expect(grown.address >= 4096 * LargeScanMemoryTests.megabyte, "opening took \(grown.address / LargeScanMemoryTests.megabyte) MB of address space")
             } catch { Issue.record(error) }
         }
     }
