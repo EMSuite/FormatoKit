@@ -57,7 +57,7 @@ import Testing
                                            storage: storage)
                 return try file.series.indices.map { index in
                     let signal = try file.signal(series: index)
-                    return "\(signal.axes) \(signal.metadata) \(try signal.load().data.bytes.base64EncodedString())"
+                    return "\(signal.axes) \(signal.metadata.entries) \(try signal.load().data.bytes.base64EncodedString())"
                 }.joined(separator: "\n")
             }
         }
