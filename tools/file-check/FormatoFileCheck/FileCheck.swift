@@ -8,6 +8,8 @@
 
 import Foundation
 import Formato
+import FormatoArina
+import FormatoBlockfile
 import FormatoCore
 import FormatoDM
 import FormatoEBSD
@@ -19,10 +21,12 @@ import FormatoHSPY
 import FormatoMIB
 import FormatoMRC
 import FormatoMSA
+import FormatoNPY
 import FormatoPeek
 import FormatoRipple
 import FormatoTIA
 import FormatoTIFF
+import FormatoTVIPS
 
 package nonisolated enum FileCheck {
     /// What one way of opening a file answered.
@@ -85,6 +89,10 @@ package nonisolated enum FileCheck {
             way("MRCAppImage") { try [digest(MRCAppImage.read(path: path, acceptStacks: true).pixels)] }
             way("MRCAppImage.readStored") { _ = try MRCAppImage.readStored(path: path, acceptStacks: true); return [] }
             way("AcquisitionMetadata.mrc") { ["\(try AcquisitionMetadata.mrc(path: path))"] }
+            way("DEMovieReader") {
+                let movie = try DEMovieReader(path: path)
+                return try scan(movie.signal, patterns: movie.storedPatterns)
+            }
         case "mib":
             way("MIBReader") { try [digest(MIBReader(path: path).signal.array)] }
             way("MIBReader app") { try [digest(MIBReader(path: path, convention: .appScanXY, keepStoredType: true).signal.array)] }
@@ -101,7 +109,9 @@ package nonisolated enum FileCheck {
         case "dat":
             way("NORDIFOpening") { try patterns(NORDIFOpening.open(url: url)) }
             way("NORDIFScan") { ["\(try NORDIFScan.read(patternFile: path).patterns.count)"] }
-        case "bmp": way("NORDIFBitmap") { try [digest(NORDIFBitmap.read(path: path).pixels)] }
+        case "bmp":
+            way("NORDIFBitmap") { try [digest(NORDIFBitmap.read(path: path).pixels)] }
+            way("BMPImage") { try [describe(BMPImage.readStored(path: path, colour: .brightestChannel).pixels)] }
         case "txt": way("NORDIFSettings") { ["\(try NORDIFSettings.read(path: path))"] }
         case "ang":
             way("ANGReader") {
@@ -113,8 +123,15 @@ package nonisolated enum FileCheck {
                 let file = try CTFReader.read(path: path)
                 return [hashText(text(file))] + file.notes.map { "note: " + $0 }
             }
+        case "blo":
+            way("BlockfileReader") {
+                let file = try BlockfileReader(path: path)
+                return try scan(file.signal, patterns: file.storedPatterns)
+            }
+        case "npy": way("NPYReader") { try [digest(NPYReader(path: path).signal.array)] }
         case "rpl": way("RippleReader") { try [digest(RippleReader.read(url: url).signal.array)] }
         case "ser": way("TIAReader, all") { try [digest(TIAReader.read(url: url, onlyValidData: false).array)] }
+        case "tvips": way("TVIPSReader") { try [digest(TVIPSReader(path: path).signal.array)] }
         case "bcf", "spx", "spd", "lsd", "spc", "pts", "eds", "img", "map", "asw":
             way("EDSReader") {
                 let file = try EDSReader.read(url: url)
@@ -179,6 +196,16 @@ package nonisolated enum FileCheck {
         way("EBSDH5Reader.read") { try patterns(EBSDH5Reader.read(url: url)) }
         way("EBSDH5Reader.readMap") { [hashText(text(try EBSDH5Reader.readMap(url: url).map))] }
         way("H5OINAEDSReader") { _ = try H5OINAEDSReader.read(url: url); return [] }
+        way("ArinaReader") {
+            let file = try ArinaReader(path: path)
+            return try scan(file.signal, patterns: file.storedPatterns)
+        }
+    }
+
+    /// A scan that keeps its shape when it holds fewer patterns: how many is what the reader says about it.
+    private static func scan(_ signal: FormatoLazySignal, patterns: Int) throws -> [String] {
+        let positions = signal.axes.filter(\.navigate).reduce(1) { $0 * $1.size }
+        return try [digest(signal.array)] + (patterns < positions ? ["note: \(patterns) of \(positions) patterns"] : [])
     }
 
     private static func patterns(_ dataset: EBSDDataset) throws -> [String] {

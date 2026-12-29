@@ -199,36 +199,43 @@ package nonisolated enum LZ4Filters {
     /// `HDF5Serial`, so one value is enough. HDF5 does not compare them itself: it returns whatever lies behind a shorter buffer.
     /// Outside `reading` it is nil and nothing is decoded.
     nonisolated(unsafe) private static var chunkBytes: Int?
+    /// The chunks decoded in the last `reading`; read it before the lock is let go.
+    nonisolated(unsafe) private(set) static var decodedChunks = 0
 
-    /// The chunks a slab touches: the first and the last along each axis.
-    struct Chunks: Equatable { let first: [Int], last: [Int] }
+    /// Chunks that were found right, by their place in the grid of chunks. Forgotten when there are many: a look is cheap beside a
+    /// large read, and one more of each chunk does no harm.
+    typealias Chunks = Set<[Int]>
+    private static let mostRemembered = 1 << 14
 
     /// `reading` without a memory, for a dataset that is opened for one read.
     static func reading(_ dataset: hid_t, _ path: String, start: [Int], count: [Int], _ h5: SharedHDF5, _ body: () -> herr_t) throws -> herr_t {
-        var checked: Chunks?
+        var checked: Chunks = []
         return try reading(dataset, path, start: start, count: count, checked: &checked, h5, body)
     }
 
     /// `body`, an `H5Dread` of the slab `start`/`count` of `dataset`. With one of the two filters, a chunk that does not decode to
     /// the size of the dataset's chunks, or is stored uncompressed at another size, is an error. Call under `HDF5Serial`.
-    /// `checked` belongs to the open dataset: chunks that were found right are not looked at again by the next read of the same ones,
-    /// because the look takes a chunk out of HDF5's cache and it would be decoded for every small read.
-    static func reading(_ dataset: hid_t, _ path: String, start: [Int], count: [Int], checked: inout Chunks?, _ h5: SharedHDF5,
+    /// `checked` belongs to the open dataset: chunks that were found right are not looked at again, because the look takes a chunk
+    /// out of HDF5's cache and it would be decoded for every small read (FormatoKit#219).
+    static func reading(_ dataset: hid_t, _ path: String, start: [Int], count: [Int], checked: inout Chunks, _ h5: SharedHDF5,
                         _ body: () -> herr_t) throws -> herr_t {
+        decodedChunks = 0
         guard let (chunk, bytes) = try chunkLayout(dataset, path, h5), chunk.count == start.count, !count.contains(0) else { return body() }
         guard let readChunk = h5.h5dreadChunk else { throw HDF5FileError.library("libhdf5 without H5Dread_chunk2") }
         let first = start.indices.map { start[$0] / chunk[$0] }
         let last = start.indices.map { (start[$0] + count[$0] - 1) / chunk[$0] }
-        let isChecked = checked == Chunks(first: first, last: last)
-        checked = nil
         var at = first
-        while !isChecked {
-            let offset = at.indices.map { hsize_t(at[$0] * chunk[$0]) }
-            var mask: UInt32 = 0, stored = 0
-            // A chunk HDF5 does not find was never written, or its index is damaged: `H5Dread` fills it or fails.
-            // (H5Dget_chunk_info_by_coord would tell them apart, but walks the whole index for every chunk.)
-            if readChunk(dataset, 0, offset, &mask, nil, &stored) >= 0, mask & 1 != 0, stored != bytes {
-                throw HDF5FileError.hdf5(operation: "reading \(path)", detail: "a chunk is stored in \(stored) bytes, not \(bytes)")
+        while true {
+            if !checked.contains(at) {
+                let offset = at.indices.map { hsize_t(at[$0] * chunk[$0]) }
+                var mask: UInt32 = 0, stored = 0
+                // A chunk HDF5 does not find was never written, or its index is damaged: `H5Dread` fills it or fails.
+                // (H5Dget_chunk_info_by_coord would tell them apart, but walks the whole index for every chunk.)
+                if readChunk(dataset, 0, offset, &mask, nil, &stored) >= 0, mask & 1 != 0, stored != bytes {
+                    throw HDF5FileError.hdf5(operation: "reading \(path)", detail: "a chunk is stored in \(stored) bytes, not \(bytes)")
+                }
+                if checked.count >= mostRemembered { checked.removeAll(keepingCapacity: true) }
+                checked.insert(at)
             }
             guard let axis = at.indices.last(where: { at[$0] < last[$0] }) else { break }
             at[axis] += 1
@@ -236,7 +243,6 @@ package nonisolated enum LZ4Filters {
         }
         chunkBytes = bytes
         defer { chunkBytes = nil }
-        checked = Chunks(first: first, last: last)
         return body()
     }
 
@@ -287,6 +293,7 @@ package nonisolated enum LZ4Filters {
         free(input)
         buffer.pointee = decoded
         bufferSize.pointee = count
+        decodedChunks += 1
         return count
     }
 

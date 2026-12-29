@@ -34,7 +34,7 @@ public nonisolated struct SEMSidecar: Sendable, Equatable {
     }
 
     /// Why a file is not read as an SEM's text file.
-    public enum Refusal: Error, Equatable, Sendable {
+    public enum Refusal: LocalizedError, Equatable, Sendable {
         case notASidecar
         case tooLarge(bytes: Int)
 
@@ -45,6 +45,8 @@ public nonisolated struct SEMSidecar: Sendable, Equatable {
             case .tooLarge(let bytes): "it is \(bytes) bytes, more than the text file of an SEM holds."
             }
         }
+
+        public var errorDescription: String? { "The text file beside the picture cannot be read: \(reason)" }
     }
 
     public let maker: Maker

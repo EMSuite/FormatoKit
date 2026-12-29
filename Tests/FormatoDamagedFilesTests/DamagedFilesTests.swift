@@ -78,6 +78,21 @@ private let files: [DamagedFile] = [
     // A NORDIF pattern file has no header: whatever its bytes are, they are pixels. One that is short says so.
     DamagedFile(path: "FormatoEBSDTests/Fixtures/sem/nordif/Pattern.dat", beside: ["Setting.txt"], overwrites: 20, allowed: [("NORDIF", nothing)]),
 
+    DamagedFile(path: "FormatoBlockfileTests/Fixtures/scan.blo"),
+    DamagedFile(path: "FormatoNPYTests/Fixtures/scan.npy"),
+    // A series is as many whole frames as its files hold: the header does not say how many there were.
+    DamagedFile(path: "FormatoTVIPSTests/Fixtures/scan_000.tvips", allowed: [("TVIPSReader", cut)]),
+    DamagedFile(path: "FormatoTVIPSTests/Fixtures/movie_000.tvips", beside: ["movie_001.tvips", "movie_002.tvips"], overwrites: 20,
+                allowed: [("TVIPSReader", cut)]),
+    DamagedFile(path: "FormatoMRCTests/Fixtures/de-movie/20241021_00001_movie.mrc", beside: ["20241021_00001_info.txt"], overwrites: 20,
+                allowed: [("AcquisitionMetadata.mrc", cut), ("AcquisitionMetadata.mrc", nothing)]),
+    DamagedFile(path: "FormatoMRCTests/Fixtures/de-movie/20241021_00003_movie.mrc",
+                beside: ["20241021_00003_info.txt", "20241021_00003_scan_coordinates.csv"], overwrites: 20,
+                allowed: [("AcquisitionMetadata.mrc", cut), ("AcquisitionMetadata.mrc", nothing)]),
+    DamagedFile(path: "FormatoHSPYTests/Fixtures/zspy/map.zspy", overwrites: 20),
+    DamagedFile(path: "FormatoHSPYTests/Fixtures/zspy/texts.zspy", overwrites: 100),
+    DamagedFile(path: "FormatoTIFFTests/Fixtures/bmp/grey-8-v5.bmp"),
+    DamagedFile(path: "FormatoArinaTests/Fixtures/wide_master.h5", beside: ["wide_data_000001.h5", "wide_data_000002.h5"], overwrites: 0),
     DamagedFile(path: "FormatoHDF5Tests/Fixtures/4d/uint16.h5", overwrites: 0),
     DamagedFile(path: "FormatoHDF5Tests/Fixtures/bragg/swift-basic.h5", overwrites: 0),
     DamagedFile(path: "FormatoHSPYTests/Fixtures/reader/eels-spectrum-f32.hspy", overwrites: 0),

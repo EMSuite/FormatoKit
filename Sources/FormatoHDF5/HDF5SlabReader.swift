@@ -25,12 +25,18 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
     private var dataset: hid_t
     private var space: hid_t
     private let native: hid_t
-    /// The chunks of the last read, which are not looked at again: a look takes them out of HDF5's cache.
-    private var checked: LZ4Filters.Chunks?
+    /// The chunks that were found right, which are not looked at again: a look takes them out of HDF5's cache.
+    private var checked: LZ4Filters.Chunks = []
+    package var checkedChunks: Int { HDF5Serial.run { checked.count } }
+    /// How often HDF5 decoded an LZ4 chunk for this reader's reads: the same one again when it no longer had it.
+    private var decoded = 0
+    package var decodedChunks: Int { HDF5Serial.run { decoded } }
 
     /// Opens `url` and the numeric dataset at `path`. Throws what `HDF5Reader` throws for a missing file, object or an
-    /// unsupported (string, compound, ...) type.
-    public init(url: URL, path: String) throws {
+    /// unsupported (string, compound, ...) type. While it is open, HDF5 keeps up to four of the compressed chunks it decoded last,
+    /// at most 128 MiB for each dataset, so that small reads near each other decode a chunk once. `keepsChunks` false leaves HDF5
+    /// its own 8 MiB, for a consumer that holds many datasets open or has little memory.
+    public init(url: URL, path: String, keepsChunks: Bool = true) throws {
         let parts = try HDF5Ops.components(path)
         let opened: (SharedHDF5, hid_t, hid_t, hid_t, hid_t, [Int], FormatoDataType) = try HDF5RootAttributes.withLibrary { h5 in
             let file = try HDF5RootAttributes.openForReading(url, h5)
@@ -44,6 +50,13 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
                 if found.type == .unsupported("float16") { found = HDF5DatasetInfo(shape: found.shape, type: .numeric(.float32)) }
                 guard case .numeric(let type) = found.type, let nativeType = HDF5Ops.native(h5, type) else {
                     throw HDF5FileError.unsupportedType(path: path, type: "\(found.type)")
+                }
+                if keepsChunks, let access = HDF5SlabReader.roomForChunks(dataset, h5) {
+                    // The room is settled when the first handle opens the dataset, and its chunks are known only from one.
+                    defer { _ = h5.h5pclose(access) }
+                    _ = h5.h5oclose(dataset)
+                    dataset = HDF5Ops.absolute(parts).withCString { h5.h5dopen2(file, $0, access) }
+                    guard dataset >= 0 else { throw HDF5RootAttributes.hdf5Failure("opening \(path)", h5) }
                 }
                 space = h5.h5dgetSpace(dataset)
                 guard space >= 0 else { throw HDF5RootAttributes.hdf5Failure("opening the space of \(path)", h5) }
@@ -61,6 +74,40 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
     }
 
     deinit { close() }
+
+    private static let ownRoom = 8 << 20, mostRoom = 128 << 20
+
+    /// The properties to open `dataset` with when its chunks are compressed and HDF5's own room for decoded ones, 8 MiB, does not hold
+    /// four of them; nil when it does, or when one chunk is larger than `mostRoom`.
+    private static func roomForChunks(_ dataset: hid_t, _ h5: SharedHDF5) -> hid_t? {
+        guard let setRoom = h5.h5psetChunkCache, let accessClass = h5.datasetAccessClass else { return nil }
+        let plist = h5.h5dgetCreatePlist(dataset)
+        guard plist >= 0 else { return nil }
+        defer { _ = h5.h5pclose(plist) }
+        var sides = [hsize_t](repeating: 0, count: 32)                                     // H5S_MAX_RANK
+        // H5D_CHUNKED is 2.
+        guard h5.h5pgetLayout(plist) == 2, h5.h5pgetNfilters(plist) > 0 else { return nil }
+        let rank = Int(h5.h5pgetChunk(plist, 32, &sides))
+        guard rank > 0, rank <= 32 else { return nil }
+        let type = h5.h5dgetType(dataset)
+        defer { _ = h5.h5tclose(type) }
+        var bytes = Int(h5.h5tgetSize(type))
+        for side in sides[..<rank] {
+            let (next, overflow) = bytes.multipliedReportingOverflow(by: Int(clamping: side))
+            guard !overflow, next > 0, next <= mostRoom else { return nil }
+            bytes = next
+        }
+        let room = min(4, mostRoom / bytes) * bytes
+        guard room > ownRoom else { return nil }
+        let access = h5.h5pcreate(accessClass)
+        guard access >= 0 else { return nil }
+        // -1 leaves the number of slots and the order in which chunks go as they are (H5D_CHUNK_CACHE_NSLOTS_DEFAULT, _W0_DEFAULT).
+        guard setRoom(access, -1, room, -1) >= 0 else {
+            _ = h5.h5pclose(access)
+            return nil
+        }
+        return access
+    }
 
     /// Closes the dataset and the file. Idempotent; a read after it throws `invalidArgument`.
     public func close() {
@@ -134,6 +181,7 @@ public nonisolated final class HDF5SlabReader: @unchecked Sendable {
             let status = try LZ4Filters.reading(dataset, path, start: start, count: count, checked: &checked, h5) {
                 h5.h5dread(dataset, native, memory, space, 0, buffer.baseAddress)
             }
+            decoded += LZ4Filters.decodedChunks
             guard status >= 0 else {
                 throw HDF5RootAttributes.hdf5Failure("reading \(path)", h5)
             }
