@@ -73,6 +73,7 @@ struct ArinaTests {
         #expect(try stopped.read(start: [0, 0, 0, 0], count: [2, 3, 8, 8]).bytes == line.signal.load().data.bytes + Data(count: 128))
         #expect(try ArinaReader(path: Self.master("wide"), scanShape: (2, 6)).signal.array.shape == [2, 6, 24, 40])
         #expect(try ArinaReader(path: Self.master("wide")).storedPatterns == 12)
+        #expect(try ArinaReader(path: Self.master("wide")).statedPatterns == 12)
         // Two triggers of six images: the scan's lines.
         let lines = try ArinaReader(path: Self.master("lines"))
         #expect(lines.signal.array.shape == [2, 6, 24, 40])
@@ -91,7 +92,7 @@ struct ArinaTests {
         let reader = try ArinaReader(path: Self.master("partial"))
         #expect(reader.signal.array.shape == [4, 6, 16, 16])
         #expect(reader.scanSource == .detector)
-        #expect(reader.storedPatterns == 9)
+        #expect(reader.storedPatterns == 9 && reader.statedPatterns == 9, "not the positions")
         let nine = try ArinaReader(path: Self.master("square")).signal.load().data.bytes
         let whole = try reader.signal.load().data
         #expect(whole.bytes == nine + Data(count: 15 * 512))
@@ -102,7 +103,7 @@ struct ArinaTests {
         // The same with the line in the triggers alone, of which a million were planned: nine patterns would also make a square.
         let halted = try ArinaReader(path: Self.master("halted"))
         #expect(halted.scanSource == .triggers)
-        #expect(halted.storedPatterns == 9)
+        #expect(halted.storedPatterns == 9 && halted.statedPatterns == 9, "not the twelve positions of its two lines")
         #expect(try halted.signal.load().data == whole.slab(start: [0, 0, 0, 0], count: [2, 6, 16, 16]))
         #expect(try ArinaReader(path: Self.master("halted"), scanShape: (3, 4)).signal.array.shape == [3, 4, 16, 16], "the triggers bind nobody")
         // A larger shape than the detector's is not this scan, stopped or not.
@@ -140,7 +141,7 @@ struct ArinaTests {
             #expect(reader.missingFiles == ["wide_data_000002.h5"])
             #expect(reader.scanSource == .detector)
             #expect(reader.signal.array.shape == [3, 4, 24, 40])
-            #expect(reader.storedPatterns == 7)
+            #expect(reader.storedPatterns == 7 && reader.statedPatterns == 7, "the files that are there")
             let bytes = try reader.signal.load().data.bytes, there = 7 * 24 * 40 * 2
             #expect(try bytes.prefix(there) == whole.signal.load().data.bytes.prefix(there))
             #expect(bytes.dropFirst(there).allSatisfy { $0 == 0 })
@@ -267,7 +268,7 @@ struct ArinaTests {
     /// A scan that was stopped: the patterns that were never written are zeros, asked for alone or with others.
     @Test func testUnwrittenPatternsAreZeros() throws {
         let reader = try ArinaReader(path: Self.master("stopped")), array = reader.signal.array
-        #expect(reader.storedPatterns == 5, "of the nine the data set was made for")
+        #expect(reader.storedPatterns == 5 && reader.statedPatterns == 9, "of the nine the data set was made for")
         #expect(try array.read(start: [2, 0, 0, 0], count: [1, 3, 16, 16]).bytes == Data(count: 3 * 512))
         let row = try array.read(start: [1, 0, 0, 0], count: [1, 3, 16, 16]).bytes
         #expect(row.prefix(1024).contains { $0 != 0 } && row.suffix(512) == Data(count: 512))
