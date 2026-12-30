@@ -1,4 +1,4 @@
-"""Three stacks with one short chunk each, for the patched libhdf5 (EMSuite/FormatoKit#214).
+"""Three stacks with one short chunk each, and two virtual ones, for the patched libhdf5 (EMSuite/FormatoKit#214).
 
     References/venv/bin/python -I -B tools/hdf5-damaged/generate.py
 
@@ -8,6 +8,9 @@ those rows and then whatever its memory held behind them.
 
 `short-edge.h5` is not damaged: one pattern of 24 x 16 in chunks of 16 x 16, whose second chunk holds its 8 rows inside the pattern and not the
 8 behind it. A writer that stores its own chunks can leave them away; h5py reads every value right.
+
+`virtual-*.h5` are not damaged either: a virtual dataset of 4 x 6 whose source, in the same file, was planned with that size and holds
+3 x 6 (a scan that was stopped) or 4 x 3 values. HDF5 as released puts the values of the second in the wrong places.
 """
 import pathlib
 
@@ -37,3 +40,12 @@ with h5py.File(path, 'w') as f, h5py.File('half', 'w', driver='core', backing_st
 with h5py.File(path) as f:
     assert (f['entry/data/data'][()] == edge).all()
 print(path.name, path.stat().st_size, 'bytes, chunk 1:', len(raw), 'bytes')
+
+for name, held in [('short', (3, 6)), ('narrow', (4, 3))]:
+    path = OUT / f'virtual-{name}.h5'
+    with h5py.File(path, 'w') as f:
+        f['source'] = np.arange(1, held[0] * held[1] + 1, dtype=np.int32).reshape(held)
+        layout = h5py.VirtualLayout((4, 6), np.int32)
+        layout[...] = h5py.VirtualSource('.', 'source', shape=(4, 6))[...]
+        f.create_virtual_dataset('virtual', layout, fillvalue=0)
+    print(path.name, path.stat().st_size, 'bytes')

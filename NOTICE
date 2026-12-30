@@ -132,7 +132,8 @@ unmodified HDF5 2.1.1, in the release zips of 0.4.0.
              (both equal GitHub's published asset digests; libaec's also Homebrew's formula)
     changes  tools/xcframework/patches/hdf5-2.1.1-damaged-files.patch (2026-12-28, EMSuite/FormatoKit#214): checks that refuse a damaged
              file instead of crashing, hanging or reading past its data, and the function H5_formatokit_patches, which tells the
-             library from the HDF Group's. HDF5's file format and its results on whole files are unchanged. libaec is unmodified.
+             library from the HDF Group's. HDF5's file format is unchanged. Whole files give
+             the values HDF5 gives, except the few it can't read or reads wrongly (docs/parity.md). libaec is unmodified.
     recipe   tools/xcframework/build-hdf5.sh, run by .github/workflows/libhdf5.yml; it holds every option (Homebrew's flags, C library only, without HDF5's high-level
              library, which FormatoKit never calls). For iPadOS libaec and libsz are linked in statically, and HDF5 is told that
              the system is a Darwin (H5_HAVE_DARWIN=1), which it does not see for itself.

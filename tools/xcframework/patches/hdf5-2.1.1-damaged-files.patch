@@ -1278,7 +1278,28 @@
      /* Check for chunk larger than can be represented in 32-bits encoded as v1 b-tree. We don't allow creation
       * of files with layout version < 5 with 64 bit chunks but we'll try to open them if they exist because
       * they're not disallowed by the file format. */
-@@ -2034,6 +2083,10 @@
+@@ -1590,6 +1639,10 @@
+     }     /* end else */
+ 
+ done:
++    /* The iterator is part of the chunk mapping information that is released below */
++    if (iter_init && H5S_SELECT_ITER_RELEASE(&(fm->mem_iter)) < 0)
++        HDONE_ERROR(H5E_DATASPACE, H5E_CANTRELEASE, FAIL, "unable to release selection iterator");
++
+     /* Release the [potentially partially built] chunk mapping information if an error occurs */
+     if (ret_value < 0) {
+         if (tmp_mspace && !fm->mchunk_tmpl)
+@@ -1600,9 +1653,6 @@
+             HDONE_ERROR(H5E_DATASPACE, H5E_CANTRELEASE, FAIL, "unable to release chunk mapping");
+     } /* end if */
+ 
+-    if (iter_init && H5S_SELECT_ITER_RELEASE(&(fm->mem_iter)) < 0)
+-        HDONE_ERROR(H5E_DATASPACE, H5E_CANTRELEASE, FAIL, "unable to release selection iterator");
+-
+     FUNC_LEAVE_NOAPI(ret_value)
+ } /* end H5D__chunk_io_init_selections() */
+ 
+@@ -2034,6 +2084,10 @@
                  } while (curr_dim >= 0 && (coords[curr_dim] >= file_dims[curr_dim]));
              } /* end if */
  
@@ -1289,7 +1310,7 @@
              /* Check for valid current dim */
              if (curr_dim >= 0) {
                  /* Check for partial chunk in this dimension */
-@@ -4161,6 +4214,8 @@
+@@ -4161,6 +4215,8 @@
              /* Go get the chunk information */
              if ((sc->ops->get_addr)(&idx_info, udata) < 0)
                  HGOTO_ERROR(H5E_DATASET, H5E_CANTGET, FAIL, "can't query chunk address");
@@ -1298,7 +1319,7 @@
  
                  /*
                   * Cache the information retrieved.
-@@ -4616,6 +4671,7 @@
+@@ -4616,6 +4672,7 @@
      H5D_rdcc_ent_t     *ent;                     /*cache entry        */
      size_t              chunk_size;              /*size of a chunk    */
      bool                disable_filters = false; /* Whether to disable filters (when adding to cache) */
@@ -1306,7 +1327,7 @@
      void               *chunk           = NULL;  /*the file chunk    */
      void               *ret_value       = NULL;  /* Return value         */
  
-@@ -4832,6 +4888,7 @@
+@@ -4832,6 +4889,7 @@
                      (chunk = H5D__chunk_mem_alloc(buf_alloc, (udata->new_unfilt_chunk ? old_pline : pline))))
                      HGOTO_ERROR(H5E_RESOURCE, H5E_NOSPACE, NULL,
                                  "memory allocation failed for raw data chunk");
@@ -1314,7 +1335,7 @@
  
                  /* Read chunk from disk */
                  if (H5F_shared_block_read(H5F_SHARED(dset->oloc.file), H5FD_MEM_DRAW, chunk_addr,
-@@ -4854,17 +4911,52 @@
+@@ -4854,17 +4912,52 @@
                                       filter_cb, &chunk_nbytes, &buf_alloc, &chunk) < 0)
                          HGOTO_ERROR(H5E_DATASET, H5E_CANTFILTER, NULL, "data pipeline read failed");
  
@@ -1367,7 +1388,7 @@
                      } /* end if */
                  }     /* end if */
  
-@@ -5000,7 +5092,7 @@
+@@ -5000,7 +5093,7 @@
      /* Release the chunk allocated, on error */
      if (!ret_value)
          if (chunk)
@@ -1376,7 +1397,7 @@
  
      FUNC_LEAVE_NOAPI(ret_value)
  } /* end H5D__chunk_lock() */
-@@ -6922,10 +7014,11 @@
+@@ -6922,10 +7015,11 @@
                  HGOTO_ERROR(H5E_RESOURCE, H5E_NOSPACE, H5_ITER_ERROR,
                              "memory allocation failed for raw data chunk");
              udata->bkg = new_buf;
@@ -1391,7 +1412,7 @@
          } /* end if */
  
          buf             = udata->buf;
-@@ -6972,6 +7065,17 @@
+@@ -6972,6 +7066,17 @@
              assert(H5_addr_defined(ent->chunk_block.offset));
  
              H5_CHECKED_ASSIGN(nbytes, size_t, shared_fo->layout.u.chunk.size, hsize_t);
@@ -1409,7 +1430,7 @@
              H5MM_memcpy(buf, ent->chunk, nbytes);
          }
          else {
-@@ -6985,12 +7089,47 @@
+@@ -6985,12 +7090,47 @@
       */
      if (must_filter && (is_vlen || fix_ref) && !udata->chunk_in_cache) {
          unsigned filter_mask = chunk_rec->filter_mask;
@@ -1459,7 +1480,7 @@
      /* Perform datatype conversion, if necessary */
      if (is_vlen) {
          H5T_path_t  *tpath_src_mem    = udata->tpath_src_mem;
-@@ -7044,15 +7183,19 @@
+@@ -7044,15 +7184,19 @@
      /* Need to compress variable-length or reference data elements or a chunk found in cache before writing to
       * file */
      if (must_filter && (is_vlen || fix_ref || udata->chunk_in_cache)) {
@@ -1483,7 +1504,7 @@
      udata->chunk_in_cache = false;
  
      udata_dst.chunk_idx =
-@@ -7155,6 +7298,15 @@
+@@ -7155,6 +7299,15 @@
              HGOTO_ERROR(H5E_DATASET, H5E_CANTGET, FAIL, "can't get dataspace dimensions");
          H5_CHECKED_ASSIGN(ndims, unsigned, sndims, int);
  
@@ -1499,7 +1520,7 @@
          /* Set the source layout chunk information */
          if (H5D__chunk_set_info_real(&layout_src->u.chunk, ndims, curr_dims, max_dims) < 0)
              HGOTO_ERROR(H5E_DATASET, H5E_CANTSET, FAIL, "can't set source layout's chunk info");
-@@ -7197,6 +7349,7 @@
+@@ -7197,6 +7350,7 @@
              HGOTO_ERROR(H5E_DATATYPE, H5E_CANTINIT, FAIL, "unable to copy");
          if (H5T_set_loc(dt_dst, H5F_VOL_OBJ(f_dst), H5T_LOC_DISK) < 0) {
              (void)H5T_close_real(dt_dst);
@@ -1507,7 +1528,7 @@
              HGOTO_ERROR(H5E_DATATYPE, H5E_CANTINIT, FAIL, "cannot mark datatype on disk");
          } /* end if */
  
-@@ -7272,6 +7425,8 @@
+@@ -7272,6 +7426,8 @@
      udata.file_src         = f_src;
      udata.idx_info_dst     = &idx_info_dst;
      udata.buf_size         = buf_size;
@@ -2959,6 +2980,16 @@
      /* Set the free space in direct blocks */
      for (u = 0; u < hdr->man_dtable.max_root_rows; u++) {
          if (u < hdr->man_dtable.max_direct_rows) {
+@@ -923,6 +927,9 @@
+         if (H5HF__man_iter_curr(&hdr->next_block, &next_row, NULL, &next_entry, &iblock) < 0)
+             HGOTO_ERROR(H5E_HEAP, H5E_CANTGET, FAIL, "unable to retrieve current block iterator location");
+ 
++        if (NULL == iblock) /* the heap of a damaged file can state a place that it has no block for */
++            HGOTO_ERROR(H5E_HEAP, H5E_BADVALUE, FAIL, "block iterator has no indirect block");
++
+         /* Check for skipping over blocks in the current block */
+         if (min_dblock_row > next_row && next_row < iblock->nrows) {
+             unsigned min_entry;    /* Min entry for direct block requested */
 --- a/src/H5HFhuge.c
 +++ b/src/H5HFhuge.c
 @@ -303,7 +303,7 @@
@@ -3057,6 +3088,51 @@
      iblock = NULL;
  
      FUNC_LEAVE_NOAPI(ret_value)
+--- a/src/H5HFiter.c
++++ b/src/H5HFiter.c
+@@ -128,7 +128,7 @@
+     assert(offset >= hdr->man_dtable.cparam.start_block_size);
+ 
+     /* Allocate level structure */
+-    if (NULL == (biter->curr = H5FL_MALLOC(H5HF_block_loc_t)))
++    if (NULL == (biter->curr = H5FL_CALLOC(H5HF_block_loc_t)))
+         HGOTO_ERROR(H5E_RESOURCE, H5E_NOSPACE, FAIL,
+                     "memory allocation failed for direct block free list section");
+ 
+@@ -154,6 +154,8 @@
+                 (offset < hdr->man_dtable.row_block_off[row] +
+                               (hdr->man_dtable.cparam.width * hdr->man_dtable.row_block_size[row])))
+                 break;
++        if (row >= hdr->man_dtable.max_root_rows)
++            HGOTO_ERROR(H5E_HEAP, H5E_BADRANGE, FAIL, "block iterator is outside the heap");
+ 
+         /* Adjust offset by row offset */
+         curr_offset = offset - hdr->man_dtable.row_block_off[row];
+@@ -225,8 +227,12 @@
+         else {
+             H5HF_block_loc_t *new_loc; /* Pointer to new block location */
+ 
++            /* The next level is one of this block's own entries */
++            if (row >= biter->curr->context->nrows)
++                HGOTO_ERROR(H5E_HEAP, H5E_BADRANGE, FAIL, "block iterator is outside its indirect block");
++
+             /* Allocate level structure */
+-            if (NULL == (new_loc = H5FL_MALLOC(H5HF_block_loc_t)))
++            if (NULL == (new_loc = H5FL_CALLOC(H5HF_block_loc_t)))
+                 HGOTO_ERROR(H5E_RESOURCE, H5E_NOSPACE, FAIL,
+                             "memory allocation failed for direct block free list section");
+ 
+@@ -245,6 +251,10 @@
+     biter->ready = true;
+ 
+ done:
++    /* Leave no half-made location behind */
++    if (ret_value < 0 && H5HF__man_iter_reset(biter) < 0)
++        HDONE_ERROR(H5E_HEAP, H5E_CANTRELEASE, FAIL, "can't reset block iterator");
++
+     FUNC_LEAVE_NOAPI(ret_value)
+ } /* end H5HF__man_iter_start_offset() */
+ 
 --- a/src/H5HFman.c
 +++ b/src/H5HFman.c
 @@ -125,8 +125,10 @@
@@ -3497,6 +3573,33 @@
  
      /* If we are merging committed datatypes, check for a match in the destination
       * file now */
+@@ -475,6 +479,26 @@
+             if (!(mesg_flags & H5O_MSG_FLAG_SHARED) != !(mesg_dst->flags & H5O_MSG_FLAG_SHARED))
+                 recompute_size = true;
+ 
++            /* Some messages need more room than they had: a filter stored without its name gets one, and the addresses and
++             * lengths of the new file can be longer
++             */
++            if (!recompute_size)
++                switch (mesg_dst->type->id) {
++                    case H5O_SDSPACE_ID:
++                    case H5O_LINFO_ID:
++                    case H5O_LAYOUT_ID:
++                    case H5O_PLINE_ID:
++                    case H5O_STAB_ID:
++                    case H5O_AINFO_ID:
++                        if (mesg_dst->raw_size <
++                            H5O_ALIGN_OH(oh_dst, H5O_msg_raw_size(oloc_dst->file, mesg_dst->type->id, false,
++                                                                  mesg_dst->native)))
++                            recompute_size = true;
++                        break;
++                    default:
++                        break;
++                }
++
+             /* Set destination message flags */
+             mesg_dst->flags = (uint8_t)mesg_flags;
+ 
 --- a/src/H5Ocopy_ref.c
 +++ b/src/H5Ocopy_ref.c
 @@ -60,10 +60,10 @@
@@ -3552,7 +3655,7 @@
          else {
              /* Set up for the object copy for the reference */
              if (H5R__decode_token_obj_compat(src_buf, &buf_size, &tmp_token, token_size) < 0)
-@@ -213,29 +217,33 @@
+@@ -213,34 +217,44 @@
   */
  static herr_t
  H5O__copy_expand_ref_region1(H5O_loc_t *src_oloc, const void *buf_src, H5O_loc_t *dst_oloc,
@@ -3594,7 +3697,18 @@
          else {
              /* Read from heap */
              if (H5R__decode_heap(src_oloc->file, src_buf, &buf_size, &data, &data_size) < 0)
-@@ -314,6 +322,7 @@
+                 HGOTO_ERROR(H5E_OHDR, H5E_CANTDECODE, FAIL, "unable to decode dataset region information");
+ 
++            /* The address is read from it, and the new one written over it */
++            if (data_size < H5F_SIZEOF_ADDR(src_oloc->file) || data_size < H5F_SIZEOF_ADDR(dst_oloc->file)) {
++                H5MM_free(data);
++                HGOTO_ERROR(H5E_OHDR, H5E_BADSIZE, FAIL, "dataset region information is too short");
++            }
++
+             /* Get object address */
+             p = (const uint8_t *)data;
+             H5F_addr_decode(src_oloc->file, &p, &src_oloc->addr);
+@@ -314,6 +328,7 @@
          HGOTO_ERROR(H5E_OHDR, H5E_CANTINIT, FAIL, "unable to copy");
      if (H5T_set_loc(dt_dst, H5F_VOL_OBJ(dst_oloc->file), H5T_LOC_DISK) < 0) {
          (void)H5T_close_real(dt_dst);
@@ -3602,7 +3716,7 @@
          HGOTO_ERROR(H5E_OHDR, H5E_CANTINIT, FAIL, "cannot mark datatype on disk");
      } /* end if */
  
-@@ -450,12 +459,12 @@
+@@ -450,12 +465,12 @@
      switch (H5T_get_ref_type(dt_src)) {
          case H5R_OBJECT1:
              if (H5O__copy_expand_ref_object1(&src_oloc, buf_src, &dst_oloc, &dst_root_loc, buf_dst, ref_count,
@@ -4177,6 +4291,34 @@
  
      if (!*space) {
          /* Patch the rank of the allocated dataspace */
+@@ -10984,6 +10987,10 @@
+ 
+     assert(udata->nelem > 0);
+ 
++    /* The destination can have fewer elements than the source, and all of them can be used up */
++    if (NULL == udata->ds_span[udata->depth])
++        HGOTO_ERROR(H5E_DATASPACE, H5E_BADVALUE, FAIL, "insufficient elements in destination selection");
++
+     /*
+      * Skip over skipped elements
+      */
+@@ -11694,6 +11701,8 @@
+ 
+     FUNC_ENTER_PACKAGE
+ 
++    memset(&udata, 0, sizeof(udata)); /* released below, also when nothing was put into it */
++
+     /* Check parameters */
+     assert(src_space);
+     assert(dst_space);
+@@ -11703,7 +11712,6 @@
+     /* Assert that src_space and src_intersect_space have same rank and there
+      * are no point selections */
+     assert(H5S_GET_EXTENT_NDIMS(src_space) == H5S_GET_EXTENT_NDIMS(src_intersect_space));
+-    assert(H5S_GET_SELECT_NPOINTS(src_space) == H5S_GET_SELECT_NPOINTS(dst_space));
+     assert(H5S_GET_SELECT_TYPE(src_space) != H5S_SEL_POINTS);
+     assert(H5S_GET_SELECT_TYPE(dst_space) != H5S_SEL_POINTS);
+     assert(H5S_GET_SELECT_TYPE(src_intersect_space) == H5S_SEL_HYPERSLABS);
 --- a/src/H5Spoint.c
 +++ b/src/H5Spoint.c
 @@ -1459,6 +1459,10 @@
@@ -4201,20 +4343,134 @@
      }
  
      FUNC_LEAVE_NOAPI(ret_value)
-@@ -2436,9 +2436,12 @@
+@@ -2385,6 +2385,66 @@
+     FUNC_LEAVE_NOAPI(ret_value)
+ } /* end H5S_select_fill() */
+ 
++/* The number of elements a regular selection has in each dimension, without the dimensions of one element.
++ * Returns the number of dimensions left, or -1 for a selection that is not regular.
++ */
++static int
++H5S__select_shape(H5S_t *space, hsize_t *shape)
++{
++    int n = 0;
++
++    FUNC_ENTER_PACKAGE_NOERR
++
++    if (H5S_GET_SELECT_TYPE(space) == H5S_SEL_HYPERSLABS) {
++        if (H5S_SELECT_IS_REGULAR(space) != true)
++            n = -1;
++    }
++    else if (H5S_GET_SELECT_TYPE(space) != H5S_SEL_ALL)
++        n = -1;
++
++    if (n == 0)
++        for (unsigned u = 0; u < space->extent.rank; u++) {
++            hsize_t count = space->extent.size[u];
++
++            if (H5S_GET_SELECT_TYPE(space) == H5S_SEL_HYPERSLABS)
++                count = space->select.sel_info.hslab->diminfo.opt[u].count *
++                        space->select.sel_info.hslab->diminfo.opt[u].block;
++            if (count != 1)
++                shape[n++] = count;
++        }
++
++    FUNC_LEAVE_NOAPI(n)
++} /* end H5S__select_shape() */
++
++/* Whether the elements of one selection are the first ones of another: the same shape, but shorter in the slowest dimension */
++static bool
++H5S__select_is_start_of(H5S_t *part, H5S_t *whole)
++{
++    hsize_t part_shape[H5S_MAX_RANK];
++    hsize_t whole_shape[H5S_MAX_RANK];
++    int     part_rank, whole_rank;
++    bool    ret_value = false;
++
++    FUNC_ENTER_PACKAGE_NOERR
++
++    if (H5S_GET_SELECT_NPOINTS(part) < H5S_GET_SELECT_NPOINTS(whole)) {
++        part_rank  = H5S__select_shape(part, part_shape);
++        whole_rank = H5S__select_shape(whole, whole_shape);
++
++        /* a part of one element, or of one row, lacks the dimension it is short in */
++        if (part_rank >= 0 && whole_rank > 0 && (part_rank == whole_rank || part_rank == whole_rank - 1)) {
++            int skip = part_rank == whole_rank ? 1 : 0;
++
++            ret_value = true;
++            for (int i = 1; i < whole_rank; i++)
++                if (part_shape[i - 1 + skip] != whole_shape[i])
++                    ret_value = false;
++        }
++    }
++
++    FUNC_LEAVE_NOAPI(ret_value)
++} /* end H5S__select_is_start_of() */
++
+ /*--------------------------------------------------------------------------
+  NAME
+     H5S_select_project_intersection
+@@ -2436,9 +2496,16 @@
      assert(dst_space);
      assert(src_intersect_space);
      assert(new_space_ptr);
 -    assert(H5S_GET_SELECT_NPOINTS(src_space) == H5S_GET_SELECT_NPOINTS(dst_space));
      assert(H5S_GET_EXTENT_NDIMS(src_space) == H5S_GET_EXTENT_NDIMS(src_intersect_space));
  
-+    /* The two selections of a virtual dataset's mapping come from the file */
-+    if (H5S_GET_SELECT_NPOINTS(src_space) != H5S_GET_SELECT_NPOINTS(dst_space))
++    /* The two selections of a virtual dataset's mapping come from the file, and a source can be smaller than it was planned
++     * (a scan that was stopped early). What is there is read, and what is not there is an error when it is asked for. With
++     * rows of another length, elements would be put in the wrong places.
++     */
++    if (H5S_GET_SELECT_NPOINTS(src_space) != H5S_GET_SELECT_NPOINTS(dst_space) &&
++        !H5S__select_is_start_of(src_space, dst_space) && !H5S__select_is_start_of(dst_space, src_space))
 +        HGOTO_ERROR(H5E_DATASPACE, H5E_BADVALUE, FAIL, "selections have different numbers of elements");
 +
      if (NULL == (ss_iter = H5FL_CALLOC(H5S_sel_iter_t)))
          HGOTO_ERROR(H5E_DATASPACE, H5E_CANTALLOC, FAIL, "can't allocate selection iterator");
      if (NULL == (ds_iter = H5FL_CALLOC(H5S_sel_iter_t)))
+@@ -2574,6 +2641,10 @@
+ 
+                     /* Add point if it intersects */
+                     if (intersect) {
++                        if (ds_iter->elmt_left == 0)
++                            HGOTO_ERROR(H5E_DATASPACE, H5E_BADVALUE, FAIL,
++                                        "insufficient elements in destination selection");
++
+                         /* Get DS coords */
+                         if (H5S_SELECT_ITER_COORDS(ds_iter, coords) < 0)
+                             HGOTO_ERROR(H5E_DATASPACE, H5E_CANTGET, FAIL,
+@@ -2590,12 +2661,13 @@
+                         HGOTO_ERROR(H5E_DATASPACE, H5E_CANTNEXT, FAIL,
+                                     "can't advance source selection iterator");
+                     ss_iter->elmt_left--;
+-                    if (H5S_SELECT_ITER_NEXT(ds_iter, 1) < 0)
+-                        HGOTO_ERROR(H5E_DATASPACE, H5E_CANTNEXT, FAIL,
+-                                    "can't advance destination selection iterator");
+-                    ds_iter->elmt_left--;
++                    if (ds_iter->elmt_left > 0) {
++                        if (H5S_SELECT_ITER_NEXT(ds_iter, 1) < 0)
++                            HGOTO_ERROR(H5E_DATASPACE, H5E_CANTNEXT, FAIL,
++                                        "can't advance destination selection iterator");
++                        ds_iter->elmt_left--;
++                    }
+                 } while (ss_iter->elmt_left > 0);
+-                assert(H5S_SELECT_ITER_NELMTS(ds_iter) == 0);
+             } /* end if */
+             else {
+                 assert(H5S_GET_SELECT_TYPE(src_space) != H5S_SEL_NONE);
+@@ -2629,8 +2701,10 @@
+     if (ds_iter_init && H5S_SELECT_ITER_RELEASE(ds_iter) < 0)
+         HDONE_ERROR(H5E_DATASPACE, H5E_CANTRELEASE, FAIL, "unable to release destination selection iterator");
+ 
+-    ss_iter = H5FL_FREE(H5S_sel_iter_t, ss_iter);
+-    ds_iter = H5FL_FREE(H5S_sel_iter_t, ds_iter);
++    if (ss_iter)
++        ss_iter = H5FL_FREE(H5S_sel_iter_t, ss_iter);
++    if (ds_iter)
++        ds_iter = H5FL_FREE(H5S_sel_iter_t, ds_iter);
+ 
+     FUNC_LEAVE_NOAPI(ret_value)
+ } /* end H5S_select_project_intersection() */
 --- a/src/H5T.c
 +++ b/src/H5T.c
 @@ -2647,7 +2647,7 @@

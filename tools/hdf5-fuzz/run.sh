@@ -10,7 +10,8 @@
 # They start from the kit's own HDF5 fixtures, the small files of small-files.py and HDF5's own test files. A file that crashes the library,
 # or takes it longer than 5 s, is kept in <workdir>/found-*, and the script then fails. Files that only need much memory under the sanitizer
 # are kept as oom-* and named, without failing. Last, every byte of the small files and of HDF5's own test files under 8 KB is set to eight
-# other values (every-byte.c), which takes EVERY_BYTE_TIME on four processors whatever <seconds> is.
+# other values (every-byte.c), first under AddressSanitizer, then with the
+# library built as it ships. That takes many hours on four processors whatever <seconds> is, nearly all of them under AddressSanitizer.
 set -euo pipefail
 seconds=${1:?seconds}
 here=$(cd "$(dirname "$0")" && pwd)
@@ -24,42 +25,51 @@ aecsha=cc7b93be9002e25a88b45d6b8d5f6120756cb5e1000613f91d803ce0beba24d9   # NOTI
 [ -f "$work/libaec.tar.gz" ] ||
   curl -fsSL -o "$work/libaec.tar.gz" https://github.com/MathisRosenhauer/libaec/releases/download/v1.1.7/libaec-1.1.7.tar.gz
 echo "$aecsha  $work/libaec.tar.gz" | sha256sum -c - >&2
-rm -rf "$work/libaec-source" "$work/libaec" && mkdir "$work/libaec-source"
+rm -rf "$work/libaec-source" "$work"/libaec{,-build,-shipped,-shipped-build} && mkdir "$work/libaec-source"
 tar -xzf "$work/libaec.tar.gz" -C "$work/libaec-source" --strip-components 1
-{ cmake -G Ninja -S "$work/libaec-source" -B "$work/libaec-build" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang \
-    "-DCMAKE_C_FLAGS=-fsanitize=address -fno-omit-frame-pointer" -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_LIBDIR=lib \
-    -DCMAKE_INSTALL_PREFIX="$work/libaec" && ninja -C "$work/libaec-build" install; } > "$work/libaec.log" 2>&1 ||
-  { tail -30 "$work/libaec.log" >&2; exit 1; }
+libaec() {   # folder, build type, flags
+  { cmake -G Ninja -S "$work/libaec-source" -B "$1-build" "-DCMAKE_BUILD_TYPE=$2" -DCMAKE_C_COMPILER=clang "-DCMAKE_C_FLAGS=$3" \
+      -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_LIBDIR=lib "-DCMAKE_INSTALL_PREFIX=$1" && ninja -C "$1-build" install; } > "$1.log" 2>&1 ||
+    { tail -30 "$1.log" >&2; exit 1; }
+}
+libaec "$work/libaec" RelWithDebInfo "-fsanitize=address -fno-omit-frame-pointer"
+libaec "$work/libaec-shipped" Release ""
 libraries=("$work/libaec/lib/libsz.a" "$work/libaec/lib/libaec.a" -lz -lm -ldl -lpthread)
 
-build() {   # name
-  local source=$work/$1-source out=$work/$1-build
+build() {   # name; `shipped` as build-hdf5.sh makes it, with HDF5's own free lists and without AddressSanitizer
+  local source=$work/$1-source out=$work/$1-build flags="-fsanitize=address,fuzzer-no-link -fno-omit-frame-pointer" address=-fsanitize=address
+  local checked=(-DCMAKE_BUILD_TYPE=RelWithDebInfo -DHDF5_ENABLE_USING_MEMCHECKER=ON)
+  local aec=$work/libaec libraries=("${libraries[@]}")
+  if [ "$1" = shipped ]; then
+    flags="" address="" checked=(-DCMAKE_BUILD_TYPE=Release) aec=$work/libaec-shipped
+    libraries=("$aec/lib/libsz.a" "$aec/lib/libaec.a" -lz -lm -ldl -lpthread)
+  fi
   rm -rf "$source" && mkdir "$source"
   tar -xzf "$work/hdf5.tar.gz" -C "$source" --strip-components 2   # ./hdf5-2.1.1/
   for patch in "$root"/tools/xcframework/patches/*.patch; do patch -s -d "$source" -p1 --fuzz=0 < "$patch"; done
-  if [ "$1" = unchecked ]; then
+  if [ "$1" != checked ]; then
     # the stored checksum is also the computed one
     sed -i 's/\*c_chksum = H5_checksum_metadata(buf, buf_size - H5_SIZEOF_CHKSUM, 0);/{ const uint8_t *q = buf + buf_size - H5_SIZEOF_CHKSUM; UINT32DECODE(q, *c_chksum); }/' "$source/src/H5Fio.c"
     grep -q 'UINT32DECODE(q, \*c_chksum)' "$source/src/H5Fio.c"
     sed -i 's/if (stored_chksum != computed_chksum)/if (0 \&\& stored_chksum != computed_chksum)/' "$source/src/H5Dvirtual.c"
     grep -q 'if (0 && stored_chksum' "$source/src/H5Dvirtual.c"
   fi
-  cmake -G Ninja -S "$source" -B "$out" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang \
-    "-DCMAKE_C_FLAGS=-fsanitize=address,fuzzer-no-link -fno-omit-frame-pointer" -DHDF5_ENABLE_USING_MEMCHECKER=ON \
+  cmake -G Ninja -S "$source" -B "$out" -DCMAKE_C_COMPILER=clang "-DCMAKE_C_FLAGS=$flags" "${checked[@]}" \
     -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_TESTING=OFF -DHDF5_BUILD_TOOLS=OFF -DHDF5_BUILD_CPP_LIB=OFF -DHDF5_BUILD_HL_LIB=OFF \
     -DHDF5_BUILD_FORTRAN=OFF -DHDF5_BUILD_EXAMPLES=OFF -DHDF5_ENABLE_SZIP_SUPPORT=ON -DHDF5_USE_LIBAEC_STATIC=ON \
-    "-Dlibaec_DIR=$work/libaec/lib/cmake/libaec" -DHDF5_ENABLE_ZLIB_SUPPORT=ON \
+    "-Dlibaec_DIR=$aec/lib/cmake/libaec" -DHDF5_ENABLE_ZLIB_SUPPORT=ON \
     -DHDF5_ENABLE_NONSTANDARD_FEATURE_FLOAT16=OFF > "$work/$1.log" 2>&1 || { tail -30 "$work/$1.log" >&2; exit 1; }
   ninja -C "$out" >> "$work/$1.log" 2>&1 || { tail -30 "$work/$1.log" >&2; exit 1; }
-  clang -g -O1 -fsanitize=address,fuzzer "$here/fuzz.c" -I"$source/src" -I"$source/src/H5FDsubfiling" \
-    -I"$(dirname "$(find "$out" -name H5pubconf.h | head -1)")" "$out/bin/libhdf5.a" "${libraries[@]}" -o "$work/$1"
+  if [ "$1" != shipped ]; then clang -g -O1 -fsanitize=address,fuzzer "$here/fuzz.c" -I"$source/src" -I"$source/src/H5FDsubfiling" \
+    -I"$(dirname "$(find "$out" -name H5pubconf.h | head -1)")" "$out/bin/libhdf5.a" "${libraries[@]}" -o "$work/$1"; fi
   # 64 KB of a dataset are enough to go through its index
-  clang -g -O1 -fsanitize=address,fuzzer-no-link -DMOST_BYTES=65536u "$here/every-byte.c" "$here/fuzz.c" -I"$source/src" \
+  clang -g -O1 $address -DMOST_BYTES=65536u "$here/every-byte.c" "$here/fuzz.c" -I"$source/src" \
     -I"$source/src/H5FDsubfiling" -I"$(dirname "$(find "$out" -name H5pubconf.h | head -1)")" "$out/bin/libhdf5.a" \
     "${libraries[@]}" -o "$work/every-byte-$1"
 }
 build checked
 build unchecked
+build shipped
 
 # Objects whose last write fails when they are closed, and two whole files (closes.c).
 clang -g -O1 -fsanitize=address,fuzzer-no-link "$here/closes.c" -I"$work/checked-source/src" -I"$work/checked-source/src/H5FDsubfiling" \
@@ -103,7 +113,10 @@ for library in checked unchecked; do
   round "copy-$library" "$library" c
 done
 
-for file in "$work"/small/*.h5; do for mode in r w d c; do echo "$mode $file"; done; done |
-  xargs -P "$(nproc)" -n 2 "$work/every-byte-unchecked" 2> "$work/every-byte.log" | tee "$work/every-byte.txt" || bad=1
-if grep -qE '^(DEAD|HANG)' "$work/every-byte.txt"; then bad=1; fi
+# AddressSanitizer finds what goes unnoticed; the library as it ships can end where that build doesn't (its free lists).
+for library in unchecked shipped; do
+  for file in "$work"/small/*.h5; do for mode in r w d c; do echo "$mode $file"; done; done |
+    xargs -P "$(nproc)" -n 2 "$work/every-byte-$library" 2> "$work/every-byte-$library.log" | tee "$work/every-byte-$library.txt" || bad=1
+done
+if grep -qE '^(DEAD|HANG)' "$work"/every-byte-*.txt; then bad=1; fi
 exit $bad

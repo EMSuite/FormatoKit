@@ -507,16 +507,22 @@ py4DSTEM have them too, through h5py. The kit's libhdf5 is patched (`tools/xcfra
   beyond what the index can hold, a list of free space with sections, bins or places that are not there. That goes for reading, changing,
   copying and deleting;
 - ends the process when an object can't be closed, in a whole file too: its last write failed because the disk is full, or a filter refused the
-  chunk (`tools/hdf5-fuzz/closes.c`: 6 of 12 cases with HDF5 as released, none now; the close still reports the failure);
+  chunk (`tools/hdf5-fuzz/closes.c`: 8 of 14 cases with HDF5 as released, none now; the close still reports the failure);
 - never returns, or fills the memory: a text heap with a damaged length, trees that point in a circle, and a copy of a group whose heap states a
   size beyond the file;
 - ends the process on a whole file: integers of 128 bits read as floating point numbers (they now come with the right value), a copy of a
   compressed dataset that is open and partly in memory (the last cases of `closes.c`), and a dataset whose chunks are more than 64 bits can count;
 - returns other memory as data: a chunk that decodes to fewer bytes than the dataset shows of it, with any filter (one at the edge that lacks only
   what lies outside is read, as h5py reads it, but not copied where the elements are text of any length or references), an attribute whose type
-  needs more bytes than it holds, and data packed by the n-bit or the scale-offset filter whose stated sizes don't fit the chunk.
+  needs more bytes than it holds, and data packed by the n-bit or the scale-offset filter whose stated sizes don't fit the chunk;
+- reads a virtual dataset whose source has rows of another length than stated with its values in the wrong places: it is refused. One whose
+  source only has fewer rows reads what is there, and refuses the rows that are missing.
 
-PARITY_NUMBERS
+Whole files give the same with both libraries: the kit's HDF5 fixtures in names, types, attributes and values, and scans of 1 GB (`.h5`, gzip
+`.hspy`) in every pixel. HDF5's own tests, built from the patched sources, pass (2,705). `tools/hdf5-fuzz` damages files at random, and sets
+every byte of 17 small files, one for each kind of index, and of HDF5's own 242 test files under 8 KB to eight other values, which are then read,
+changed, copied and emptied. The library as it ships came through those 8.8 million cases without a crash or a hang. Under AddressSanitizer
+8.6 million of them ran with a state shortly before the last mends, and the ones that failed there once more with the final one.
 What that does not show: faults nobody has met yet, and damage that leaves a valid file with other numbers in it. HDF5 has checksums only in its newer
 file layouts and, for the data, only with the Fletcher-32 filter.
 

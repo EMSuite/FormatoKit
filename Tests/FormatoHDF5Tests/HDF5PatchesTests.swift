@@ -47,6 +47,22 @@ private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent
         #expect(try reader.readDataset("entry/data/data").floats() == (0..<384).map { Float($0 / 9 % 5) })
     }
 
+    /// A source that holds 3 of the 4 rows its virtual dataset was planned with: they read, the missing one is an error.
+    @Test func theRowsOfAShortVirtualSourceRead() throws {
+        let reader = try HDF5Reader(url: fixtures.appendingPathComponent("damaged/virtual-short.h5"))
+        for row in 0..<3 {
+            #expect(try reader.readDataset("virtual", start: [row, 0], count: [1, 6]).floats() == (1...6).map { Float(row * 6 + $0) }, "row \(row)")
+        }
+        #expect(throws: HDF5FileError.self) { try reader.readDataset("virtual", start: [3, 0], count: [1, 6]) }
+        #expect(throws: HDF5FileError.self) { try reader.readDataset("virtual") }
+    }
+
+    /// A source with rows of 3 values where 6 were planned: the library as released puts the second row behind the first.
+    @Test func aNarrowVirtualSourceIsRefused() throws {
+        let reader = try HDF5Reader(url: fixtures.appendingPathComponent("damaged/virtual-narrow.h5"))
+        #expect(throws: HDF5FileError.self) { try reader.readDataset("virtual", start: [0, 0], count: [1, 6]) }
+    }
+
     /// A link whose name is empty. The library freed its name twice, which ended the process.
     @Test func aLinkWithADamagedNameIsRefused() throws {
         try withDamaged("4d/uint16.h5", { bytes in

@@ -6,7 +6,7 @@ FormatoKit ships HDF5 2.1.1 with its compression libraries, libsz and libaec. Th
 
 ## What is changed in it
 
-HDF5 2.1.1 as the HDF Group released it can crash, hang, or return other memory as data when a file is damaged. The copy that ships with FormatoKit carries patches (`tools/xcframework/patches`) that refuse such a file instead, so a reader throws an error. Whole files read as before, and files it writes are the same. A copy from elsewhere, loaded through `FORMATO_HDF5_PATH` or the host's own, does not have them; a patched library has the function `H5_formatokit_patches`.
+HDF5 2.1.1 as the HDF Group released it can crash, hang, or return other memory as data when a file is damaged. The copy that ships with FormatoKit carries patches (`tools/xcframework/patches`) that refuse such a file instead, so a reader throws an error. Whole files read as before, except a few that crash HDF5 as released or that it reads wrongly, such as a virtual dataset whose source has rows of another length, which is refused. The file format is the same. A copy from elsewhere, loaded through `FORMATO_HDF5_PATH` or the host's own, does not have them; a patched library has the function `H5_formatokit_patches`.
 
 The readers open the library at run time. They never link it, so the copy they use can be replaced without rebuilding them.
 
